@@ -52,21 +52,21 @@ Do not add excluded features as hidden dependencies, placeholder modules, collec
 
 ### Tasks
 
-- [ ] Create the repository and initial branch strategy.
-- [ ] Set up npm workspaces for `apps/web` and `apps/api`.
-- [ ] Initialize React and Vite.
-- [ ] Initialize Express.
-- [ ] Configure Tailwind CSS.
-- [ ] Add Lucide React.
-- [ ] Configure ESLint and formatting.
-- [ ] Add Vitest and the API integration-test setup.
-- [ ] Add Playwright for later end-to-end tests.
-- [ ] Add `.gitignore` and `.env.example`.
-- [ ] Add centralized environment-variable validation.
-- [ ] Configure local MongoDB access.
-- [ ] Add a health endpoint.
-- [ ] Document local setup in `README.md`.
-- [ ] Establish global design tokens and typography from `design.md`.
+- [x] Create the repository and initial branch strategy.
+- [x] Set up npm workspaces for `apps/web` and `apps/api`.
+- [x] Initialize React and Vite.
+- [x] Initialize Express.
+- [x] Configure Tailwind CSS.
+- [x] Add Lucide React.
+- [x] Configure ESLint and formatting.
+- [x] Add Vitest and the API integration-test setup.
+- [x] Add Playwright for later end-to-end tests.
+- [x] Add `.gitignore` and `.env.example`.
+- [x] Add centralized environment-variable validation.
+- [x] Configure local MongoDB access.
+- [x] Add a health endpoint.
+- [x] Document local setup in `README.md`.
+- [x] Establish global design tokens and typography from `design.md`.
 
 ### Acceptance criteria
 

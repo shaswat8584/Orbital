@@ -1,0 +1,37 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { z } from 'zod';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load .env from root workspace if available, or local directory
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+dotenv.config();
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(5000),
+  WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+  SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters long'),
+  SESSION_COOKIE_NAME: z.string().default('orbital.sid'),
+});
+
+export function validateEnv(customEnv = process.env) {
+  const parsed = envSchema.safeParse(customEnv);
+
+  if (!parsed.success) {
+    const errorDetails = parsed.error.issues
+      .map((issue) => `  - [${issue.path.join('.')}]: ${issue.message}`)
+      .join('\n');
+    throw new Error(
+      `❌ Invalid or missing environment configuration:\n${errorDetails}\n\nPlease check your .env file or reference .env.example.`
+    );
+  }
+
+  return parsed.data;
+}
+
+export const env = validateEnv();
