@@ -95,3 +95,81 @@ export function requireWorkspaceRole(allowedRoles = ['owner', 'admin']) {
     next();
   };
 }
+
+export async function requireTeamAccess(req, res, next) {
+  const { teamId } = req.params;
+
+  if (!teamId || !mongoose.Types.ObjectId.isValid(teamId)) {
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid team identifier',
+        details: [],
+      },
+    });
+  }
+
+  try {
+    const { Team } = await import('../modules/teams/team.model.js');
+    const { TeamMembership } = await import('../modules/teams/teamMembership.model.js');
+
+    const team = await Team.findById(teamId);
+    if (!team) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Team not found',
+          details: [],
+        },
+      });
+    }
+
+    // Verify user is an active member of the team's workspace
+    const workspaceMembership = await Membership.findOne({
+      workspaceId: team.workspaceId,
+      userId: req.user._id,
+      status: 'active',
+    });
+
+    if (!workspaceMembership) {
+      return res.status(403).json({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You do not have access to this team workspace',
+          details: [],
+        },
+      });
+    }
+
+    // Check optional team-specific membership
+    const teamMembership = await TeamMembership.findOne({
+      teamId: team._id,
+      userId: req.user._id,
+    });
+
+    req.team = team;
+    req.membership = workspaceMembership;
+    req.teamMembership = teamMembership;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function requireTeamLead(req, res, next) {
+  const isWorkspaceAdmin =
+    req.membership && (req.membership.role === 'owner' || req.membership.role === 'admin');
+  const isTeamLead = req.teamMembership && req.teamMembership.role === 'lead';
+
+  if (!isWorkspaceAdmin && !isTeamLead) {
+    return res.status(403).json({
+      error: {
+        code: 'FORBIDDEN',
+        message: 'This operation requires team lead or workspace administrator privileges',
+        details: [],
+      },
+    });
+  }
+
+  next();
+}

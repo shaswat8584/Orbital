@@ -21,14 +21,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
+import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
+import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
 
 export function AppShell({ activeSection = 'overview', onNavigate, children }) {
   const { user, logout } = useAuth();
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
+  const { teams, currentTeam, selectTeam } = useTeam();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [theme, setTheme] = useState(() => {
     return document.documentElement.getAttribute('data-theme') || 'dark';
   });
@@ -198,6 +202,55 @@ export function AppShell({ activeSection = 'overview', onNavigate, children }) {
               );
             })}
           </nav>
+
+          {/* Teams Navigation Section */}
+          <div className="mt-4 px-3 py-1 flex items-center justify-between text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+            {!sidebarCollapsed ? (
+              <>
+                <span>Teams</span>
+                <button
+                  onClick={() => setTeamModalOpen(true)}
+                  className="p-1 hover:text-text-primary rounded hover:bg-surface-hover transition-colors"
+                  title="Create new team"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setTeamModalOpen(true)}
+                className="w-full flex justify-center p-1 hover:text-text-primary rounded hover:bg-surface-hover transition-colors"
+                title="Create new team"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="px-2 space-y-0.5">
+            {teams.map((team) => (
+              <button
+                key={team.id}
+                onClick={() => {
+                  selectTeam(team);
+                  if (onNavigate) onNavigate('team-detail');
+                }}
+                title={sidebarCollapsed ? `${team.key} • ${team.name}` : undefined}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                  sidebarCollapsed ? 'justify-center' : 'justify-start'
+                } ${
+                  activeSection === 'team-detail' && currentTeam?.id === team.id
+                    ? 'bg-surface-active text-text-primary font-medium'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+                }`}
+              >
+                <span className="w-5 text-[10px] font-mono text-accent font-semibold text-center shrink-0">
+                  {team.key}
+                </span>
+                {!sidebarCollapsed && <span className="truncate">{team.name}</span>}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Bottom: User Profile & Actions */}
@@ -282,6 +335,12 @@ export function AppShell({ activeSection = 'overview', onNavigate, children }) {
       <WorkspaceCreateModal
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
+      />
+
+      {/* Team Creation Modal */}
+      <TeamCreateModal
+        isOpen={teamModalOpen}
+        onClose={() => setTeamModalOpen(false)}
       />
     </div>
   );

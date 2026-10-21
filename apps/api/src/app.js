@@ -10,6 +10,7 @@ import { getDatabaseStatus } from './database/connection.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import authRouter from './modules/auth/auth.routes.js';
 import workspaceRouter from './modules/workspaces/workspace.routes.js';
+import teamRouter from './modules/teams/team.routes.js';
 
 const app = express();
 
@@ -98,6 +99,7 @@ v1Router.get('/', (req, res) => {
 // Mount module routes
 v1Router.use('/auth', authRouter);
 v1Router.use('/workspaces', workspaceRouter);
+v1Router.use('/teams', teamRouter);
 
 app.use('/api/v1', v1Router);
 

@@ -1,0 +1,482 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Users,
+  Settings,
+  Workflow,
+  Plus,
+  Loader2,
+  Check,
+  Trash2,
+  Shield,
+  UserPlus,
+} from 'lucide-react';
+import { api } from '../../lib/apiClient.js';
+import { useTeam } from './TeamContext.jsx';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+
+export function TeamDetailView() {
+  const { currentTeam, refreshCurrentTeam } = useTeam();
+  const { currentWorkspace } = useWorkspace();
+  const [activeTab, setActiveTab] = useState('statuses'); // 'statuses' | 'members' | 'settings'
+
+  // Team members state
+  const [members, setMembers] = useState([]);
+  const [workspaceMembers, setWorkspaceMembers] = useState([]);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [selectedRole, setSelectedRole] = useState('member');
+  const [membersLoading, setMembersLoading] = useState(false);
+
+  // Statuses state
+  const [statuses, setStatuses] = useState([]);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusSuccess, setStatusSuccess] = useState(false);
+
+  // Settings state
+  const [teamName, setTeamName] = useState('');
+  const [teamDesc, setTeamDesc] = useState('');
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsSuccess, setSettingsSuccess] = useState(false);
+
+  const [error, setError] = useState(null);
+
+  // Initialize data when team changes
+  useEffect(() => {
+    if (currentTeam) {
+      setTeamName(currentTeam.name);
+      setTeamDesc(currentTeam.description || '');
+      setStatuses(currentTeam.statuses ? [...currentTeam.statuses] : []);
+    }
+  }, [currentTeam]);
+
+  // Load team members and workspace members
+  const loadMembers = useCallback(async () => {
+    if (!currentTeam?.id || !currentWorkspace?.id) return;
+    setMembersLoading(true);
+    try {
+      const [teamMems, wsMems] = await Promise.all([
+        api.get(`/teams/${currentTeam.id}/members`),
+        api.get(`/workspaces/${currentWorkspace.id}/members`),
+      ]);
+      setMembers(teamMems || []);
+      setWorkspaceMembers(wsMems || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMembersLoading(false);
+    }
+  }, [currentTeam?.id, currentWorkspace?.id]);
+
+  useEffect(() => {
+    if (activeTab === 'members') {
+      loadMembers();
+    }
+  }, [activeTab, loadMembers]);
+
+  // Handle Add Member
+  const handleAddMember = async (e) => {
+    e.preventDefault();
+    if (!selectedUserId) return;
+    setError(null);
+    try {
+      await api.post(`/teams/${currentTeam.id}/members`, {
+        userId: selectedUserId,
+        role: selectedRole,
+      });
+      setSelectedUserId('');
+      await loadMembers();
+      await refreshCurrentTeam();
+    } catch (err) {
+      setError(err.message || 'Failed to add member to team');
+    }
+  };
+
+  // Handle Remove Member
+  const handleRemoveMember = async (userId) => {
+    if (!window.confirm('Are you sure you want to remove this member from the team?')) return;
+    try {
+      await api.delete(`/teams/${currentTeam.id}/members/${userId}`);
+      await loadMembers();
+      await refreshCurrentTeam();
+    } catch (err) {
+      setError(err.message || 'Failed to remove member');
+    }
+  };
+
+  // Handle Save Statuses
+  const handleSaveStatuses = async (e) => {
+    e.preventDefault();
+    setStatusSaving(true);
+    setError(null);
+    setStatusSuccess(false);
+    try {
+      await api.patch(`/teams/${currentTeam.id}/statuses`, {
+        statuses: statuses.map((s, idx) => ({
+          name: s.name.trim(),
+          category: s.category,
+          position: idx,
+        })),
+      });
+      setStatusSuccess(true);
+      await refreshCurrentTeam();
+      setTimeout(() => setStatusSuccess(false), 3000);
+    } catch (err) {
+      setError(err.message || 'Failed to update statuses');
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  // Handle Save Settings
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    if (!teamName.trim()) return;
+    setSettingsSaving(true);
+    setError(null);
+    setSettingsSuccess(false);
+    try {
+      await api.patch(`/teams/${currentTeam.id}`, {
+        name: teamName.trim(),
+        description: teamDesc.trim(),
+      });
+      setSettingsSuccess(true);
+      await refreshCurrentTeam();
+      setTimeout(() => setSettingsSuccess(false), 3000);
+    } catch (err) {
+      setError(err.message || 'Failed to update team');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  if (!currentTeam) {
+    return (
+      <div className="p-8 text-center text-xs text-text-muted">
+        No team selected.
+      </div>
+    );
+  }
+
+  // Filter out workspace members already in the team
+  const availableUsers = workspaceMembers.filter(
+    (wm) => wm.user && !members.some((tm) => tm.user?.id === wm.user.id)
+  );
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      {/* Team Header Banner */}
+      <div className="bg-surface border border-border rounded-lg p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <span className="px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 font-mono text-xs font-semibold">
+                {currentTeam.key}
+              </span>
+              <h1 className="text-xl font-bold tracking-tight text-text-primary">
+                {currentTeam.name}
+              </h1>
+            </div>
+            <p className="text-xs text-text-secondary">
+              {currentTeam.description || 'No description provided.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-text-muted bg-surface-hover px-3 py-1.5 rounded-md border border-border">
+            <Users className="w-3.5 h-3.5 text-accent" />
+            <span>{currentTeam.memberCount || members.length} team members</span>
+          </div>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="flex items-center gap-1 mt-6 border-b border-border -mb-6 -mx-6 px-6">
+          <button
+            onClick={() => setActiveTab('statuses')}
+            className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
+              activeTab === 'statuses'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Workflow className="w-3.5 h-3.5" />
+            <span>Workflow Statuses</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('members')}
+            className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
+              activeTab === 'members'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Team Members</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
+              activeTab === 'settings'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>Team Settings</span>
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
+          {error}
+        </div>
+      )}
+
+      {/* Tab 1: Workflow Statuses */}
+      {activeTab === 'statuses' && (
+        <div className="bg-surface border border-border rounded-lg p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-text-primary">Workflow Status Configuration</h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              Customize the status names for each lifecycle phase. All 5 standard categories are preserved for issue tracking.
+            </p>
+          </div>
+
+          {statusSuccess && (
+            <div className="p-2.5 rounded-md bg-success/10 border border-success/20 text-xs text-success flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              <span>Workflow statuses updated successfully.</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveStatuses} className="space-y-3">
+            <div className="divide-y divide-border border border-border rounded-lg overflow-hidden bg-background/50">
+              {statuses.map((status, index) => (
+                <div key={index} className="p-3 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-accent"></span>
+                    <div>
+                      <span className="text-[10px] uppercase font-mono tracking-wider text-text-muted">
+                        Category: {status.category}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 max-w-xs">
+                    <input
+                      type="text"
+                      required
+                      value={status.name}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStatuses((prev) =>
+                          prev.map((s, i) => (i === index ? { ...s, name: val } : s))
+                        );
+                      }}
+                      className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={statusSaving}
+                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {statusSaving ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Saving statuses...</span>
+                  </>
+                ) : (
+                  <span>Save workflow statuses</span>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Tab 2: Team Members */}
+      {activeTab === 'members' && (
+        <div className="space-y-6">
+          {/* Add member box */}
+          <div className="bg-surface border border-border rounded-lg p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <UserPlus className="w-4 h-4 text-accent" />
+              <h2 className="text-sm font-semibold text-text-primary">Add Member to Team</h2>
+            </div>
+
+            <form onSubmit={handleAddMember} className="flex flex-col sm:flex-row gap-2.5">
+              <select
+                value={selectedUserId}
+                onChange={(e) => setSelectedUserId(e.target.value)}
+                className="flex-1 h-9 px-3 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="">Select workspace colleague...</option>
+                {availableUsers.map((wm) => (
+                  <option key={wm.user?.id} value={wm.user?.id}>
+                    {wm.user?.name} ({wm.user?.email})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value)}
+                className="h-9 px-3 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="member">Team Member</option>
+                <option value="lead">Team Lead</option>
+              </select>
+
+              <button
+                type="submit"
+                disabled={!selectedUserId}
+                className="h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add to team</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Members list */}
+          <div className="bg-surface border border-border rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-border text-xs font-semibold text-text-secondary uppercase tracking-wider">
+              Assigned Team Members ({members.length})
+            </div>
+
+            {membersLoading ? (
+              <div className="p-8 text-center text-xs text-text-muted flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                <span>Loading team members...</span>
+              </div>
+            ) : members.length === 0 ? (
+              <div className="p-8 text-center text-xs text-text-muted">No members in this team yet.</div>
+            ) : (
+              <div className="divide-y divide-border">
+                {members.map((member) => (
+                  <div
+                    key={member.id}
+                    className="px-5 py-3 flex items-center justify-between hover:bg-surface-hover/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center text-accent text-xs font-semibold">
+                        {member.user?.name ? member.user.name.slice(0, 2).toUpperCase() : 'U'}
+                      </div>
+                      <div>
+                        <div className="text-xs font-medium text-text-primary">
+                          {member.user?.name}
+                        </div>
+                        <div className="text-[11px] text-text-muted">{member.user?.email}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center gap-1 text-xs text-text-secondary bg-surface-active px-2.5 py-1 rounded border border-border capitalize">
+                        <Shield className="w-3 h-3 text-accent" />
+                        <span>{member.role}</span>
+                      </span>
+
+                      <button
+                        onClick={() => handleRemoveMember(member.user?.id)}
+                        className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                        title="Remove member"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Team Settings */}
+      {activeTab === 'settings' && (
+        <div className="bg-surface border border-border rounded-lg p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-text-primary">Team Settings</h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              Update team title and description.
+            </p>
+          </div>
+
+          {settingsSuccess && (
+            <div className="p-2.5 rounded-md bg-success/10 border border-success/20 text-xs text-success flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              <span>Team settings updated successfully.</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveSettings} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                Team Identifier Key
+              </label>
+              <input
+                type="text"
+                disabled
+                value={currentTeam.key}
+                className="w-full h-9 px-3 rounded-md bg-surface-hover border border-border text-xs text-text-muted font-mono select-none"
+              />
+              <p className="text-[11px] text-text-muted mt-1">
+                Team keys are immutable to protect issue sequence identifiers.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                Team Name
+              </label>
+              <input
+                type="text"
+                required
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                Description
+              </label>
+              <textarea
+                rows={3}
+                value={teamDesc}
+                onChange={(e) => setTeamDesc(e.target.value)}
+                className="w-full p-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
+              />
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={settingsSaving}
+                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {settingsSaving ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <span>Save changes</span>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default TeamDetailView;

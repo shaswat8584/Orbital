@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import * as workspaceController from './workspace.controller.js';
+import * as teamController from '../teams/team.controller.js';
+import * as issueController from '../issues/issue.controller.js';
 import {
   requireAuth,
   requireWorkspaceMember,
@@ -42,6 +44,29 @@ router.post(
   requireWorkspaceMember,
   requireWorkspaceRole(['owner', 'admin']),
   workspaceController.inviteMember
+);
+
+// Workspace-scoped teams
+router.get(
+  '/:workspaceId/teams',
+  requireAuth,
+  requireWorkspaceMember,
+  teamController.listTeams
+);
+
+router.post(
+  '/:workspaceId/teams',
+  requireAuth,
+  requireWorkspaceMember,
+  teamController.createTeam
+);
+
+// Workspace-scoped issues
+router.get(
+  '/:workspaceId/issues',
+  requireAuth,
+  requireWorkspaceMember,
+  issueController.listWorkspaceIssues
 );
 
 export default router;

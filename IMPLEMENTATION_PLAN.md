@@ -123,31 +123,31 @@ A user can register, sign in, create a workspace, and access only workspaces whe
 
 ### Backend tasks
 
-- [ ] Implement Team model and creation.
-- [ ] Implement team listing and updates.
-- [ ] Implement TeamMembership model.
-- [ ] Add team membership management.
-- [ ] Configure default team statuses.
-- [ ] Validate team keys and uniqueness.
-- [ ] Implement reusable workspace and team authorization helpers.
-- [ ] Verify workspace consistency for every team operation.
+- [x] Implement Team model and creation.
+- [x] Implement team listing and updates.
+- [x] Implement TeamMembership model.
+- [x] Add team membership management.
+- [x] Configure default team statuses.
+- [x] Validate team keys and uniqueness.
+- [x] Implement reusable workspace and team authorization helpers.
+- [x] Verify workspace consistency for every team operation.
 
 ### Frontend tasks
 
-- [ ] Build team creation.
-- [ ] Build team navigation.
-- [ ] Build team settings.
-- [ ] Build team membership management.
-- [ ] Build status configuration UI.
-- [ ] Add empty and error states.
+- [x] Build team creation.
+- [x] Build team navigation.
+- [x] Build team settings.
+- [x] Build team membership management.
+- [x] Build status configuration UI.
+- [x] Add empty and error states.
 
 ### Tests
 
-- [ ] Duplicate team keys within one workspace.
-- [ ] Team access by non-members.
-- [ ] Cross-workspace team references.
-- [ ] Invalid status configuration.
-- [ ] Permission checks for team settings.
+- [x] Duplicate team keys within one workspace.
+- [x] Team access by non-members.
+- [x] Cross-workspace team references.
+- [x] Invalid status configuration.
+- [x] Permission checks for team settings.
 
 ### Acceptance criteria
 
