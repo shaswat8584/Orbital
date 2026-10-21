@@ -9,15 +9,17 @@ import {
   Trash2,
   Shield,
   UserPlus,
+  ListTodo,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useTeam } from './TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { IssuesMainView } from '../issues/IssuesMainView.jsx';
 
 export function TeamDetailView() {
   const { currentTeam, refreshCurrentTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
-  const [activeTab, setActiveTab] = useState('statuses'); // 'statuses' | 'members' | 'settings'
+  const [activeTab, setActiveTab] = useState('issues'); // 'issues' | 'statuses' | 'members' | 'settings'
 
   // Team members state
   const [members, setMembers] = useState([]);
@@ -189,6 +191,18 @@ export function TeamDetailView() {
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 mt-6 border-b border-border -mb-6 -mx-6 px-6">
           <button
+            onClick={() => setActiveTab('issues')}
+            className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
+              activeTab === 'issues'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <ListTodo className="w-3.5 h-3.5" />
+            <span>Issues</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('statuses')}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'statuses'
@@ -229,6 +243,13 @@ export function TeamDetailView() {
       {error && (
         <div className="p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
           {error}
+        </div>
+      )}
+
+      {/* Tab 0: Team Issues */}
+      {activeTab === 'issues' && (
+        <div className="pt-2">
+          <IssuesMainView scope="team" />
         </div>
       )}
 

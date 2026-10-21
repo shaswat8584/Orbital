@@ -173,3 +173,53 @@ export function requireTeamLead(req, res, next) {
 
   next();
 }
+
+export async function requireIssueAccess(req, res, next) {
+  const { issueId } = req.params;
+
+  if (!issueId || !mongoose.Types.ObjectId.isValid(issueId)) {
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid issue identifier',
+        details: [],
+      },
+    });
+  }
+
+  try {
+    const { Issue } = await import('../modules/issues/issue.model.js');
+    const issue = await Issue.findById(issueId);
+    if (!issue) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Issue not found',
+          details: [],
+        },
+      });
+    }
+
+    const workspaceMembership = await Membership.findOne({
+      workspaceId: issue.workspaceId,
+      userId: req.user._id,
+      status: 'active',
+    });
+
+    if (!workspaceMembership) {
+      return res.status(403).json({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You do not have access to this issue',
+          details: [],
+        },
+      });
+    }
+
+    req.issue = issue;
+    req.membership = workspaceMembership;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}

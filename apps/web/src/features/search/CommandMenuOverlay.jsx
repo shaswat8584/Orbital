@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, X, ListTodo, FolderKanban, Users, Settings } from 'lucide-react';
+import { Search, X, ListTodo, FolderKanban, Users, Settings, Plus, CheckCircle2 } from 'lucide-react';
 
 export function CommandMenuOverlay({ isOpen, onClose, onNavigate }) {
   const [query, setQuery] = useState('');
@@ -24,7 +24,10 @@ export function CommandMenuOverlay({ isOpen, onClose, onNavigate }) {
   if (!isOpen) return null;
 
   const actions = [
-    { id: 'issues', label: 'Go to Issues', icon: ListTodo, category: 'Navigation' },
+    { id: 'create-issue', label: 'Create new issue', icon: Plus, category: 'Actions', shortcut: 'C' },
+    { id: 'issues', label: 'Go to All Issues', icon: ListTodo, category: 'Navigation' },
+    { id: 'my-issues', label: 'Go to My Issues', icon: CheckCircle2, category: 'Navigation' },
+    { id: 'teams', label: 'Go to Teams', icon: Users, category: 'Navigation' },
     { id: 'projects', label: 'Go to Projects', icon: FolderKanban, category: 'Navigation' },
     { id: 'members', label: 'Go to Workspace Members', icon: Users, category: 'Navigation' },
     { id: 'settings', label: 'Go to Workspace Settings', icon: Settings, category: 'Navigation' },

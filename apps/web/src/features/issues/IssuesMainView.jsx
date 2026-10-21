@@ -1,0 +1,234 @@
+import React, { useEffect } from 'react';
+import {
+  List,
+  LayoutGrid,
+  Plus,
+  Search,
+  CheckCircle2,
+  X,
+} from 'lucide-react';
+import { useIssues } from './IssueContext.jsx';
+import { useTeam } from '../teams/TeamContext.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { IssueListView } from './IssueListView.jsx';
+import { IssueBoardView } from './IssueBoardView.jsx';
+import { IssueCreateModal } from './IssueCreateModal.jsx';
+import { IssueDetailModal } from './IssueDetailModal.jsx';
+
+export function IssuesMainView({ scope = 'all' }) {
+  const { user } = useAuth();
+  const { teams, currentTeam, setCurrentTeam } = useTeam();
+  const {
+    issues,
+    viewMode,
+    setViewMode,
+    activeIssue,
+    setActiveIssue,
+    createModalOpen,
+    setCreateModalOpen,
+    searchQuery,
+    setSearchQuery,
+    priorityFilter,
+    setPriorityFilter,
+    statusFilter,
+    setStatusFilter,
+    assigneeFilter,
+    setAssigneeFilter,
+  } = useIssues();
+
+  // Handle "my-issues" scope
+  useEffect(() => {
+    if (scope === 'my-issues' && user?.id) {
+      setAssigneeFilter(user.id);
+    } else if (scope === 'all' && assigneeFilter === user?.id) {
+      setAssigneeFilter('');
+    }
+  }, [scope, user?.id, setAssigneeFilter, assigneeFilter]);
+
+  const hasActiveFilters = searchQuery || priorityFilter || statusFilter || (scope !== 'my-issues' && assigneeFilter);
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setPriorityFilter('');
+    setStatusFilter('');
+    if (scope !== 'my-issues') {
+      setAssigneeFilter('');
+    }
+  };
+
+  const getPageTitle = () => {
+    if (scope === 'my-issues') return 'My Issues';
+    if (currentTeam) return `${currentTeam.name} Issues`;
+    return 'Issues';
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm">
+            <CheckCircle2 className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-text tracking-tight">{getPageTitle()}</h1>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
+                {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+              </span>
+            </div>
+            <p className="text-xs text-text-muted">
+              {scope === 'my-issues'
+                ? 'Tasks assigned to you across all teams'
+                : 'Track, organize, and manage work items'}
+            </p>
+          </div>
+        </div>
+
+        {/* Primary Action Button */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setCreateModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Issue</span>
+            <kbd className="ml-1 text-[10px] bg-white/20 px-1 py-0.5 rounded">C</kbd>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter and View Switcher Bar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface/30 p-2 rounded-lg border border-border">
+        {/* Search & Select Filters */}
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          {/* Search Input */}
+          <div className="relative min-w-[200px] max-w-xs flex-1">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by title or ID..."
+              className="w-full pl-8 pr-7 py-1.5 bg-surface border border-border rounded-md text-xs text-text placeholder-text-muted/60 focus:outline-none focus:border-accent"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Team Filter (when not scoped to a single team already) */}
+          {teams.length > 0 && (
+            <div className="flex items-center">
+              <select
+                value={currentTeam?.id || ''}
+                onChange={(e) => {
+                  const selected = teams.find((t) => t.id === e.target.value);
+                  setCurrentTeam(selected || null);
+                }}
+                className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+              >
+                <option value="">All Teams</option>
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.key})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Priority Filter */}
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+          >
+            <option value="">All Priorities</option>
+            <option value="urgent">Urgent</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="none">No Priority</option>
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+          >
+            <option value="">All Statuses</option>
+            <option value="Backlog">Backlog</option>
+            <option value="Todo">Todo</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Done">Done</option>
+            <option value="Canceled">Canceled</option>
+          </select>
+
+          {/* Reset Filters button */}
+          {hasActiveFilters && (
+            <button
+              onClick={clearAllFilters}
+              className="text-xs text-text-muted hover:text-accent flex items-center gap-1 px-2 py-1 rounded hover:bg-surface transition-colors"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+
+        {/* View Switcher: List vs Board */}
+        <div className="flex items-center bg-surface border border-border rounded-md p-0.5 self-start md:self-auto shrink-0">
+          <button
+            onClick={() => setViewMode('list')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+              viewMode === 'list'
+                ? 'bg-accent/20 text-accent font-semibold'
+                : 'text-text-muted hover:text-text'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
+          <button
+            onClick={() => setViewMode('board')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+              viewMode === 'board'
+                ? 'bg-accent/20 text-accent font-semibold'
+                : 'text-text-muted hover:text-text'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Board</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div>
+        {viewMode === 'list' ? <IssueListView /> : <IssueBoardView />}
+      </div>
+
+      {/* Modals */}
+      <IssueCreateModal
+        isOpen={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+      />
+
+      {activeIssue && (
+        <IssueDetailModal
+          issue={activeIssue}
+          onClose={() => setActiveIssue(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default IssuesMainView;

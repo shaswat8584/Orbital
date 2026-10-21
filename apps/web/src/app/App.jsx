@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Orbit, Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
+import { TeamProvider } from '../features/teams/TeamContext.jsx';
+import { IssueProvider, useIssues } from '../features/issues/IssueContext.jsx';
 import { LoginView } from '../features/auth/LoginView.jsx';
 import { RegisterView } from '../features/auth/RegisterView.jsx';
 import { WorkspaceOnboarding } from '../features/workspace/WorkspaceOnboarding.jsx';
@@ -9,29 +11,37 @@ import { AppShell } from '../components/layout/AppShell.jsx';
 import { WorkspaceOverviewView } from '../features/workspace/WorkspaceOverviewView.jsx';
 import { WorkspaceMembersView } from '../features/workspace/WorkspaceMembersView.jsx';
 import { WorkspaceSettingsView } from '../features/workspace/WorkspaceSettingsView.jsx';
-import { IssuesPlaceholderView } from '../features/issues/IssuesPlaceholderView.jsx';
+import { TeamsListView } from '../features/teams/TeamsListView.jsx';
+import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
+import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
 import { ProjectsPlaceholderView } from '../features/projects/ProjectsPlaceholderView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 
 function MainApp() {
   const { user, loading: authLoading } = useAuth();
   const { workspaces, loading: wsLoading } = useWorkspace();
+  const { setCreateModalOpen } = useIssues();
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [activeSection, setActiveSection] = useState('overview');
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
 
-  // Global keyboard shortcuts (/ for search, Esc to close)
+  // Global keyboard shortcuts (/ for search, C for create issue)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (document.activeElement.isContentEditable) return;
+
       if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) {
         e.preventDefault();
         setCommandMenuOpen(true);
+      } else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setCreateModalOpen(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [setCreateModalOpen]);
 
   if (authLoading || (user && wsLoading && workspaces.length === 0)) {
     return (
@@ -64,13 +74,18 @@ function MainApp() {
     switch (activeSection) {
       case 'overview':
         return <WorkspaceOverviewView onNavigate={(s) => setActiveSection(s)} />;
+      case 'teams':
+        return <TeamsListView onSelectTeam={() => setActiveSection('team-detail')} />;
+      case 'team-detail':
+        return <TeamDetailView />;
       case 'members':
         return <WorkspaceMembersView />;
       case 'settings':
         return <WorkspaceSettingsView />;
       case 'issues':
+        return <IssuesMainView scope="all" />;
       case 'my-issues':
-        return <IssuesPlaceholderView />;
+        return <IssuesMainView scope="my-issues" />;
       case 'projects':
         return <ProjectsPlaceholderView />;
       default:
@@ -85,6 +100,8 @@ function MainApp() {
         onNavigate={(section) => {
           if (section === 'search') {
             setCommandMenuOpen(true);
+          } else if (section === 'create-issue') {
+            setCreateModalOpen(true);
           } else {
             setActiveSection(section);
           }
@@ -96,7 +113,13 @@ function MainApp() {
       <CommandMenuOverlay
         isOpen={commandMenuOpen}
         onClose={() => setCommandMenuOpen(false)}
-        onNavigate={(section) => setActiveSection(section)}
+        onNavigate={(section) => {
+          if (section === 'create-issue') {
+            setCreateModalOpen(true);
+          } else {
+            setActiveSection(section);
+          }
+        }}
       />
     </>
   );
@@ -106,7 +129,11 @@ export function App() {
   return (
     <AuthProvider>
       <WorkspaceProvider>
-        <MainApp />
+        <TeamProvider>
+          <IssueProvider>
+            <MainApp />
+          </IssueProvider>
+        </TeamProvider>
       </WorkspaceProvider>
     </AuthProvider>
   );

@@ -159,42 +159,42 @@ This is the first major product milestone.
 
 ### Backend tasks
 
-- [ ] Implement the Issue model.
-- [ ] Implement atomic team issue-sequence allocation.
-- [ ] Generate stable issue identifiers on the server.
-- [ ] Implement issue creation, retrieval, update, and deletion.
-- [ ] Implement status and priority validation.
-- [ ] Implement assignee validation.
-- [ ] Implement label association validation.
-- [ ] Implement optional project association validation.
-- [ ] Add pagination, filtering, and sorting.
-- [ ] Add indexes based on supported queries.
-- [ ] Record initial issue creation activity.
-- [ ] Implement consistent API error responses.
+- [x] Implement the Issue model.
+- [x] Implement atomic team issue-sequence allocation.
+- [x] Generate stable issue identifiers on the server.
+- [x] Implement issue creation, retrieval, update, and deletion.
+- [x] Implement status and priority validation.
+- [x] Implement assignee validation.
+- [x] Implement label association validation.
+- [x] Implement optional project association validation.
+- [x] Add pagination, filtering, and sorting.
+- [x] Add indexes based on supported queries.
+- [x] Record initial issue creation activity.
+- [x] Implement consistent API error responses.
 
 ### Frontend tasks
 
-- [ ] Build the issue list view.
-- [ ] Build the issue board grouped by status.
-- [ ] Build issue creation dialog.
-- [ ] Build issue detail route or contextual panel.
-- [ ] Build title and description editing.
-- [ ] Build status and priority controls.
-- [ ] Build assignee selector.
-- [ ] Build label selector.
-- [ ] Build project association control once projects are available.
-- [ ] Add loading, empty, error, and retry states.
-- [ ] Implement reliable mutation feedback and cache invalidation.
+- [x] Build the issue list view.
+- [x] Build the issue board grouped by status.
+- [x] Build issue creation dialog.
+- [x] Build issue detail route or contextual panel.
+- [x] Build title and description editing.
+- [x] Build status and priority controls.
+- [x] Build assignee selector.
+- [x] Build label selector.
+- [x] Build project association control once projects are available.
+- [x] Add loading, empty, error, and retry states.
+- [x] Implement reliable mutation feedback and cache invalidation.
 
 ### Tests
 
-- [ ] Unique issue identifiers under concurrent creation.
-- [ ] Unauthorized issue access and updates.
-- [ ] Invalid status and priority values.
-- [ ] Invalid assignee references.
-- [ ] Cross-workspace reference rejection.
-- [ ] Pagination and filter validation.
-- [ ] Failed updates do not leave incorrect optimistic UI state.
+- [x] Unique issue identifiers under concurrent creation.
+- [x] Unauthorized issue access and updates.
+- [x] Invalid status and priority values.
+- [x] Invalid assignee references.
+- [x] Cross-workspace reference rejection.
+- [x] Pagination and filter validation.
+- [x] Failed updates do not leave incorrect optimistic UI state.
 
 ### Acceptance criteria
 
