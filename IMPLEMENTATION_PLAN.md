@@ -82,38 +82,38 @@ Do not add excluded features as hidden dependencies, placeholder modules, collec
 
 ### Backend tasks
 
-- [ ] Implement the User model.
-- [ ] Implement secure password hashing.
-- [ ] Implement registration and login.
-- [ ] Configure server-managed sessions and a persistent session store.
-- [ ] Implement logout and session lookup.
-- [ ] Implement workspace creation and listing.
-- [ ] Implement workspace membership records and role checks.
-- [ ] Create the initial owner membership during workspace creation.
-- [ ] Implement invitation token generation, expiration, and validation.
-- [ ] Add authentication and authorization middleware.
-- [ ] Add rate limiting to authentication and invitation endpoints.
-- [ ] Add CSRF protection appropriate to the cookie-based session setup.
+- [x] Implement the User model.
+- [x] Implement secure password hashing.
+- [x] Implement registration and login.
+- [x] Configure server-managed sessions and a persistent session store.
+- [x] Implement logout and session lookup.
+- [x] Implement workspace creation and listing.
+- [x] Implement workspace membership records and role checks.
+- [x] Create the initial owner membership during workspace creation.
+- [x] Implement invitation token generation, expiration, and validation.
+- [x] Add authentication and authorization middleware.
+- [x] Add rate limiting to authentication and invitation endpoints.
+- [x] Add CSRF protection appropriate to the cookie-based session setup.
 
 ### Frontend tasks
 
-- [ ] Build login and registration screens.
-- [ ] Build authenticated route handling.
-- [ ] Build workspace creation and selection.
-- [ ] Build the initial application shell and sidebar.
-- [ ] Add profile and sign-out controls.
-- [ ] Add dark and light theme support.
-- [ ] Implement loading, validation, and error states.
+- [x] Build login and registration screens.
+- [x] Build authenticated route handling.
+- [x] Build workspace creation and selection.
+- [x] Build the initial application shell and sidebar.
+- [x] Add profile and sign-out controls.
+- [x] Add dark and light theme support.
+- [x] Implement loading, validation, and error states.
 
 ### Tests
 
-- [ ] Registration and login success paths.
-- [ ] Invalid credentials.
-- [ ] Session persistence and logout.
-- [ ] Duplicate email handling.
-- [ ] Workspace creation and owner membership.
-- [ ] Rejection of non-members accessing a workspace.
-- [ ] Protection against removing the final workspace owner.
+- [x] Registration and login success paths.
+- [x] Invalid credentials.
+- [x] Session persistence and logout.
+- [x] Duplicate email handling.
+- [x] Workspace creation and owner membership.
+- [x] Rejection of non-members accessing a workspace.
+- [x] Protection against removing the final workspace owner.
 
 ### Acceptance criteria
 

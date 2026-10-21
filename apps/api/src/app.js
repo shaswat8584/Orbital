@@ -2,15 +2,23 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import session from 'express-session';
+import MongoStore from 'connect-mongo';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { getDatabaseStatus } from './database/connection.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import authRouter from './modules/auth/auth.routes.js';
+import workspaceRouter from './modules/workspaces/workspace.routes.js';
 
 const app = express();
 
 // Security headers
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
+  })
+);
 
 // CORS configuration
 app.use(
@@ -26,6 +34,30 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
+
+// Server-managed sessions with persistent store
+const sessionConfig = {
+  name: env.SESSION_COOKIE_NAME,
+  secret: env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: env.NODE_ENV === 'production',
+    sameSite: env.NODE_ENV === 'production' ? 'strict' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  },
+};
+
+if (env.NODE_ENV !== 'test') {
+  sessionConfig.store = MongoStore.create({
+    mongoUrl: env.MONGODB_URI,
+    collectionName: 'sessions',
+    ttl: 7 * 24 * 60 * 60,
+  });
+}
+
+app.use(session(sessionConfig));
 
 // Request logging in non-test environments
 if (env.NODE_ENV !== 'test') {
@@ -62,6 +94,10 @@ v1Router.get('/', (req, res) => {
     documentation: 'See docs/TECHNICAL_ARCHITECTURE.md',
   });
 });
+
+// Mount module routes
+v1Router.use('/auth', authRouter);
+v1Router.use('/workspaces', workspaceRouter);
 
 app.use('/api/v1', v1Router);
 

@@ -23,6 +23,7 @@ export default [
         document: 'readonly',
         localStorage: 'readonly',
         fetch: 'readonly',
+        FormData: 'readonly',
         console: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',

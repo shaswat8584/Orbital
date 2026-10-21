@@ -1,0 +1,290 @@
+import React, { useState } from 'react';
+import {
+  Orbit,
+  ChevronDown,
+  Plus,
+  Search,
+  Inbox,
+  CheckCircle,
+  FolderKanban,
+  ListTodo,
+  Users,
+  Settings,
+  LogOut,
+  Sun,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Building,
+  Check,
+  User as UserIcon,
+} from 'lucide-react';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
+import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
+
+export function AppShell({ activeSection = 'overview', onNavigate, children }) {
+  const { user, logout } = useAuth();
+  const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    return document.documentElement.getAttribute('data-theme') || 'dark';
+  });
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    localStorage.setItem('orbital-theme', nextTheme);
+  };
+
+  const navItems = [
+    { id: 'inbox', label: 'Inbox', icon: Inbox, count: 0 },
+    { id: 'my-issues', label: 'My Issues', icon: CheckCircle },
+    { id: 'issues', label: 'All Issues', icon: ListTodo },
+    { id: 'projects', label: 'Projects', icon: FolderKanban },
+    { id: 'members', label: 'Workspace Members', icon: Users },
+    { id: 'settings', label: 'Workspace Settings', icon: Settings },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background text-text-primary flex selection:bg-accent/30 font-sans">
+      {/* 240px Collapsible Navigation Sidebar */}
+      <aside
+        className={`bg-surface border-r border-border flex flex-col justify-between transition-all duration-200 select-none ${
+          sidebarCollapsed ? 'w-16' : 'w-60'
+        } shrink-0`}
+      >
+        {/* Top: Brand & Workspace Selector */}
+        <div>
+          <div className="h-14 border-b border-border px-3 flex items-center justify-between">
+            {!sidebarCollapsed ? (
+              <div className="relative flex-1">
+                <button
+                  onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
+                  className="w-full flex items-center justify-between p-1.5 rounded-md hover:bg-surface-hover text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 overflow-hidden">
+                    <div className="w-6 h-6 rounded bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
+                      <Orbit className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <div className="text-xs font-semibold text-text-primary truncate">
+                        {currentWorkspace?.name || 'Orbital'}
+                      </div>
+                      <div className="text-[10px] text-text-muted capitalize">
+                        {currentWorkspace?.role || 'Member'}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown className="w-3.5 h-3.5 text-text-muted shrink-0 ml-1" />
+                </button>
+
+                {/* Workspace Dropdown */}
+                {workspaceMenuOpen && (
+                  <div className="absolute top-12 left-0 w-56 bg-surface border border-border rounded-lg shadow-lg z-50 p-1 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+                      Workspaces
+                    </div>
+                    <div className="max-h-48 overflow-y-auto">
+                      {workspaces.map((ws) => (
+                        <button
+                          key={ws.id}
+                          onClick={() => {
+                            selectWorkspace(ws);
+                            setWorkspaceMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-primary transition-colors"
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <Building className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                            <span className="truncate">{ws.name}</span>
+                          </div>
+                          {ws.id === currentWorkspace?.id && (
+                            <Check className="w-3.5 h-3.5 text-accent shrink-0" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="border-t border-border mt-1 pt-1">
+                      <button
+                        onClick={() => {
+                          setWorkspaceMenuOpen(false);
+                          setCreateModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-accent transition-colors font-medium"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Create new workspace</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="w-full flex items-center justify-center">
+                <button
+                  onClick={() => setSidebarCollapsed(false)}
+                  className="w-8 h-8 rounded-md bg-accent/15 border border-accent/30 flex items-center justify-center text-accent"
+                >
+                  <Orbit className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          {/* Search Button */}
+          <div className="px-3 py-2">
+            <button
+              onClick={() => onNavigate && onNavigate('search')}
+              className={`w-full flex items-center gap-2 rounded-md bg-surface-hover hover:bg-surface-active border border-border text-xs text-text-muted hover:text-text-secondary px-2.5 py-1.5 transition-colors ${
+                sidebarCollapsed ? 'justify-center' : 'justify-between'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Search className="w-3.5 h-3.5 text-text-muted" />
+                {!sidebarCollapsed && <span>Search</span>}
+              </div>
+              {!sidebarCollapsed && (
+                <kbd className="px-1.5 py-0.2 bg-surface text-text-muted font-mono text-[10px] rounded border border-border">
+                  /
+                </kbd>
+              )}
+            </button>
+          </div>
+
+          {/* Navigation Items */}
+          <nav className="px-2 py-1 space-y-0.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onNavigate && onNavigate(item.id)}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    sidebarCollapsed ? 'justify-center' : 'justify-between'
+                  } ${
+                    isActive
+                      ? 'bg-surface-active text-text-primary'
+                      : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-accent' : 'text-text-muted'}`} />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </div>
+                  {!sidebarCollapsed && item.count !== undefined && item.count > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-surface-active text-text-muted font-mono">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom: User Profile & Actions */}
+        <div className="border-t border-border p-2">
+          {!sidebarCollapsed ? (
+            <div className="flex items-center justify-between p-1.5 rounded-md bg-surface-hover/50 border border-border">
+              <div className="flex items-center gap-2 truncate">
+                <div className="w-7 h-7 rounded-full bg-accent/20 border border-accent/40 flex items-center justify-center text-accent text-xs font-semibold shrink-0">
+                  {user?.name ? user.name.slice(0, 2).toUpperCase() : <UserIcon className="w-3.5 h-3.5" />}
+                </div>
+                <div className="truncate text-left">
+                  <div className="text-xs font-medium text-text-primary truncate">{user?.name}</div>
+                  <div className="text-[10px] text-text-muted truncate">{user?.email}</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={toggleTheme}
+                  title="Toggle dark/light theme"
+                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+                >
+                  {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  onClick={logout}
+                  title="Sign out"
+                  className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 py-1">
+              <button
+                onClick={toggleTheme}
+                title="Toggle theme"
+                className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={logout}
+                title="Sign out"
+                className="p-1.5 rounded text-text-muted hover:text-danger hover:bg-danger/10"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 bg-background overflow-y-auto">
+        {/* Top Header */}
+        <header className="h-14 border-b border-border bg-surface/50 px-6 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 text-xs text-text-muted">
+            <span className="text-text-secondary">{currentWorkspace?.name}</span>
+            <span>/</span>
+            <span className="text-text-primary capitalize">{activeSection.replace('-', ' ')}</span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-1.5 text-xs text-text-muted bg-surface px-2.5 py-1 rounded border border-border">
+              <span>Quick Create</span>
+              <kbd className="px-1.5 py-0.2 bg-surface-hover text-text-primary font-mono text-[10px] rounded border border-border">
+                C
+              </kbd>
+            </div>
+          </div>
+        </header>
+
+        {/* Dynamic Section Content */}
+        <main className="flex-1 p-6 md:p-8">
+          {children}
+        </main>
+      </div>
+
+      {/* Workspace Creation Modal */}
+      <WorkspaceCreateModal
+        isOpen={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default AppShell;

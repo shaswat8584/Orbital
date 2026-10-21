@@ -1,0 +1,207 @@
+import crypto from 'crypto';
+import { Workspace } from './workspace.model.js';
+import { Membership } from '../memberships/membership.model.js';
+import { User } from '../users/user.model.js';
+
+function slugify(text) {
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w-]+/g, '')
+    .replace(/--+/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-+$/, '');
+}
+
+export async function listUserWorkspaces(userId) {
+  const memberships = await Membership.find({ userId, status: 'active' })
+    .populate('workspaceId')
+    .sort({ createdAt: -1 });
+
+  return memberships
+    .filter((m) => m.workspaceId !== null)
+    .map((m) => ({
+      ...m.workspaceId.toJSON(),
+      role: m.role,
+      membershipId: m.id,
+    }));
+}
+
+export async function createWorkspace({ name, slug, userId }) {
+  let finalSlug = slug ? slug.toLowerCase().trim() : slugify(name);
+
+  // If slug is empty (e.g. non-ascii name), generate a fallback
+  if (!finalSlug) {
+    finalSlug = `workspace-${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  // Check slug uniqueness
+  const existing = await Workspace.findOne({ slug: finalSlug });
+  if (existing) {
+    // If slug was auto-generated, append random suffix
+    if (!slug) {
+      finalSlug = `${finalSlug}-${crypto.randomBytes(3).toString('hex')}`;
+    } else {
+      const error = new Error(`Workspace slug '${finalSlug}' is already taken`);
+      error.statusCode = 409;
+      error.code = 'SLUG_ALREADY_EXISTS';
+      throw error;
+    }
+  }
+
+  const workspace = await Workspace.create({
+    name,
+    slug: finalSlug,
+    createdBy: userId,
+  });
+
+  // Assign initial owner membership
+  const membership = await Membership.create({
+    workspaceId: workspace._id,
+    userId,
+    role: 'owner',
+    status: 'active',
+  });
+
+  return {
+    workspace: workspace.toJSON(),
+    membership: membership.toJSON(),
+  };
+}
+
+export async function getWorkspaceById(workspaceId) {
+  const workspace = await Workspace.findById(workspaceId);
+  if (!workspace) {
+    const error = new Error('Workspace not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+  return workspace.toJSON();
+}
+
+export async function updateWorkspace(workspaceId, { name, slug }) {
+  const workspace = await Workspace.findById(workspaceId);
+  if (!workspace) {
+    const error = new Error('Workspace not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (name !== undefined) workspace.name = name;
+
+  if (slug !== undefined && slug !== workspace.slug) {
+    const finalSlug = slug.toLowerCase().trim();
+    const existing = await Workspace.findOne({ slug: finalSlug });
+    if (existing && existing._id.toString() !== workspaceId) {
+      const error = new Error(`Workspace slug '${finalSlug}' is already taken`);
+      error.statusCode = 409;
+      error.code = 'SLUG_ALREADY_EXISTS';
+      throw error;
+    }
+    workspace.slug = finalSlug;
+  }
+
+  await workspace.save();
+  return workspace.toJSON();
+}
+
+export async function listWorkspaceMembers(workspaceId) {
+  const memberships = await Membership.find({ workspaceId })
+    .populate('userId', 'name email avatarUrl')
+    .sort({ createdAt: 1 });
+
+  return memberships.map((m) => ({
+    id: m.id,
+    role: m.role,
+    status: m.status,
+    user: m.userId ? m.userId.toJSON() : null,
+    createdAt: m.createdAt,
+  }));
+}
+
+export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, role = 'member' }) {
+  let user = await User.findOne({ email });
+  if (!user) {
+    // Create placeholder invited user
+    user = await User.create({
+      name: email.split('@')[0],
+      email,
+      passwordHash: await User.hashPassword(crypto.randomBytes(16).toString('hex')),
+    });
+  }
+
+  const existingMembership = await Membership.findOne({ workspaceId, userId: user._id });
+  if (existingMembership) {
+    if (existingMembership.status === 'active') {
+      const error = new Error('This user is already an active member of this workspace');
+      error.statusCode = 409;
+      error.code = 'MEMBER_ALREADY_EXISTS';
+      throw error;
+    }
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+  let membership;
+  if (existingMembership) {
+    existingMembership.role = role;
+    existingMembership.status = 'invited';
+    existingMembership.invitedBy = inviterId;
+    existingMembership.invitationTokenHash = tokenHash;
+    existingMembership.invitationExpiresAt = expiresAt;
+    membership = await existingMembership.save();
+  } else {
+    membership = await Membership.create({
+      workspaceId,
+      userId: user._id,
+      role,
+      status: 'invited',
+      invitedBy: inviterId,
+      invitationTokenHash: tokenHash,
+      invitationExpiresAt: expiresAt,
+    });
+  }
+
+  return {
+    membership: membership.toJSON(),
+    invitationToken: rawToken,
+    user: user.toJSON(),
+  };
+}
+
+export async function acceptWorkspaceInvitation({ token, userId }) {
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const membership = await Membership.findOne({
+    invitationTokenHash: tokenHash,
+    status: 'invited',
+  });
+
+  if (!membership) {
+    const error = new Error('Invalid or expired invitation token');
+    error.statusCode = 400;
+    error.code = 'INVALID_INVITATION';
+    throw error;
+  }
+
+  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
+    const error = new Error('Invitation has expired');
+    error.statusCode = 400;
+    error.code = 'INVITATION_EXPIRED';
+    throw error;
+  }
+
+  // Activate membership
+  membership.userId = userId;
+  membership.status = 'active';
+  membership.invitationTokenHash = null;
+  membership.invitationExpiresAt = null;
+  await membership.save();
+
+  return membership.toJSON();
+}

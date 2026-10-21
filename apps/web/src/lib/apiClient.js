@@ -1,0 +1,72 @@
+const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
+
+export class ApiError extends Error {
+  constructor(message, code = 'API_ERROR', status = 500, details = []) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export async function apiRequest(endpoint, options = {}) {
+  const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+
+  const defaultHeaders = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+
+  const config = {
+    ...options,
+    headers: {
+      ...defaultHeaders,
+      ...options.headers,
+    },
+    credentials: 'include', // Ensure cookies are sent and received
+  };
+
+  if (
+    config.body &&
+    typeof config.body === 'object' &&
+    !(typeof FormData !== 'undefined' && config.body instanceof FormData)
+  ) {
+    config.body = JSON.stringify(config.body);
+  }
+
+  try {
+    const response = await fetch(url, config);
+    let json = null;
+
+    try {
+      json = await response.json();
+    } catch {
+      // Non-JSON or empty response
+    }
+
+    if (!response.ok) {
+      const errorData = json?.error || {};
+      throw new ApiError(
+        errorData.message || `Request failed with status ${response.status}`,
+        errorData.code || 'HTTP_ERROR',
+        response.status,
+        errorData.details || []
+      );
+    }
+
+    return json?.data;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(error.message || 'Network error occurred', 'NETWORK_ERROR', 0);
+  }
+}
+
+export const api = {
+  get: (endpoint, options) => apiRequest(endpoint, { ...options, method: 'GET' }),
+  post: (endpoint, body, options) => apiRequest(endpoint, { ...options, method: 'POST', body }),
+  patch: (endpoint, body, options) => apiRequest(endpoint, { ...options, method: 'PATCH', body }),
+  delete: (endpoint, options) => apiRequest(endpoint, { ...options, method: 'DELETE' }),
+};

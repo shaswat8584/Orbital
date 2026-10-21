@@ -1,51 +1,74 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from './App.jsx';
 
-describe('App Component', () => {
+describe('App & Authentication Routing', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() =>
-        Promise.resolve({
+      vi.fn((url) => {
+        if (url.includes('/auth/me')) {
+          // Unauthenticated by default
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: () =>
+              Promise.resolve({
+                error: { code: 'UNAUTHORIZED', message: 'Not logged in' },
+              }),
+          });
+        }
+        return Promise.resolve({
           ok: true,
-          json: () =>
-            Promise.resolve({
-              status: 'ok',
-              service: 'orbital-api',
-              uptime: 42,
-              database: { status: 'connected' },
-            }),
-        })
-      )
+          json: () => Promise.resolve({ data: {} }),
+        });
+      })
     );
   });
 
-  it('renders Orbital header and branding', async () => {
+  it('renders login view by default when unauthenticated', async () => {
     render(<App />);
-    expect(screen.getByText('Orbital')).toBeInTheDocument();
-    expect(screen.getByText('Orbital Foundation')).toBeInTheDocument();
+
     await waitFor(() => {
-      expect(screen.getByText('Online')).toBeInTheDocument();
+      expect(screen.getByText('Sign in to Orbital')).toBeInTheDocument();
+    });
+
+    expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
+  });
+
+  it('switches to register screen when user clicks Create account', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sign in to Orbital')).toBeInTheDocument();
+    });
+
+    const createAccountButton = screen.getByText('Create account');
+    fireEvent.click(createAccountButton);
+
+    await waitFor(() => {
+      expect(screen.getByText('Create your Orbital account')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Full name/i)).toBeInTheDocument();
     });
   });
 
-  it('renders system status cards', async () => {
+  it('switches back to login when user clicks Sign in from register view', async () => {
     render(<App />);
-    expect(screen.getByText('Express API')).toBeInTheDocument();
-    expect(screen.getByText('MongoDB')).toBeInTheDocument();
-    expect(screen.getByText('Monorepo')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText('Connected')).toBeInTheDocument();
-    });
-  });
 
-  it('renders Phase 0 checklist', async () => {
-    render(<App />);
-    expect(screen.getByText('Phase 0 Checklist Completed')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('Online')).toBeInTheDocument();
+      expect(screen.getByText('Sign in to Orbital')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Create account'));
+    await waitFor(() => {
+      expect(screen.getByText('Create your Orbital account')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Sign in'));
+    await waitFor(() => {
+      expect(screen.getByText('Sign in to Orbital')).toBeInTheDocument();
     });
   });
 });
