@@ -7,7 +7,6 @@ This document details the production configuration, security verification, backu
 ## 1. Production Architecture Overview
 
 Orbital is architected as a modern MERN monorepo:
-
 - **Frontend (`apps/web`)**: React 18 SPA built with Vite and TailwindCSS, compiling into static assets served via reverse proxy (Nginx, Caddy, Cloudflare Pages, or AWS S3/CloudFront).
 - **Backend API (`apps/api`)**: Node.js 20+ Express REST API running with persistent session store via `connect-mongo`.
 - **Database**: MongoDB 7.0+ Replica Set with compound indexes ensuring atomic sequence incrementation and workspace isolation.
@@ -18,15 +17,15 @@ Orbital is architected as a modern MERN monorepo:
 
 All production deployments require the following environment variables:
 
-| Variable              | Description                                          | Production Example                                                                             |
-| :-------------------- | :--------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
-| `NODE_ENV`            | Environment identifier                               | `production`                                                                                   |
-| `PORT`                | API listening port                                   | `5000`                                                                                         |
-| `WEB_ORIGIN`          | Allowed CORS origin (exact frontend URL)             | `https://orbital.yourdomain.com`                                                               |
-| `MONGODB_URI`         | MongoDB connection URI with auth & replica set       | `mongodb+srv://orbital_user:<SECRET>@cluster0.mongodb.net/orbital?retryWrites=true&w=majority` |
-| `SESSION_SECRET`      | High-entropy session encryption secret (>= 32 chars) | `openssl rand -hex 32`                                                                         |
-| `SESSION_COOKIE_NAME` | Name for server session cookie                       | `orbital.sid`                                                                                  |
-| `VITE_API_URL`        | Base API endpoint for the web client                 | `https://api.orbital.yourdomain.com/api/v1`                                                    |
+| Variable | Description | Production Example |
+| :--- | :--- | :--- |
+| `NODE_ENV` | Environment identifier | `production` |
+| `PORT` | API listening port | `5000` |
+| `WEB_ORIGIN` | Allowed CORS origin (exact frontend URL) | `https://orbital.yourdomain.com` |
+| `MONGODB_URI` | MongoDB connection URI with auth & replica set | `mongodb+srv://orbital_user:<SECRET>@cluster0.mongodb.net/orbital?retryWrites=true&w=majority` |
+| `SESSION_SECRET` | High-entropy session encryption secret (>= 32 chars) | `openssl rand -hex 32` |
+| `SESSION_COOKIE_NAME` | Name for server session cookie | `orbital.sid` |
+| `VITE_API_URL` | Base API endpoint for the web client | `https://api.orbital.yourdomain.com/api/v1` |
 
 > **Security Note:** In `production` (`NODE_ENV=production`), session cookies automatically enforce `httpOnly: true`, `secure: true` (HTTPS required), and `sameSite: 'strict'`.
 
@@ -37,27 +36,22 @@ All production deployments require the following environment variables:
 ### Option A: Direct Node.js / Process Manager (PM2 / Systemd)
 
 1. **Install Dependencies:**
-
    ```bash
    npm ci --omit=dev
    ```
 
 2. **Build Production Assets:**
-
    ```bash
    npm run build
    ```
-
    Static frontend files will be generated in `apps/web/dist`.
 
 3. **Start the API Server with PM2:**
-
    ```bash
    pm2 start apps/api/src/server.js --name "orbital-api" -i max
    ```
 
 4. **Serve Static Web Bundle via Nginx:**
-
    ```nginx
    server {
        listen 443 ssl http2;
@@ -143,8 +137,7 @@ mongorestore \
   --archive="/var/backups/orbital/orbital_backup_YYYYMMDD_HHMMSS.gz" \
   --drop
 ```
-
-_(The `--drop` flag replaces collections in the target database with backup snapshots)._
+*(The `--drop` flag replaces collections in the target database with backup snapshots).*
 
 ---
 
@@ -197,7 +190,6 @@ If an incident or regression occurs during a release deployment:
 ## 8. Cloud Deployment Guide: MongoDB Atlas + Render + Vercel
 
 This section provides a step-by-step walkthrough to deploy Orbital using free/scalable cloud services:
-
 - **Database**: MongoDB Atlas (Managed Cloud Replica Set)
 - **Backend API**: Render (Node.js Web Service)
 - **Frontend Web**: Vercel (Global Edge Network)
@@ -276,15 +268,15 @@ This section provides a step-by-step walkthrough to deploy Orbital using free/sc
 3. **Configure Environment Variables on Render:**
    In the **Environment** tab, add the following key-value pairs:
 
-   | Key                   | Value                                                                                          | Notes                                                                                     |
-   | :-------------------- | :--------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
-   | `NODE_ENV`            | `production`                                                                                   | Enables secure cookies and production middleware                                          |
-   | `PORT`                | `10000`                                                                                        | Render default port (or any port; Render binds automatically)                             |
-   | `MONGODB_URI`         | `mongodb+srv://orbital_admin:...@cluster0.xxx.mongodb.net/orbital?retryWrites=true&w=majority` | From Step 1                                                                               |
-   | `SESSION_SECRET`      | _(64-character random string)_                                                                 | Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-   | `SESSION_COOKIE_NAME` | `orbital.sid`                                                                                  | Session cookie identifier                                                                 |
-   | `WEB_ORIGIN`          | `https://your-orbital-app.vercel.app`                                                          | **Set this after Step 3** once Vercel gives you your frontend URL                         |
-   | `COOKIE_SAME_SITE`    | `none`                                                                                         | Required for cross-domain cookies between Vercel and Render                               |
+   | Key | Value | Notes |
+   | :--- | :--- | :--- |
+   | `NODE_ENV` | `production` | Enables secure cookies and production middleware |
+   | `PORT` | `10000` | Render default port (or any port; Render binds automatically) |
+   | `MONGODB_URI` | `mongodb+srv://orbital_admin:...@cluster0.xxx.mongodb.net/orbital?retryWrites=true&w=majority` | From Step 1 |
+   | `SESSION_SECRET` | *(64-character random string)* | Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+   | `SESSION_COOKIE_NAME` | `orbital.sid` | Session cookie identifier |
+   | `WEB_ORIGIN` | `https://your-orbital-app.vercel.app` | **Set this after Step 3** once Vercel gives you your frontend URL |
+   | `COOKIE_SAME_SITE` | `none` | Required for cross-domain cookies between Vercel and Render |
 
 4. **Health Check Path:**
    - Under **Advanced Settings**, set **Health Check Path** to `/health`.
@@ -310,13 +302,12 @@ This section provides a step-by-step walkthrough to deploy Orbital using free/sc
 3. **Configure Environment Variables on Vercel:**
    Add the following environment variable:
 
-   | Key            | Value                                     | Notes                           |
-   | :------------- | :---------------------------------------- | :------------------------------ |
+   | Key | Value | Notes |
+   | :--- | :--- | :--- |
    | `VITE_API_URL` | `https://orbital-api.onrender.com/api/v1` | Your Render API URL from Step 2 |
 
 4. **Add SPA Routing Configuration (`apps/web/vercel.json`):**
    To support client-side routing and prevent 404s on page refresh:
-
    ```json
    {
      "rewrites": [
@@ -348,7 +339,6 @@ This section provides a step-by-step walkthrough to deploy Orbital using free/sc
 ### Step 5: Verification & Smoke Test
 
 Once both are deployed, run this quick smoke test checklist on your live site:
-
 1. Open your Vercel URL (`https://your-orbital-app.vercel.app`).
 2. Register a new user account.
 3. Verify that the session cookie (`orbital.sid`) is stored in Developer Tools (`Application > Cookies`).
@@ -360,6 +350,7 @@ Once both are deployed, run this quick smoke test checklist on your live site:
    # Expected: HTTP/2 200 OK
    ```
 
+
 ---
 
 ## 8. Connecting Model Context Protocol (MCP) to Your Deployed Instance
@@ -367,7 +358,6 @@ Once both are deployed, run this quick smoke test checklist on your live site:
 **You do NOT need to deploy a separate server or extra service for MCP.**
 
 ### A. Desktop AI Assistants (Claude Desktop, Cursor IDE, Antigravity)
-
 Desktop AI tools run the MCP server as a **local process** on your workstation via standard input/output (`stdio`). It communicates over HTTPS directly with your deployed Render backend:
 
 1. In your deployed Orbital web app, go to **Settings > API Keys & MCP**.
@@ -375,7 +365,6 @@ Desktop AI tools run the MCP server as a **local process** on your workstation v
 3. Configure your desktop AI tool:
 
 **Claude Desktop** (`claude_desktop_config.json`):
-
 ```json
 {
   "mcpServers": {
@@ -392,7 +381,6 @@ Desktop AI tools run the MCP server as a **local process** on your workstation v
 ```
 
 **Cursor IDE** (`.cursor/mcp.json`):
-
 ```json
 {
   "mcpServers": {
@@ -409,9 +397,7 @@ Desktop AI tools run the MCP server as a **local process** on your workstation v
 ```
 
 ### B. Remote Cloud Agents (Web & Hosted AI)
-
 The MCP Server-Sent Events (SSE) endpoint is **already baked directly into your Express backend (`apps/api`)**:
-
 - **SSE Stream URL**: `https://your-orbital-api.onrender.com/api/v1/mcp/sse`
 - **Messages URL**: `https://your-orbital-api.onrender.com/api/v1/mcp/messages`
 - **Authentication**: `Authorization: Bearer orb_your_generated_token_here`
