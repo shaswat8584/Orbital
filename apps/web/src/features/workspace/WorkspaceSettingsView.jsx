@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings, Loader2, Check } from 'lucide-react';
+import { Settings, Loader2, Check, AlertTriangle, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
@@ -11,7 +11,14 @@ export function WorkspaceSettingsView() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(null);
 
-  const isOwnerOrAdmin = currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
+  // Danger zone delete modal
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [confirmSlugInput, setConfirmSlugInput] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const isOwner = currentWorkspace?.role === 'owner';
+  const isOwnerOrAdmin = isOwner || currentWorkspace?.role === 'admin';
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -35,12 +42,32 @@ export function WorkspaceSettingsView() {
     }
   };
 
+  const handleDeleteWorkspace = async (e) => {
+    e.preventDefault();
+    if (confirmSlugInput !== currentWorkspace?.slug) {
+      setDeleteError(`Please type '${currentWorkspace?.slug}' exactly to confirm.`);
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.delete(`/workspaces/${currentWorkspace.id}`);
+      setIsDeleteModalOpen(false);
+      await fetchWorkspaces();
+      window.location.reload();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete workspace');
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-text-primary">Workspace Settings</h1>
         <p className="text-xs text-text-secondary mt-1">
-          Configure general details and identity for {currentWorkspace?.name}.
+          Configure general identity and administrative policies for {currentWorkspace?.name}.
         </p>
       </div>
 
@@ -97,7 +124,7 @@ export function WorkspaceSettingsView() {
               />
             </div>
             <p className="text-[11px] text-text-muted mt-1">
-              Used in URLs and identifiers across your workspace.
+              Used in URLs and team issue sequences across your workspace.
             </p>
           </div>
 
@@ -110,7 +137,7 @@ export function WorkspaceSettingsView() {
             </div>
             {!isOwnerOrAdmin && (
               <p className="text-[11px] text-text-muted mt-1">
-                Only workspace owners and administrators can modify settings.
+                Only workspace owners and administrators can modify workspace details.
               </p>
             )}
           </div>
@@ -135,6 +162,106 @@ export function WorkspaceSettingsView() {
           )}
         </form>
       </div>
+
+      {/* Danger Zone: Workspace Deletion */}
+      {isOwner && (
+        <div className="bg-surface border border-danger/30 rounded-lg p-6">
+          <div className="flex items-center gap-2 mb-2">
+            <AlertTriangle className="w-4 h-4 text-danger" />
+            <h2 className="text-sm font-semibold text-danger">Danger Zone</h2>
+          </div>
+          <p className="text-xs text-text-secondary leading-relaxed mb-4">
+            Deleting this workspace is permanent. All teams, projects, issues, comments, labels, and member associations will be erased immediately.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsDeleteModalOpen(true);
+              setConfirmSlugInput('');
+              setDeleteError(null);
+            }}
+            className="h-9 px-4 rounded-md bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger text-xs font-medium flex items-center gap-2 transition-colors"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Delete Workspace</span>
+          </button>
+        </div>
+      )}
+
+      {/* Delete Workspace Confirmation Modal */}
+      {isDeleteModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <div className="bg-surface border border-danger/40 rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2 text-danger">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3 className="text-sm font-semibold text-text-primary">
+                  Delete Workspace Permanently
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="text-text-muted hover:text-text-primary p-1 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-text-secondary leading-relaxed">
+              This action cannot be undone. To verify that you want to delete <strong className="text-text-primary">{currentWorkspace?.name}</strong>, type its slug <span className="font-mono text-danger font-semibold bg-danger/10 px-1 py-0.5 rounded">{currentWorkspace?.slug}</span> below:
+            </p>
+
+            {deleteError && (
+              <div className="p-2.5 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
+                {deleteError}
+              </div>
+            )}
+
+            <form onSubmit={handleDeleteWorkspace} className="space-y-4">
+              <div>
+                <input
+                  type="text"
+                  required
+                  placeholder={currentWorkspace?.slug}
+                  value={confirmSlugInput}
+                  onChange={(e) => setConfirmSlugInput(e.target.value)}
+                  className="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-text-primary font-mono focus:outline-none focus:border-danger"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  className="h-8 px-3 rounded-md text-xs text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting || confirmSlugInput !== currentWorkspace?.slug}
+                  className="h-8 px-4 rounded-md bg-danger hover:bg-danger/90 text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  {deleting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <span>Permanently Delete</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

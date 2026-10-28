@@ -159,3 +159,15 @@ export async function updateStatuses(req, res, next) {
     next(err);
   }
 }
+
+export async function deleteTeam(req, res, next) {
+  try {
+    await teamService.deleteTeam(req.params.teamId);
+    res.json({
+      data: { message: 'Team deleted successfully' },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+

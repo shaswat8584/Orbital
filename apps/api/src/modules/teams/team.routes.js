@@ -24,6 +24,15 @@ router.patch(
   teamController.updateTeam
 );
 
+router.delete(
+  '/:teamId',
+  requireAuth,
+  requireTeamAccess,
+  requireTeamLead,
+  teamController.deleteTeam
+);
+
+
 router.get(
   '/:teamId/members',
   requireAuth,

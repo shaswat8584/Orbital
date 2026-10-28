@@ -2,6 +2,7 @@ import {
   createWorkspaceSchema,
   updateWorkspaceSchema,
   inviteMemberSchema,
+  updateMemberRoleSchema,
 } from './workspace.validation.js';
 import * as workspaceService from './workspace.service.js';
 
@@ -145,3 +146,63 @@ export async function acceptInvitation(req, res, next) {
     next(err);
   }
 }
+
+export async function updateMemberRole(req, res, next) {
+  try {
+    const parseResult = updateMemberRoleSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid member role input',
+          details: parseResult.error.issues,
+        },
+      });
+    }
+
+    const member = await workspaceService.updateMemberRole({
+      workspaceId: req.params.workspaceId,
+      membershipId: req.params.membershipId,
+      role: parseResult.data.role,
+      actorRole: req.membership.role,
+    });
+
+    res.json({
+      data: { member },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function removeMember(req, res, next) {
+  try {
+    await workspaceService.removeMemberFromWorkspace({
+      workspaceId: req.params.workspaceId,
+      membershipId: req.params.membershipId,
+      actorRole: req.membership.role,
+    });
+
+    res.json({
+      data: { message: 'Member removed from workspace successfully' },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteWorkspace(req, res, next) {
+  try {
+    await workspaceService.deleteWorkspace({
+      workspaceId: req.params.workspaceId,
+      actorRole: req.membership.role,
+    });
+
+    res.json({
+      data: { message: 'Workspace deleted successfully' },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+

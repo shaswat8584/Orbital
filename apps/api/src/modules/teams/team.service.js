@@ -1,6 +1,7 @@
 import { Team } from './team.model.js';
 import { TeamMembership } from './teamMembership.model.js';
 import { Membership } from '../memberships/membership.model.js';
+import { Issue } from '../issues/issue.model.js';
 
 export async function listWorkspaceTeams(workspaceId) {
   const teams = await Team.find({ workspaceId }).sort({ createdAt: 1 });
@@ -172,3 +173,22 @@ export async function updateTeamStatuses(teamId, newStatuses) {
   await team.save();
   return team.toJSON();
 }
+
+export async function deleteTeam(teamId) {
+  const team = await Team.findById(teamId);
+  if (!team) {
+    const error = new Error('Team not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  await Promise.all([
+    TeamMembership.deleteMany({ teamId }),
+    Issue.deleteMany({ teamId }),
+    Team.deleteOne({ _id: teamId }),
+  ]);
+
+  return { success: true };
+}
+

@@ -309,18 +309,18 @@ Users can quickly find work, filter and sort issues, save useful views, navigate
 
 ### Tasks
 
-- [ ] Complete user profile settings.
-- [ ] Complete workspace settings.
-- [ ] Complete team settings.
-- [ ] Complete membership management screens.
-- [ ] Verify dark and light themes.
-- [ ] Refine hover, focus, active, disabled, and loading states.
-- [ ] Add accessible tooltips for icon-only controls.
-- [ ] Review dialogs and focus management.
-- [ ] Verify mobile and tablet layouts.
-- [ ] Support reduced-motion preferences.
-- [ ] Improve empty and error states.
-- [ ] Check long issue titles, large lists, and small screens.
+- [x] Complete user profile settings.
+- [x] Complete workspace settings.
+- [x] Complete team settings.
+- [x] Complete membership management screens.
+- [x] Verify dark and light themes.
+- [x] Refine hover, focus, active, disabled, and loading states.
+- [x] Add accessible tooltips for icon-only controls.
+- [x] Review dialogs and focus management.
+- [x] Verify mobile and tablet layouts.
+- [x] Support reduced-motion preferences.
+- [x] Improve empty and error states.
+- [x] Check long issue titles, large lists, and small screens.
 
 ### Acceptance criteria
 

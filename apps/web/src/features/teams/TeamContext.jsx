@@ -73,6 +73,15 @@ export function TeamProvider({ children }) {
     }
   };
 
+  const deleteTeam = async (teamId) => {
+    await api.delete(`/teams/${teamId}`);
+    setTeams((prev) => prev.filter((t) => t.id !== teamId));
+    if (currentTeam?.id === teamId) {
+      setCurrentTeam(null);
+    }
+    await fetchTeams();
+  };
+
   return (
     <TeamContext.Provider
       value={{
@@ -81,6 +90,7 @@ export function TeamProvider({ children }) {
         loading,
         selectTeam,
         createTeam,
+        deleteTeam,
         fetchTeams,
         refreshCurrentTeam,
       }}

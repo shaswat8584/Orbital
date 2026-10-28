@@ -36,6 +36,14 @@ router.patch(
   workspaceController.updateWorkspace
 );
 
+router.delete(
+  '/:workspaceId',
+  requireAuth,
+  requireWorkspaceMember,
+  requireWorkspaceRole(['owner']),
+  workspaceController.deleteWorkspace
+);
+
 router.get(
   '/:workspaceId/members',
   requireAuth,
@@ -50,6 +58,23 @@ router.post(
   requireWorkspaceRole(['owner', 'admin']),
   workspaceController.inviteMember
 );
+
+router.patch(
+  '/:workspaceId/members/:membershipId',
+  requireAuth,
+  requireWorkspaceMember,
+  requireWorkspaceRole(['owner', 'admin']),
+  workspaceController.updateMemberRole
+);
+
+router.delete(
+  '/:workspaceId/members/:membershipId',
+  requireAuth,
+  requireWorkspaceMember,
+  requireWorkspaceRole(['owner', 'admin']),
+  workspaceController.removeMember
+);
+
 
 // Workspace-scoped teams
 router.get(

@@ -2,6 +2,15 @@ import crypto from 'crypto';
 import { Workspace } from './workspace.model.js';
 import { Membership } from '../memberships/membership.model.js';
 import { User } from '../users/user.model.js';
+import { Team } from '../teams/team.model.js';
+import { TeamMembership } from '../teams/teamMembership.model.js';
+import { Issue } from '../issues/issue.model.js';
+import { Project } from '../projects/project.model.js';
+import { Label } from '../labels/label.model.js';
+import { Comment } from '../comments/comment.model.js';
+import { Activity } from '../activities/activity.model.js';
+import { SavedView } from '../views/view.model.js';
+import { Notification } from '../notifications/notification.model.js';
 
 function slugify(text) {
   return text
@@ -205,3 +214,107 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
 
   return membership.toJSON();
 }
+
+export async function updateMemberRole({ workspaceId, membershipId, role, actorRole }) {
+  const membership = await Membership.findOne({ _id: membershipId, workspaceId });
+  if (!membership) {
+    const error = new Error('Membership not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (membership.role === 'owner') {
+    const error = new Error('Cannot change the role of the workspace owner');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  if (actorRole !== 'owner' && role === 'owner') {
+    const error = new Error('Only the owner can transfer workspace ownership');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  membership.role = role;
+  await membership.save();
+
+  const populated = await Membership.findById(membership._id).populate('userId', 'name email avatarUrl');
+  return {
+    id: populated.id,
+    role: populated.role,
+    status: populated.status,
+    user: populated.userId ? populated.userId.toJSON() : null,
+    createdAt: populated.createdAt,
+  };
+}
+
+export async function removeMemberFromWorkspace({ workspaceId, membershipId, actorRole }) {
+  const membership = await Membership.findOne({ _id: membershipId, workspaceId });
+  if (!membership) {
+    const error = new Error('Membership not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (membership.role === 'owner') {
+    const error = new Error('Cannot remove the workspace owner');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  if (actorRole === 'admin' && membership.role === 'admin') {
+    const error = new Error('Only the workspace owner can remove administrator accounts');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  const workspaceTeams = await Team.find({ workspaceId }).select('_id');
+  const teamIds = workspaceTeams.map((t) => t._id);
+  await TeamMembership.deleteMany({ teamId: { $in: teamIds }, userId: membership.userId });
+
+  await Membership.deleteOne({ _id: membership._id });
+  return { success: true };
+}
+
+export async function deleteWorkspace({ workspaceId, actorRole }) {
+  if (actorRole !== 'owner') {
+    const error = new Error('Only the workspace owner can delete the workspace');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  const workspace = await Workspace.findById(workspaceId);
+  if (!workspace) {
+    const error = new Error('Workspace not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const workspaceTeams = await Team.find({ workspaceId }).select('_id');
+  const teamIds = workspaceTeams.map((t) => t._id);
+
+  await Promise.all([
+    TeamMembership.deleteMany({ teamId: { $in: teamIds } }),
+    Team.deleteMany({ workspaceId }),
+    Issue.deleteMany({ workspaceId }),
+    Project.deleteMany({ workspaceId }),
+    Label.deleteMany({ workspaceId }),
+    Comment.deleteMany({ workspaceId }),
+    Activity.deleteMany({ workspaceId }),
+    SavedView.deleteMany({ workspaceId }),
+    Notification.deleteMany({ workspaceId }),
+    Membership.deleteMany({ workspaceId }),
+    Workspace.deleteOne({ _id: workspaceId }),
+  ]);
+
+  return { success: true };
+}
+

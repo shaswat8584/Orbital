@@ -10,6 +10,8 @@ import {
   Shield,
   UserPlus,
   ListTodo,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useTeam } from './TeamContext.jsx';
@@ -17,9 +19,11 @@ import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { IssuesMainView } from '../issues/IssuesMainView.jsx';
 
 export function TeamDetailView() {
-  const { currentTeam, refreshCurrentTeam } = useTeam();
+  const { currentTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
   const [activeTab, setActiveTab] = useState('issues'); // 'issues' | 'statuses' | 'members' | 'settings'
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Team members state
   const [members, setMembers] = useState([]);
@@ -494,8 +498,90 @@ export function TeamDetailView() {
               </button>
             </div>
           </form>
+
+          {/* Team Danger Zone */}
+          <div className="pt-6 mt-6 border-t border-border">
+            <div className="flex items-center gap-2 mb-2 text-danger">
+              <AlertTriangle className="w-4 h-4" />
+              <h3 className="text-xs font-semibold">Danger Zone</h3>
+            </div>
+            <p className="text-[11px] text-text-muted mb-3">
+              Deleting this team will remove all member assignments and team issues.
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsDeleteOpen(true)}
+              className="h-8 px-3 rounded-md bg-danger/10 hover:bg-danger/20 border border-danger/20 text-danger text-xs font-medium flex items-center gap-1.5 transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Team</span>
+            </button>
+          </div>
         </div>
       )}
+
+      {/* Delete Team Confirmation Modal */}
+      {isDeleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        >
+          <div className="bg-surface border border-danger/30 rounded-xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-border">
+              <div className="flex items-center gap-2 text-danger">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <h3 className="text-sm font-semibold text-text-primary">Delete Team</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDeleteOpen(false)}
+                className="text-text-muted hover:text-text-primary p-1 rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-text-secondary leading-relaxed">
+              Are you sure you want to delete <strong className="text-text-primary">{currentTeam?.name}</strong> ({currentTeam?.key})? This action is permanent and cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsDeleteOpen(false)}
+                className="h-8 px-3 rounded-md text-xs text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await deleteTeam(currentTeam.id);
+                    setIsDeleteOpen(false);
+                  } catch (err) {
+                    console.error('Failed to delete team:', err);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="h-8 px-4 rounded-md bg-danger hover:bg-danger/90 text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <span>Delete Team</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

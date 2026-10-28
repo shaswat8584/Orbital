@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Loader2,
   FileText,
+  User,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -130,7 +131,15 @@ export function CommandMenuOverlay({
       category: 'Navigation',
       action: () => onNavigate && onNavigate('settings'),
     },
+    {
+      id: 'profile',
+      label: 'Go to Profile & Preferences',
+      icon: User,
+      category: 'Navigation',
+      action: () => onNavigate && onNavigate('profile'),
+    },
   ];
+
 
   // Flattened actionable list for keyboard navigation
   const matchingCommands = navigationCommands.filter((c) =>

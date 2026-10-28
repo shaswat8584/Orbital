@@ -9,8 +9,7 @@ import { RegisterView } from '../features/auth/RegisterView.jsx';
 import { WorkspaceOnboarding } from '../features/workspace/WorkspaceOnboarding.jsx';
 import { AppShell } from '../components/layout/AppShell.jsx';
 import { WorkspaceOverviewView } from '../features/workspace/WorkspaceOverviewView.jsx';
-import { WorkspaceMembersView } from '../features/workspace/WorkspaceMembersView.jsx';
-import { WorkspaceSettingsView } from '../features/workspace/WorkspaceSettingsView.jsx';
+import { SettingsMainView } from '../features/settings/SettingsMainView.jsx';
 import { TeamsListView } from '../features/teams/TeamsListView.jsx';
 import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
 import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
@@ -99,9 +98,11 @@ function MainApp() {
       case 'team-detail':
         return <TeamDetailView />;
       case 'members':
-        return <WorkspaceMembersView />;
+        return <SettingsMainView initialTab="members" />;
       case 'settings':
-        return <WorkspaceSettingsView />;
+        return <SettingsMainView initialTab="workspace" />;
+      case 'profile':
+        return <SettingsMainView initialTab="profile" />;
       case 'issues':
         return <IssuesMainView scope="all" />;
       case 'my-issues':

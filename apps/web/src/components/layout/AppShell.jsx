@@ -18,6 +18,8 @@ import {
   Building,
   Check,
   User as UserIcon,
+  Menu,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
@@ -35,6 +37,7 @@ export function AppShell({
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { teams, currentTeam, selectTeam } = useTeam();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
@@ -60,16 +63,29 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-background text-text-primary flex selection:bg-accent/30 font-sans">
-      {/* 240px Collapsible Navigation Sidebar */}
+      {/* Mobile Backdrop Overlay */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-150"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Navigation Sidebar (Desktop + Mobile Drawer) */}
       <aside
         className={`bg-surface border-r border-border flex flex-col justify-between transition-all duration-200 select-none ${
-          sidebarCollapsed ? 'w-16' : 'w-60'
+          sidebarCollapsed ? 'md:w-16' : 'md:w-60'
+        } ${
+          mobileOpen
+            ? 'fixed inset-y-0 left-0 z-50 w-64 shadow-2xl flex'
+            : 'hidden md:flex'
         } shrink-0`}
       >
         {/* Top: Brand & Workspace Selector */}
         <div>
           <div className="h-14 border-b border-border px-3 flex items-center justify-between">
-            {!sidebarCollapsed ? (
+            {!sidebarCollapsed || mobileOpen ? (
               <div className="relative flex-1">
                 <button
                   onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
@@ -143,23 +159,37 @@ export function AppShell({
               </div>
             )}
 
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
-              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                className="hidden md:flex p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="w-4 h-4" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                onClick={() => setMobileOpen(false)}
+                className="md:hidden p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
+                title="Close sidebar"
+                aria-label="Close sidebar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Search Button */}
           <div className="px-3 py-2">
             <button
-              onClick={() => onNavigate && onNavigate('search')}
+              onClick={() => {
+                onNavigate && onNavigate('search');
+                setMobileOpen(false);
+              }}
               className={`w-full flex items-center gap-2 rounded-md bg-surface-hover hover:bg-surface-active border border-border text-xs text-text-muted hover:text-text-secondary px-2.5 py-1.5 transition-colors ${
                 sidebarCollapsed ? 'justify-center' : 'justify-between'
               }`}
@@ -184,7 +214,10 @@ export function AppShell({
               return (
                 <button
                   key={item.id}
-                  onClick={() => onNavigate && onNavigate(item.id)}
+                  onClick={() => {
+                    onNavigate && onNavigate(item.id);
+                    setMobileOpen(false);
+                  }}
                   title={sidebarCollapsed ? item.label : undefined}
                   className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                     sidebarCollapsed ? 'justify-center' : 'justify-between'
@@ -239,6 +272,7 @@ export function AppShell({
                 onClick={() => {
                   selectTeam(team);
                   if (onNavigate) onNavigate('team-detail');
+                  setMobileOpen(false);
                 }}
                 title={sidebarCollapsed ? `${team.key} • ${team.name}` : undefined}
                 className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
@@ -260,9 +294,18 @@ export function AppShell({
 
         {/* Bottom: User Profile & Actions */}
         <div className="border-t border-border p-2">
-          {!sidebarCollapsed ? (
+          {!sidebarCollapsed || mobileOpen ? (
             <div className="flex items-center justify-between p-1.5 rounded-md bg-surface-hover/50 border border-border">
-              <div className="flex items-center gap-2 truncate">
+              <div
+                onClick={() => {
+                  onNavigate('profile');
+                  setMobileOpen(false);
+                }}
+                title="View profile settings"
+                role="button"
+                tabIndex={0}
+                className="flex items-center gap-2 truncate cursor-pointer hover:opacity-80 transition-opacity flex-1"
+              >
                 <div className="w-7 h-7 rounded-full bg-accent/20 border border-accent/40 flex items-center justify-center text-accent text-xs font-semibold shrink-0">
                   {user?.name ? user.name.slice(0, 2).toUpperCase() : <UserIcon className="w-3.5 h-3.5" />}
                 </div>
@@ -276,6 +319,7 @@ export function AppShell({
                 <button
                   onClick={toggleTheme}
                   title="Toggle dark/light theme"
+                  aria-label="Toggle dark/light theme"
                   className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
                 >
                   {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -283,6 +327,7 @@ export function AppShell({
                 <button
                   onClick={logout}
                   title="Sign out"
+                  aria-label="Sign out"
                   className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -313,11 +358,20 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 bg-background overflow-y-auto">
         {/* Top Header */}
-        <header className="h-14 border-b border-border bg-surface/50 px-6 flex items-center justify-between shrink-0">
+        <header className="h-14 border-b border-border bg-surface/50 px-4 md:px-6 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 text-xs text-text-muted">
-            <span className="text-text-secondary">{currentWorkspace?.name}</span>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              title="Open navigation menu"
+              aria-label="Open navigation menu"
+              className="md:hidden p-1.5 -ml-1 rounded-md text-text-secondary hover:text-text-primary hover:bg-surface-hover mr-1"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <span className="text-text-secondary truncate max-w-[120px] md:max-w-none">{currentWorkspace?.name}</span>
             <span>/</span>
-            <span className="text-text-primary capitalize">{activeSection.replace('-', ' ')}</span>
+            <span className="text-text-primary capitalize truncate">{activeSection.replace('-', ' ')}</span>
           </div>
 
           <div className="flex items-center gap-3">

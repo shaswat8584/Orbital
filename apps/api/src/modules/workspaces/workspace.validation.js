@@ -24,3 +24,8 @@ export const inviteMemberSchema = z.object({
   email: z.string().trim().email('Invalid email address').toLowerCase(),
   role: z.enum(['admin', 'member']).default('member'),
 });
+
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(['admin', 'member']),
+});
+
