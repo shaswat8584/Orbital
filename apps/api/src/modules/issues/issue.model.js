@@ -117,7 +117,9 @@ issueSchema.index({ teamId: 1, sequence: 1 }, { unique: true });
 issueSchema.index({ teamId: 1, identifier: 1 }, { unique: true });
 issueSchema.index({ workspaceId: 1, teamId: 1, statusCategory: 1, updatedAt: -1 });
 issueSchema.index({ workspaceId: 1, assigneeId: 1, statusCategory: 1 });
+issueSchema.index({ workspaceId: 1, projectId: 1 });
 issueSchema.index({ workspaceId: 1, priority: 1, updatedAt: -1 });
 issueSchema.index({ workspaceId: 1, createdAt: -1 });
+
 
 export const Issue = mongoose.model('Issue', issueSchema);

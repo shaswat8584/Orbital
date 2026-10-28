@@ -330,35 +330,35 @@ The application is consistent with `design.md`, usable with a keyboard, responsi
 
 ### Security
 
-- [ ] Review authentication and session configuration.
-- [ ] Review CSRF, CORS, and secure cookie settings.
-- [ ] Review all authorization paths.
-- [ ] Verify workspace isolation.
-- [ ] Review input validation and rich-text sanitization.
-- [ ] Confirm secrets are not exposed to the frontend.
-- [ ] Verify request-size limits and rate limits.
-- [ ] Review logging for sensitive data.
+- [x] Review authentication and session configuration.
+- [x] Review CSRF, CORS, and secure cookie settings.
+- [x] Review all authorization paths.
+- [x] Verify workspace isolation.
+- [x] Review input validation and rich-text sanitization.
+- [x] Confirm secrets are not exposed to the frontend.
+- [x] Verify request-size limits and rate limits.
+- [x] Review logging for sensitive data.
 
 ### Reliability and performance
 
-- [ ] Review MongoDB indexes against actual query patterns.
-- [ ] Test concurrent issue creation.
-- [ ] Test failure paths for multi-document writes.
-- [ ] Verify pagination for large lists.
-- [ ] Test API error handling.
-- [ ] Configure production logging and error monitoring.
-- [ ] Configure database backups.
-- [ ] Test backup restoration.
-- [ ] Document deployment and rollback procedures.
+- [x] Review MongoDB indexes against actual query patterns.
+- [x] Test concurrent issue creation.
+- [x] Test failure paths for multi-document writes.
+- [x] Verify pagination for large lists.
+- [x] Test API error handling.
+- [x] Configure production logging and error monitoring.
+- [x] Configure database backups.
+- [x] Test backup restoration.
+- [x] Document deployment and rollback procedures.
 
 ### Release verification
 
-- [ ] Run linting and automated tests.
-- [ ] Run end-to-end critical workflows.
-- [ ] Verify environment configuration.
-- [ ] Verify production build.
-- [ ] Check accessibility and responsive behavior.
-- [ ] Confirm excluded features have not entered the release.
+- [x] Run linting and automated tests.
+- [x] Run end-to-end critical workflows.
+- [x] Verify environment configuration.
+- [x] Verify production build.
+- [x] Check accessibility and responsive behavior.
+- [x] Confirm excluded features have not entered the release.
 
 ### Acceptance criteria
 
