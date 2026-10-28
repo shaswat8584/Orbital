@@ -4,6 +4,7 @@ import { Membership } from '../memberships/membership.model.js';
 import { User } from '../users/user.model.js';
 import { Team } from '../teams/team.model.js';
 import { TeamMembership } from '../teams/teamMembership.model.js';
+import { createTeam, generateDefaultTeamKey } from '../teams/team.service.js';
 import { Issue } from '../issues/issue.model.js';
 import { Project } from '../projects/project.model.js';
 import { Label } from '../labels/label.model.js';
@@ -74,9 +75,20 @@ export async function createWorkspace({ name, slug, userId }) {
     status: 'active',
   });
 
+  // Automatically provision default team with the same workspace name
+  const teamKey = generateDefaultTeamKey(workspace.name);
+  const teamResult = await createTeam({
+    workspaceId: workspace._id,
+    name: workspace.name,
+    key: teamKey,
+    description: `Default team for ${workspace.name}`,
+    userId,
+  });
+
   return {
     workspace: workspace.toJSON(),
     membership: membership.toJSON(),
+    team: teamResult.team,
   };
 }
 

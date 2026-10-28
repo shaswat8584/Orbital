@@ -17,6 +17,7 @@ import { ProjectsMainView } from '../features/projects/ProjectsMainView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 import { NotificationInboxModal } from '../features/notifications/NotificationInboxModal.jsx';
 import { IssueDetailModal } from '../features/issues/IssueDetailModal.jsx';
+import { AcceptInviteView } from '../features/workspace/AcceptInviteView.jsx';
 import { api } from '../lib/apiClient.js';
 
 function MainApp() {
@@ -29,6 +30,20 @@ function MainApp() {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeModalIssue, setActiveModalIssue] = useState(null);
+  const [pendingInviteToken, setPendingInviteToken] = useState(() => {
+    try {
+      const params = new window.URLSearchParams(window.location.search);
+      const urlToken = params.get('token');
+      if (urlToken) {
+        window.sessionStorage.setItem('orbital_pending_invite_token', urlToken);
+        return urlToken;
+      }
+      return window.sessionStorage.getItem('orbital_pending_invite_token') || null;
+    } catch {
+      return null;
+    }
+  });
+  const [skippedOnboarding, setSkippedOnboarding] = useState(false);
 
   // Load unread notifications count
   useEffect(() => {
@@ -84,9 +99,36 @@ function MainApp() {
     return <LoginView onSwitchToRegister={() => setAuthMode('register')} />;
   }
 
+  // Authenticated user with pending invitation
+  if (pendingInviteToken) {
+    return (
+      <AcceptInviteView
+        token={pendingInviteToken}
+        onComplete={() => {
+          try {
+            window.sessionStorage.removeItem('orbital_pending_invite_token');
+            window.history.replaceState({}, '', window.location.pathname);
+          } catch {
+            // ignore
+          }
+          setPendingInviteToken(null);
+        }}
+        onDecline={() => {
+          try {
+            window.sessionStorage.removeItem('orbital_pending_invite_token');
+            window.history.replaceState({}, '', window.location.pathname);
+          } catch {
+            // ignore
+          }
+          setPendingInviteToken(null);
+        }}
+      />
+    );
+  }
+
   // Authenticated user with no workspace yet
-  if (workspaces.length === 0) {
-    return <WorkspaceOnboarding />;
+  if (workspaces.length === 0 && !skippedOnboarding) {
+    return <WorkspaceOnboarding onSkip={() => setSkippedOnboarding(true)} />;
   }
 
   const renderActiveSection = () => {

@@ -82,6 +82,9 @@ export function WorkspaceCreateModal({ isOpen, onClose }) {
               placeholder="e.g. Acme Corp"
               className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
             />
+            <p className="text-[11px] text-text-muted mt-1.5">
+              A default team named &quot;{name.trim() || 'your workspace'}&quot; will be created automatically.
+            </p>
           </div>
 
           <div>

@@ -5,6 +5,9 @@ import { connectDB, disconnectDB } from '../src/database/connection.js';
 import { User } from '../src/modules/users/user.model.js';
 import { Workspace } from '../src/modules/workspaces/workspace.model.js';
 import { Membership } from '../src/modules/memberships/membership.model.js';
+import { Team } from '../src/modules/teams/team.model.js';
+import { TeamMembership } from '../src/modules/teams/teamMembership.model.js';
+import { generateDefaultTeamKey } from '../src/modules/teams/team.service.js';
 
 describe('Workspace & Membership Isolation', () => {
   let ownerAgent;
@@ -39,11 +42,13 @@ describe('Workspace & Membership Isolation', () => {
     if (createdWorkspaceId) {
       await Workspace.findByIdAndDelete(createdWorkspaceId);
       await Membership.deleteMany({ workspaceId: createdWorkspaceId });
+      await Team.deleteMany({ workspaceId: createdWorkspaceId });
+      await TeamMembership.deleteMany({ workspaceId: createdWorkspaceId });
     }
     await disconnectDB();
   });
 
-  it('allows authenticated user to create a workspace and automatically assigns owner role', async () => {
+  it('allows authenticated user to create a workspace, assigns owner role, and auto-provisions default team', async () => {
     const res = await ownerAgent.post('/api/v1/workspaces').send({
       name: 'Acme Engineering',
       slug: `acme-eng-${Date.now()}`,
@@ -52,11 +57,41 @@ describe('Workspace & Membership Isolation', () => {
     expect(res.status).toBe(201);
     expect(res.body.data).toHaveProperty('workspace');
     expect(res.body.data).toHaveProperty('membership');
+    expect(res.body.data).toHaveProperty('team');
     expect(res.body.data.workspace.name).toBe('Acme Engineering');
     expect(res.body.data.membership.role).toBe('owner');
     expect(res.body.data.membership.status).toBe('active');
+    expect(res.body.data.team.name).toBe('Acme Engineering');
+    expect(res.body.data.team.key).toBe('AE');
+    expect(res.body.data.team.statuses.length).toBe(5);
 
     createdWorkspaceId = res.body.data.workspace.id;
+  });
+
+  it('automatically provisions the creator as team lead with default workflow statuses in the default team', async () => {
+    const teamsRes = await ownerAgent.get(`/api/v1/workspaces/${createdWorkspaceId}/teams`);
+    expect(teamsRes.status).toBe(200);
+    expect(teamsRes.body.data.length).toBe(1);
+    const defaultTeam = teamsRes.body.data[0];
+    expect(defaultTeam.name).toBe('Acme Engineering');
+    expect(defaultTeam.key).toBe('AE');
+    expect(defaultTeam.memberCount).toBe(1);
+
+    const membersRes = await ownerAgent.get(`/api/v1/teams/${defaultTeam.id}/members`);
+    expect(membersRes.status).toBe(200);
+    expect(membersRes.body.data.length).toBe(1);
+    expect(membersRes.body.data[0].role).toBe('lead');
+  });
+
+  it('generates valid team keys for various workspace name formats', () => {
+    expect(generateDefaultTeamKey('Acme Corporation')).toBe('AC');
+    expect(generateDefaultTeamKey('Core Platform Engineering')).toBe('CPE');
+    expect(generateDefaultTeamKey('Orbital')).toBe('ORB');
+    expect(generateDefaultTeamKey('Go')).toBe('GO');
+    expect(generateDefaultTeamKey('123 Product')).toBe('PRO');
+    expect(generateDefaultTeamKey('99999')).toBe('GEN');
+    expect(generateDefaultTeamKey('')).toBe('GEN');
+    expect(generateDefaultTeamKey(null)).toBe('GEN');
   });
 
   it('lists created workspace in owner workspaces list', async () => {

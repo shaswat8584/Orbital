@@ -3,6 +3,42 @@ import { TeamMembership } from './teamMembership.model.js';
 import { Membership } from '../memberships/membership.model.js';
 import { Issue } from '../issues/issue.model.js';
 
+export function generateDefaultTeamKey(workspaceName) {
+  if (!workspaceName || typeof workspaceName !== 'string') return 'GEN';
+
+  const validWords = workspaceName
+    .trim()
+    .split(/\s+/)
+    .filter((w) => /[a-zA-Z0-9]/.test(w));
+
+  if (validWords.length >= 2) {
+    const initials = validWords
+      .map((w) => w.replace(/[^a-zA-Z0-9]/g, '').charAt(0))
+      .join('')
+      .toUpperCase()
+      .slice(0, 6);
+
+    if (/^[A-Z][A-Z0-9]{1,5}$/.test(initials)) {
+      return initials;
+    }
+  }
+
+  // Single word or fallback: strip non-alphanumeric, find first letter
+  const clean = workspaceName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const firstLetterIdx = clean.search(/[A-Z]/);
+  if (firstLetterIdx !== -1) {
+    const candidate = clean.slice(firstLetterIdx);
+    if (candidate.length >= 3) {
+      return candidate.slice(0, 3);
+    }
+    if (candidate.length === 2) {
+      return candidate;
+    }
+  }
+
+  return 'GEN';
+}
+
 export async function listWorkspaceTeams(workspaceId) {
   const teams = await Team.find({ workspaceId }).sort({ createdAt: 1 });
 

@@ -57,9 +57,12 @@ export function WorkspaceProvider({ children }) {
       role: data.membership.role,
       membershipId: data.membership.id,
     };
+    if (data.team?.id) {
+      localStorage.setItem(`orbital_last_team_${newWorkspace.id}`, data.team.id);
+    }
     setWorkspaces((prev) => [newWorkspace, ...prev]);
     selectWorkspace(newWorkspace);
-    return newWorkspace;
+    return { ...newWorkspace, team: data.team };
   };
 
   return (
