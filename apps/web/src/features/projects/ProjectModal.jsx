@@ -55,13 +55,32 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
     setError(null);
   }, [project, isOpen, currentTeam, teams]);
 
+  // Keep teamId synced with available teams if currently unset
+  useEffect(() => {
+    if (!teamId && teams.length > 0) {
+      setTeamId(currentTeam?.id || teams[0].id);
+    }
+  }, [teams, currentTeam, teamId]);
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Load workspace members for owner assignment
   useEffect(() => {
     if (!isOpen || !currentWorkspace?.id) return;
     async function loadMembers() {
       try {
         const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
-        setMembers(res?.data || []);
+        setMembers(Array.isArray(res) ? res : res?.data || []);
       } catch (err) {
         console.error("Failed to load workspace members:", err);
       }
@@ -201,7 +220,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
                 className="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
+                  <option key={t.id || t._id} value={t.id || t._id}>
                     {t.name} ({t.key})
                   </option>
                 ))}
