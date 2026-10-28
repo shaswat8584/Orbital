@@ -20,6 +20,7 @@ import {
   User as UserIcon,
   Menu,
   X,
+  Link2,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
@@ -40,6 +41,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [workspaceModalMode, setWorkspaceModalMode] = useState('create');
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [theme, setTheme] = useState(() => {
     return document.documentElement.getAttribute('data-theme') || 'dark';
@@ -133,9 +135,10 @@ export function AppShell({
                         </button>
                       ))}
                     </div>
-                    <div className="border-t border-border mt-1 pt-1">
+                    <div className="border-t border-border mt-1 pt-1 space-y-0.5">
                       <button
                         onClick={() => {
+                          setWorkspaceModalMode('create');
                           setWorkspaceMenuOpen(false);
                           setCreateModalOpen(true);
                         }}
@@ -143,6 +146,17 @@ export function AppShell({
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Create new workspace</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setWorkspaceModalMode('join');
+                          setWorkspaceMenuOpen(false);
+                          setCreateModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-secondary hover:text-text-primary transition-colors font-medium"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Join with invite link</span>
                       </button>
                     </div>
                   </div>
@@ -393,6 +407,7 @@ export function AppShell({
       {/* Workspace Creation Modal */}
       <WorkspaceCreateModal
         isOpen={createModalOpen}
+        initialMode={workspaceModalMode}
         onClose={() => setCreateModalOpen(false)}
       />
 

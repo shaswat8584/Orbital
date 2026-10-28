@@ -18,6 +18,7 @@ vi.mock('./WorkspaceContext.jsx', () => ({
 
 vi.mock('../../lib/apiClient.js', () => ({
   api: {
+    get: vi.fn(),
     post: vi.fn(),
   },
 }));
@@ -29,22 +30,42 @@ describe('AcceptInviteView Component', () => {
     vi.clearAllMocks();
   });
 
-  it('renders invitation details with authenticated user profile', () => {
+  it('renders invitation details with preview metadata and authenticated user profile', async () => {
+    api.get.mockResolvedValueOnce({
+      workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
+      inviter: { name: 'Wile E.', email: 'coyote@acme.com' },
+      role: 'member',
+      email: 'teammate@example.com',
+    });
+
     render(<AcceptInviteView token="valid-token-123" onComplete={vi.fn()} onDecline={vi.fn()} />);
 
-    expect(screen.getByText("You've Been Invited!")).toBeInTheDocument();
-    expect(screen.getByText(/Invited Teammate/i)).toBeInTheDocument();
-    expect(screen.getByText(/teammate@example.com/i)).toBeInTheDocument();
-    expect(screen.getByText('Accept & Join Workspace')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Join Acme Rocketry')).toBeInTheDocument();
+      expect(screen.getAllByText(/Wile E\./i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Invited Teammate/i)).toBeInTheDocument();
+      expect(screen.getByText(/teammate@example.com/i)).toBeInTheDocument();
+      expect(screen.getByText('Accept & Join Acme Rocketry')).toBeInTheDocument();
+    });
   });
 
   it('calls accept API and notifies completion on button click', async () => {
+    api.get.mockResolvedValueOnce({
+      workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
+      inviter: { name: 'Wile E.', email: 'coyote@acme.com' },
+      role: 'member',
+      email: 'teammate@example.com',
+    });
     api.post.mockResolvedValueOnce({ status: 'success' });
     const onComplete = vi.fn();
 
     render(<AcceptInviteView token="valid-token-123" onComplete={onComplete} onDecline={vi.fn()} />);
 
-    const acceptBtn = screen.getByText('Accept & Join Workspace');
+    await waitFor(() => {
+      expect(screen.getByText('Accept & Join Acme Rocketry')).toBeInTheDocument();
+    });
+
+    const acceptBtn = screen.getByText('Accept & Join Acme Rocketry');
     fireEvent.click(acceptBtn);
 
     await waitFor(() => {
@@ -55,12 +76,22 @@ describe('AcceptInviteView Component', () => {
     });
   });
 
-  it('renders error message if invitation is invalid or expired', async () => {
+  it('renders error message if invitation preview or acceptance fails', async () => {
+    api.get.mockResolvedValueOnce({
+      workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
+      inviter: { name: 'Wile E.', email: 'coyote@acme.com' },
+      role: 'member',
+      email: 'teammate@example.com',
+    });
     api.post.mockRejectedValueOnce(new Error('Invalid or expired invitation token'));
 
     render(<AcceptInviteView token="expired-token" onComplete={vi.fn()} onDecline={vi.fn()} />);
 
-    const acceptBtn = screen.getByText('Accept & Join Workspace');
+    await waitFor(() => {
+      expect(screen.getByText('Accept & Join Acme Rocketry')).toBeInTheDocument();
+    });
+
+    const acceptBtn = screen.getByText('Accept & Join Acme Rocketry');
     fireEvent.click(acceptBtn);
 
     await waitFor(() => {
@@ -69,9 +100,16 @@ describe('AcceptInviteView Component', () => {
     });
   });
 
-  it('triggers onDecline callback when clicking decline', () => {
+  it('triggers onDecline callback when clicking decline', async () => {
+    api.get.mockResolvedValueOnce({
+      workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
+    });
     const onDecline = vi.fn();
     render(<AcceptInviteView token="token" onComplete={vi.fn()} onDecline={onDecline} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Decline or do this later')).toBeInTheDocument();
+    });
 
     const declineBtn = screen.getByText('Decline or do this later');
     fireEvent.click(declineBtn);
@@ -79,4 +117,3 @@ describe('AcceptInviteView Component', () => {
     expect(onDecline).toHaveBeenCalledTimes(1);
   });
 });
-

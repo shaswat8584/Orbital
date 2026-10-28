@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { Orbit, Loader2, ArrowRight } from 'lucide-react';
 import { useAuth } from './AuthContext.jsx';
 
-export function LoginView({ onSwitchToRegister }) {
+export function LoginView({ onSwitchToRegister, invitePreview }) {
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => invitePreview?.email || '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -44,6 +44,17 @@ export function LoginView({ onSwitchToRegister }) {
 
         {/* Login Form Card */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
+          {invitePreview?.workspace?.name && (
+            <div className="mb-4 p-3 rounded-md bg-accent/10 border border-accent/20 text-xs">
+              <p className="font-semibold text-accent">
+                Invited to {invitePreview.workspace.name}
+              </p>
+              <p className="text-[11px] text-text-muted mt-0.5">
+                Sign in to your account to automatically join this workspace.
+              </p>
+            </div>
+          )}
+
           {error && (
             <div className="mb-4 p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
               {error}

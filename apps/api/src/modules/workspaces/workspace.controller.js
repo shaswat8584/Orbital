@@ -147,6 +147,73 @@ export async function acceptInvitation(req, res, next) {
   }
 }
 
+export async function getInvitationPreview(req, res, next) {
+  try {
+    const details = await workspaceService.getInvitationDetails(req.params.token);
+    res.json({
+      data: details,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resendInvitation(req, res, next) {
+  try {
+    const result = await workspaceService.resendWorkspaceInvitation({
+      workspaceId: req.params.workspaceId,
+      membershipId: req.params.membershipId,
+      inviterId: req.user._id,
+    });
+    res.json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listMyPendingInvitations(req, res, next) {
+  try {
+    const invites = await workspaceService.listUserPendingInvitations(req.user);
+    res.json({
+      data: invites,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function acceptPendingInvitation(req, res, next) {
+  try {
+    const result = await workspaceService.acceptPendingInvitationById({
+      membershipId: req.params.membershipId,
+      userId: req.user._id,
+      userEmail: req.user.email,
+    });
+    res.json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function declinePendingInvitation(req, res, next) {
+  try {
+    const result = await workspaceService.declinePendingInvitation({
+      membershipId: req.params.membershipId,
+      userId: req.user._id,
+      userEmail: req.user.email,
+    });
+    res.json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function updateMemberRole(req, res, next) {
   try {
     const parseResult = updateMemberRoleSchema.safeParse(req.body);

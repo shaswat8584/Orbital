@@ -140,6 +140,8 @@ export async function listWorkspaceMembers(workspaceId) {
     role: m.role,
     status: m.status,
     user: m.userId ? m.userId.toJSON() : null,
+    invitationToken: m.status === 'invited' ? m.invitationToken : undefined,
+    invitationExpiresAt: m.status === 'invited' ? m.invitationExpiresAt : undefined,
     createdAt: m.createdAt,
   }));
 }
@@ -196,8 +198,48 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
   };
 }
 
+export async function getInvitationDetails(token) {
+  if (!token || typeof token !== 'string') {
+    const error = new Error('Invitation token is required');
+    error.statusCode = 400;
+    error.code = 'VALIDATION_ERROR';
+    throw error;
+  }
+
+  const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
+  const membership = await Membership.findOne({
+    invitationTokenHash: tokenHash,
+    status: 'invited',
+  })
+    .populate('workspaceId', 'name slug')
+    .populate('invitedBy', 'name email avatarUrl')
+    .populate('userId', 'email name');
+
+  if (!membership) {
+    const error = new Error('Invalid or expired invitation link');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
+    const error = new Error('This invitation link has expired');
+    error.statusCode = 410;
+    error.code = 'INVITATION_EXPIRED';
+    throw error;
+  }
+
+  return {
+    workspace: membership.workspaceId ? membership.workspaceId.toJSON() : null,
+    inviter: membership.invitedBy ? membership.invitedBy.toJSON() : null,
+    role: membership.role,
+    email: membership.userId?.email || null,
+    expiresAt: membership.invitationExpiresAt,
+  };
+}
+
 export async function acceptWorkspaceInvitation({ token, userId }) {
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
   const membership = await Membership.findOne({
     invitationTokenHash: tokenHash,
     status: 'invited',
@@ -224,7 +266,156 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
   membership.invitationExpiresAt = null;
   await membership.save();
 
-  return membership.toJSON();
+  // Auto-enroll user into workspace default team(s) with 'member' role
+  const teams = await Team.find({ workspaceId: membership.workspaceId }).sort({ createdAt: 1 });
+  for (const team of teams) {
+    const existingTeamMembership = await TeamMembership.findOne({
+      workspaceId: membership.workspaceId,
+      teamId: team._id,
+      userId,
+    });
+    if (!existingTeamMembership) {
+      await TeamMembership.create({
+        workspaceId: membership.workspaceId,
+        teamId: team._id,
+        userId,
+        role: 'member',
+      });
+    }
+  }
+
+  const workspace = await Workspace.findById(membership.workspaceId);
+  return {
+    ...membership.toJSON(),
+    workspace: workspace ? workspace.toJSON() : null,
+  };
+}
+
+export async function resendWorkspaceInvitation({ workspaceId, membershipId, inviterId }) {
+  const membership = await Membership.findOne({
+    _id: membershipId,
+    workspaceId,
+    status: 'invited',
+  });
+
+  if (!membership) {
+    const error = new Error('Pending invitation not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+  membership.invitationTokenHash = tokenHash;
+  membership.invitationExpiresAt = expiresAt;
+  membership.invitedBy = inviterId;
+  await membership.save();
+
+  return {
+    invitationToken: rawToken,
+    membership: membership.toJSON(),
+  };
+}
+
+export async function listUserPendingInvitations(user) {
+  const placeholderUsers = await User.find({ email: user.email }).select('_id');
+  const userIds = [user._id, ...placeholderUsers.map((u) => u._id)];
+
+  const pendingMemberships = await Membership.find({
+    userId: { $in: userIds },
+    status: 'invited',
+  })
+    .populate('workspaceId', 'name slug')
+    .populate('invitedBy', 'name email avatarUrl');
+
+  return pendingMemberships
+    .filter((m) => m.workspaceId && (!m.invitationExpiresAt || m.invitationExpiresAt >= new Date()))
+    .map((m) => ({
+      membershipId: m.id,
+      role: m.role,
+      workspace: m.workspaceId.toJSON(),
+      inviter: m.invitedBy ? m.invitedBy.toJSON() : null,
+      expiresAt: m.invitationExpiresAt,
+      createdAt: m.createdAt,
+    }));
+}
+
+export async function acceptPendingInvitationById({ membershipId, userId, userEmail }) {
+  const placeholderUsers = await User.find({ email: userEmail }).select('_id');
+  const userIds = [userId, ...placeholderUsers.map((u) => u._id)];
+
+  const membership = await Membership.findOne({
+    _id: membershipId,
+    userId: { $in: userIds },
+    status: 'invited',
+  });
+
+  if (!membership) {
+    const error = new Error('Pending invitation not found or already accepted');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
+    const error = new Error('Invitation has expired');
+    error.statusCode = 400;
+    error.code = 'INVITATION_EXPIRED';
+    throw error;
+  }
+
+  membership.userId = userId;
+  membership.status = 'active';
+  membership.invitationTokenHash = null;
+  membership.invitationExpiresAt = null;
+  await membership.save();
+
+  // Auto-enroll into workspace default team(s)
+  const teams = await Team.find({ workspaceId: membership.workspaceId }).sort({ createdAt: 1 });
+  for (const team of teams) {
+    const existingTeamMembership = await TeamMembership.findOne({
+      workspaceId: membership.workspaceId,
+      teamId: team._id,
+      userId,
+    });
+    if (!existingTeamMembership) {
+      await TeamMembership.create({
+        workspaceId: membership.workspaceId,
+        teamId: team._id,
+        userId,
+        role: 'member',
+      });
+    }
+  }
+
+  const workspace = await Workspace.findById(membership.workspaceId);
+  return {
+    ...membership.toJSON(),
+    workspace: workspace ? workspace.toJSON() : null,
+  };
+}
+
+export async function declinePendingInvitation({ membershipId, userId, userEmail }) {
+  const placeholderUsers = await User.find({ email: userEmail }).select('_id');
+  const userIds = [userId, ...placeholderUsers.map((u) => u._id)];
+
+  const result = await Membership.deleteOne({
+    _id: membershipId,
+    userId: { $in: userIds },
+    status: 'invited',
+  });
+
+  if (result.deletedCount === 0) {
+    const error = new Error('Pending invitation not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  return { success: true };
 }
 
 export async function updateMemberRole({ workspaceId, membershipId, role, actorRole }) {

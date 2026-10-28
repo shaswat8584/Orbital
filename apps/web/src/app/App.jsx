@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Orbit, Loader2 } from 'lucide-react';
+import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
 import { TeamProvider } from '../features/teams/TeamContext.jsx';
@@ -22,7 +22,7 @@ import { api } from '../lib/apiClient.js';
 
 function MainApp() {
   const { user, loading: authLoading } = useAuth();
-  const { workspaces, currentWorkspace, loading: wsLoading } = useWorkspace();
+  const { workspaces, currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
   const { setCreateModalOpen } = useIssues();
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [activeSection, setActiveSection] = useState('overview');
@@ -44,6 +44,32 @@ function MainApp() {
     }
   });
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState([]);
+  const [invitePreview, setInvitePreview] = useState(null);
+
+  // Load pending invites for authenticated user
+  useEffect(() => {
+    if (user && !pendingInviteToken) {
+      api
+        .get('/workspaces/invitations/my-pending')
+        .then((res) => {
+          if (Array.isArray(res)) {
+            setPendingInvites(res);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user, pendingInviteToken]);
+
+  // Load preview if unauthenticated and pendingInviteToken exists
+  useEffect(() => {
+    if (!user && pendingInviteToken) {
+      api
+        .get(`/workspaces/invitations/${pendingInviteToken}`)
+        .then((res) => setInvitePreview(res))
+        .catch(() => {});
+    }
+  }, [user, pendingInviteToken]);
 
   // Load unread notifications count
   useEffect(() => {
@@ -77,6 +103,29 @@ function MainApp() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setCreateModalOpen]);
 
+  const handleAcceptPendingInvite = async (inv) => {
+    try {
+      if (inv.invitationToken) {
+        await api.post('/workspaces/invitations/accept', { token: inv.invitationToken });
+      } else {
+        await api.post(`/workspaces/invitations/pending/${inv.id}/accept`);
+      }
+      setPendingInvites((prev) => prev.filter((p) => p.id !== inv.id));
+      await fetchWorkspaces();
+    } catch (err) {
+      console.error('Failed to accept pending invite:', err);
+    }
+  };
+
+  const handleDeclinePendingInvite = async (inv) => {
+    try {
+      await api.post(`/workspaces/invitations/pending/${inv.id}/decline`);
+      setPendingInvites((prev) => prev.filter((p) => p.id !== inv.id));
+    } catch (err) {
+      console.error('Failed to decline pending invite:', err);
+    }
+  };
+
   if (authLoading || (user && wsLoading && workspaces.length === 0)) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
@@ -94,12 +143,22 @@ function MainApp() {
   // Unauthenticated screen
   if (!user) {
     if (authMode === 'register') {
-      return <RegisterView onSwitchToLogin={() => setAuthMode('login')} />;
+      return (
+        <RegisterView
+          onSwitchToLogin={() => setAuthMode('login')}
+          invitePreview={invitePreview}
+        />
+      );
     }
-    return <LoginView onSwitchToRegister={() => setAuthMode('register')} />;
+    return (
+      <LoginView
+        onSwitchToRegister={() => setAuthMode('register')}
+        invitePreview={invitePreview}
+      />
+    );
   }
 
-  // Authenticated user with pending invitation
+  // Authenticated user with direct pending invitation token (from URL)
   if (pendingInviteToken) {
     return (
       <AcceptInviteView
@@ -128,6 +187,59 @@ function MainApp() {
 
   // Authenticated user with no workspace yet
   if (workspaces.length === 0 && !skippedOnboarding) {
+    // If the user has a pending invite waiting for their email, give them instant access!
+    if (pendingInvites.length > 0) {
+      const inv = pendingInvites[0];
+      return (
+        <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4">
+          <div className="w-full max-w-md bg-surface border border-border rounded-xl p-6 shadow-xl space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
+                <Building className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-semibold text-text-primary">Workspace Invitation</h1>
+                <p className="text-xs text-text-muted">You&apos;ve been invited to join {inv.workspace?.name}.</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-accent/5 border border-accent/20 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-text-secondary">Workspace:</span>
+                <span className="font-semibold text-text-primary">{inv.workspace?.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-text-secondary">Role:</span>
+                <span className="capitalize text-accent font-medium">{inv.role}</span>
+              </div>
+              {inv.inviter?.name && (
+                <div className="flex justify-between">
+                  <span className="text-text-secondary">Invited by:</span>
+                  <span className="text-text-primary">{inv.inviter.name}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => handleAcceptPendingInvite(inv)}
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
+              >
+                Accept & Join {inv.workspace?.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSkippedOnboarding(true)}
+                className="w-full h-8 rounded-md text-text-muted hover:text-text-primary text-xs hover:bg-surface-hover transition-colors"
+              >
+                Create a new workspace instead
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return <WorkspaceOnboarding onSkip={() => setSkippedOnboarding(true)} />;
   }
 
@@ -173,6 +285,48 @@ function MainApp() {
           }
         }}
       >
+        {pendingInvites.length > 0 && (
+          <div className="mb-6 space-y-2">
+            {pendingInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="p-4 rounded-xl bg-accent/10 border border-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-in fade-in"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center text-accent shrink-0">
+                    <Building className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-text-primary">
+                      You&apos;ve been invited to join <span className="text-accent">{inv.workspace?.name}</span>
+                    </p>
+                    <p className="text-[11px] text-text-muted">
+                      Role: <span className="capitalize font-medium text-text-secondary">{inv.role}</span>
+                      {inv.inviter?.name ? ` • Invited by ${inv.inviter.name}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleAcceptPendingInvite(inv)}
+                    className="h-7 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeclinePendingInvite(inv)}
+                    className="h-7 px-2.5 rounded-md text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover border border-border transition-colors"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {renderActiveSection()}
       </AppShell>
 

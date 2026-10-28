@@ -15,6 +15,15 @@ import {
 
 const router = Router();
 
+// User pending invitations routes (authenticated user)
+router.get('/invitations/my-pending', requireAuth, workspaceController.listMyPendingInvitations);
+router.post('/invitations/my-pending/:membershipId/accept', requireAuth, workspaceController.acceptPendingInvitation);
+router.post('/invitations/my-pending/:membershipId/decline', requireAuth, workspaceController.declinePendingInvitation);
+
+// Public invitation preview routes (unauthenticated)
+router.get('/invitations/preview/:token', workspaceController.getInvitationPreview);
+router.get('/invitations/:token', workspaceController.getInvitationPreview);
+
 // Workspaces list and creation (authenticated user)
 router.get('/', requireAuth, workspaceController.listWorkspaces);
 router.post('/', requireAuth, workspaceController.createWorkspace);
@@ -57,6 +66,14 @@ router.post(
   requireWorkspaceMember,
   requireWorkspaceRole(['owner', 'admin']),
   workspaceController.inviteMember
+);
+
+router.post(
+  '/:workspaceId/invitations/:membershipId/resend',
+  requireAuth,
+  requireWorkspaceMember,
+  requireWorkspaceRole(['owner', 'admin']),
+  workspaceController.resendInvitation
 );
 
 router.patch(

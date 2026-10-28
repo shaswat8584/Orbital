@@ -11,6 +11,7 @@ import {
   Copy,
   Mail,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
@@ -35,6 +36,10 @@ export function WorkspaceMembersView() {
   // Remove confirmation modal state
   const [memberToRemove, setMemberToRemove] = useState(null);
   const [removing, setRemoving] = useState(false);
+
+  // Invite row action states
+  const [resendingId, setResendingId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
 
   const isOwnerOrAdmin =
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
@@ -122,12 +127,52 @@ export function WorkspaceMembersView() {
   };
 
   const copyInviteLink = (token) => {
-    const link = `${window.location.origin}/invite?token=${token}`;
+    const link = `${window.location.origin}/?token=${token}`;
     if (window.navigator?.clipboard?.writeText) {
       window.navigator.clipboard.writeText(link);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyInviteLink = async (m) => {
+    if (m.invitationToken) {
+      const link = `${window.location.origin}/?token=${m.invitationToken}`;
+      if (window.navigator?.clipboard?.writeText) {
+        await window.navigator.clipboard.writeText(link);
+      }
+      setCopiedId(m.id);
+      setSuccess('Invitation link copied to clipboard');
+      setTimeout(() => setCopiedId(null), 2000);
+      setTimeout(() => setSuccess(null), 3000);
+    } else {
+      await handleResendInvite(m.id);
+    }
+  };
+
+  const handleResendInvite = async (membershipId) => {
+    setResendingId(membershipId);
+    setError(null);
+    try {
+      const res = await api.post(
+        `/workspaces/${currentWorkspace.id}/invitations/${membershipId}/resend`
+      );
+      if (res?.invitationToken) {
+        const link = `${window.location.origin}/?token=${res.invitationToken}`;
+        if (window.navigator?.clipboard?.writeText) {
+          await window.navigator.clipboard.writeText(link);
+        }
+        setCopiedId(membershipId);
+        setTimeout(() => setCopiedId(null), 2000);
+      }
+      setSuccess('Invitation resent! Link copied to clipboard.');
+      setTimeout(() => setSuccess(null), 3000);
+      await fetchMembers();
+    } catch (err) {
+      setError(err.message || 'Failed to resend invitation');
+    } finally {
+      setResendingId(null);
+    }
   };
 
   const filteredMembers = members.filter((m) => {
@@ -258,16 +303,17 @@ export function WorkspaceMembersView() {
 
                       {/* Status */}
                       <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                            m.status === 'active'
-                              ? 'bg-success/15 text-success border border-success/30'
-                              : 'bg-warning/15 text-warning border border-warning/30'
-                          }`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                          <span className="capitalize">{m.status}</span>
-                        </span>
+                        {m.status === 'invited' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                            <span>Pending Invite</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-success/15 text-success border border-success/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-success" />
+                            <span className="capitalize">{m.status}</span>
+                          </span>
+                        )}
                       </td>
 
                       {/* Role */}
@@ -303,7 +349,46 @@ export function WorkspaceMembersView() {
                       {/* Actions */}
                       {isOwnerOrAdmin && (
                         <td className="py-3 px-4 text-right">
-                          {!isCurrentOwner && (isOwner || m.role !== 'admin') ? (
+                          {m.status === 'invited' ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyInviteLink(m)}
+                                title={copiedId === m.id ? 'Copied!' : 'Copy invite link'}
+                                aria-label={`Copy invite link for ${u.email || 'user'}`}
+                                className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors"
+                              >
+                                {copiedId === m.id ? (
+                                  <Check className="w-4 h-4 text-success" />
+                                ) : (
+                                  <Copy className="w-4 h-4" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleResendInvite(m.id)}
+                                disabled={resendingId === m.id}
+                                title="Resend invitation link"
+                                aria-label={`Resend invitation to ${u.email || 'user'}`}
+                                className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`w-4 h-4 ${
+                                    resendingId === m.id ? 'animate-spin text-accent' : ''
+                                  }`}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setMemberToRemove(m)}
+                                title="Revoke invitation"
+                                aria-label={`Revoke invitation for ${u.email || 'user'}`}
+                                className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
                             <button
                               type="button"
                               onClick={() => setMemberToRemove(m)}
@@ -465,7 +550,7 @@ export function WorkspaceMembersView() {
         </div>
       )}
 
-      {/* Remove Member Confirmation Modal */}
+      {/* Remove Member or Revoke Invite Confirmation Modal */}
       {memberToRemove && (
         <div
           role="dialog"
@@ -476,15 +561,26 @@ export function WorkspaceMembersView() {
             <div className="flex items-center gap-2 text-danger">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <h3 className="text-sm font-semibold text-text-primary">
-                Remove Workspace Member
+                {memberToRemove.status === 'invited' ? 'Revoke Workspace Invitation' : 'Remove Workspace Member'}
               </h3>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed">
-              Are you sure you want to remove{' '}
-              <strong className="text-text-primary">
-                {memberToRemove.user?.name || memberToRemove.user?.email}
-              </strong>{' '}
-              from {currentWorkspace?.name}? They will lose access to all teams, projects, and issues in this workspace.
+              {memberToRemove.status === 'invited' ? (
+                <>
+                  Are you sure you want to revoke the invitation for{' '}
+                  <strong className="text-text-primary">
+                    {memberToRemove.user?.email || memberToRemove.user?.name}
+                  </strong>? The invitation link will be invalidated immediately.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to remove{' '}
+                  <strong className="text-text-primary">
+                    {memberToRemove.user?.name || memberToRemove.user?.email}
+                  </strong>{' '}
+                  from {currentWorkspace?.name}? They will lose access to all teams, projects, and issues in this workspace.
+                </>
+              )}
             </p>
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-border">
               <button
@@ -503,10 +599,10 @@ export function WorkspaceMembersView() {
                 {removing ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Removing...</span>
+                    <span>{memberToRemove.status === 'invited' ? 'Revoking...' : 'Removing...'}</span>
                   </>
                 ) : (
-                  <span>Remove Member</span>
+                  <span>{memberToRemove.status === 'invited' ? 'Revoke Invitation' : 'Remove Member'}</span>
                 )}
               </button>
             </div>
