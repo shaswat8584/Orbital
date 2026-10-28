@@ -20,6 +20,11 @@ import notificationRouter from './modules/notifications/notification.routes.js';
 
 const app = express();
 
+// Enable trust proxy for cloud hosting reverse proxies (Render, Cloudflare, AWS)
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 // Security headers
 app.use(
   helmet({
@@ -51,7 +56,7 @@ const sessionConfig = {
   cookie: {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
-    sameSite: env.NODE_ENV === 'production' ? 'strict' : 'lax',
+    sameSite: env.COOKIE_SAME_SITE || (env.NODE_ENV === 'production' ? 'none' : 'lax'),
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   },
 };

@@ -184,3 +184,168 @@ If an incident or regression occurs during a release deployment:
 
 3. **Database Consistency Rollback:**
    - Orbital changes are backward-compatible schema expansions. If a breaking data change occurs, restore the pre-deployment backup using `mongorestore` as documented in Section 5.
+
+---
+
+## 8. Cloud Deployment Guide: MongoDB Atlas + Render + Vercel
+
+This section provides a step-by-step walkthrough to deploy Orbital using free/scalable cloud services:
+- **Database**: MongoDB Atlas (Managed Cloud Replica Set)
+- **Backend API**: Render (Node.js Web Service)
+- **Frontend Web**: Vercel (Global Edge Network)
+
+```
+┌─────────────────────────────────┐
+│     Vercel (React Frontend)     │
+│  https://orbital-app.vercel.app │
+└────────────────┬────────────────┘
+                 │ HTTPS (with credentials)
+┌────────────────▼────────────────┐
+│      Render (Express API)       │
+│ https://orbital-api.onrender.com│
+└────────────────┬────────────────┘
+                 │ MONGODB_URI (TLS)
+┌────────────────▼────────────────┐
+│      MongoDB Atlas Cluster      │
+│   cluster0.mongodb.net/orbital  │
+└─────────────────────────────────┘
+```
+
+---
+
+### Step 1: Set Up MongoDB Atlas
+
+1. **Create an Atlas Account & Cluster:**
+   - Sign up at [mongodb.com/atlas](https://www.mongodb.com/atlas).
+   - Create a new project named `Orbital`.
+   - Create a free **M0 Sandbox** cluster (choose AWS/GCP and your nearest region).
+
+2. **Configure Database User:**
+   - Go to **Security > Database Access > Add New Database User**.
+   - Authentication Method: **Password**.
+   - Username: `orbital_admin`.
+   - Generate or set a strong password (save this).
+   - Built-in Role: **Read and write to any database**.
+
+3. **Configure Network Access:**
+   - Go to **Security > Network Access > Add IP Address**.
+   - Select **Allow Access From Anywhere** (`0.0.0.0/0`) since Render uses dynamic outbound IP addresses.
+   - Click **Confirm**.
+
+4. **Obtain Connection String:**
+   - Go to **Database > Clusters > Connect > Drivers (Node.js)**.
+   - Copy the SRV URI:
+     ```
+     mongodb+srv://orbital_admin:<PASSWORD>@cluster0.xxxxx.mongodb.net/orbital?retryWrites=true&w=majority
+     ```
+   - Replace `<PASSWORD>` with your database user password, and set the database name to `/orbital`.
+
+---
+
+### Step 2: Deploy Backend API on Render
+
+1. **Create Render Web Service:**
+   - Sign up at [render.com](https://render.com) and link your GitHub repository.
+   - Click **New + > Web Service**.
+   - Select your `Orbital` repository.
+
+2. **Configure Service Settings:**
+   - **Name**: `orbital-api`
+   - **Region**: Same geographical region as your MongoDB Atlas cluster.
+   - **Branch**: `main`
+   - **Root Directory**: Leave blank (monorepo root) or set to `apps/api`.
+   - **Runtime**: `Node`
+   - **Build Command**:
+     ```bash
+     npm install --workspace=apps/api
+     ```
+   - **Start Command**:
+     ```bash
+     npm run start -w apps/api
+     ```
+   - **Instance Type**: Free
+
+3. **Configure Environment Variables on Render:**
+   In the **Environment** tab, add the following key-value pairs:
+
+   | Key | Value | Notes |
+   | :--- | :--- | :--- |
+   | `NODE_ENV` | `production` | Enables secure cookies and production middleware |
+   | `PORT` | `10000` | Render default port (or any port; Render binds automatically) |
+   | `MONGODB_URI` | `mongodb+srv://orbital_admin:...@cluster0.xxx.mongodb.net/orbital?retryWrites=true&w=majority` | From Step 1 |
+   | `SESSION_SECRET` | *(64-character random string)* | Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+   | `SESSION_COOKIE_NAME` | `orbital.sid` | Session cookie identifier |
+   | `WEB_ORIGIN` | `https://your-orbital-app.vercel.app` | **Set this after Step 3** once Vercel gives you your frontend URL |
+   | `COOKIE_SAME_SITE` | `none` | Required for cross-domain cookies between Vercel and Render |
+
+4. **Health Check Path:**
+   - Under **Advanced Settings**, set **Health Check Path** to `/health`.
+   - Click **Create Web Service**.
+   - Render will build and deploy your API. Once finished, copy your Render service URL (e.g. `https://orbital-api.onrender.com`).
+   - Test it in your browser: `https://orbital-api.onrender.com/health` should return `{"status":"ok"}`.
+
+---
+
+### Step 3: Deploy Frontend on Vercel
+
+1. **Import Repository in Vercel:**
+   - Sign up at [vercel.com](https://vercel.com) and click **Add New... > Project**.
+   - Import your `Orbital` repository.
+
+2. **Configure Project Settings:**
+   - **Framework Preset**: `Vite`
+   - **Root Directory**: Click `Edit` and select `apps/web`.
+   - **Build Command**: `npm run build` (or leave default Vite command).
+   - **Output Directory**: `dist`
+   - **Install Command**: `npm install`
+
+3. **Configure Environment Variables on Vercel:**
+   Add the following environment variable:
+
+   | Key | Value | Notes |
+   | :--- | :--- | :--- |
+   | `VITE_API_URL` | `https://orbital-api.onrender.com/api/v1` | Your Render API URL from Step 2 |
+
+4. **Add SPA Routing Configuration (`apps/web/vercel.json`):**
+   To support client-side routing and prevent 404s on page refresh:
+   ```json
+   {
+     "rewrites": [
+       {
+         "source": "/(.*)",
+         "destination": "/index.html"
+       }
+     ]
+   }
+   ```
+
+5. **Deploy:**
+   - Click **Deploy**. Vercel will compile the React app and deploy to global edge CDN in ~1 minute.
+   - Note down your live Vercel URL (e.g. `https://orbital-web-xxx.vercel.app`).
+
+---
+
+### Step 4: Link Frontend and Backend (Final Step)
+
+1. Return to **Render > orbital-api > Environment**.
+2. Update `WEB_ORIGIN` to your exact Vercel deployment URL:
+   ```env
+   WEB_ORIGIN=https://your-orbital-app.vercel.app
+   ```
+3. Save changes. Render will automatically redeploy with the updated CORS allowlist.
+
+---
+
+### Step 5: Verification & Smoke Test
+
+Once both are deployed, run this quick smoke test checklist on your live site:
+1. Open your Vercel URL (`https://your-orbital-app.vercel.app`).
+2. Register a new user account.
+3. Verify that the session cookie (`orbital.sid`) is stored in Developer Tools (`Application > Cookies`).
+4. Create a workspace, team, and an issue.
+5. Switch between Board and List views.
+6. Verify live health check:
+   ```bash
+   curl -I https://orbital-api.onrender.com/health
+   # Expected: HTTP/2 200 OK
+   ```

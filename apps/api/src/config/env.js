@@ -17,6 +17,7 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters long'),
   SESSION_COOKIE_NAME: z.string().default('orbital.sid'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
 });
 
 export function validateEnv(customEnv = process.env) {
