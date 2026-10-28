@@ -64,11 +64,14 @@ export async function requireWorkspaceMember(req, res, next) {
     }
 
     req.membership = membership;
+    req.workspace = { _id: membership.workspaceId };
     next();
   } catch (err) {
     next(err);
   }
 }
+
+export const requireWorkspaceAccess = requireWorkspaceMember;
 
 export function requireWorkspaceRole(allowedRoles = ['owner', 'admin']) {
   return (req, res, next) => {

@@ -60,7 +60,8 @@ export async function updateIssue(req, res, next) {
     const issue = await issueService.updateIssue(
       req.params.issueId,
       req.membership.workspaceId,
-      parseResult.data
+      parseResult.data,
+      req.user?._id
     );
 
     res.json({

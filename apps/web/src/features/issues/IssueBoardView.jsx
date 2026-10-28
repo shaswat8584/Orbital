@@ -2,6 +2,7 @@ import React from 'react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
+import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { Plus, User as UserIcon, Loader2 } from 'lucide-react';
 
 const DEFAULT_COLUMNS = [
@@ -117,9 +118,18 @@ export function IssueBoardView() {
                       </div>
 
                       {/* Title */}
-                      <h4 className="text-xs font-medium text-text group-hover:text-white line-clamp-2 mb-2 leading-relaxed">
+                      <h4 className="text-xs font-medium text-text group-hover:text-white line-clamp-2 mb-1.5 leading-relaxed">
                         {issue.title}
                       </h4>
+
+                      {/* Labels */}
+                      {issue.labelIds && issue.labelIds.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {issue.labelIds.map((lbl) => (
+                            <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
+                          ))}
+                        </div>
+                      )}
 
                       {/* Footer: Quick Status Switcher & Assignee */}
                       <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">

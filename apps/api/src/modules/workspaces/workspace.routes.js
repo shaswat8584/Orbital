@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as workspaceController from './workspace.controller.js';
 import * as teamController from '../teams/team.controller.js';
 import * as issueController from '../issues/issue.controller.js';
+import { workspaceLabelsRouter } from '../labels/label.routes.js';
 import {
   requireAuth,
   requireWorkspaceMember,
@@ -68,5 +69,8 @@ router.get(
   requireWorkspaceMember,
   issueController.listWorkspaceIssues
 );
+
+// Workspace-scoped labels
+router.use('/:workspaceId/labels', workspaceLabelsRouter);
 
 export default router;

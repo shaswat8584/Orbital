@@ -12,6 +12,8 @@ import authRouter from './modules/auth/auth.routes.js';
 import workspaceRouter from './modules/workspaces/workspace.routes.js';
 import teamRouter from './modules/teams/team.routes.js';
 import issueRouter from './modules/issues/issue.routes.js';
+import labelRouter from './modules/labels/label.routes.js';
+import commentRouter from './modules/comments/comment.routes.js';
 
 const app = express();
 
@@ -102,6 +104,8 @@ v1Router.use('/auth', authRouter);
 v1Router.use('/workspaces', workspaceRouter);
 v1Router.use('/teams', teamRouter);
 v1Router.use('/issues', issueRouter);
+v1Router.use('/labels', labelRouter);
+v1Router.use('/comments', commentRouter);
 
 app.use('/api/v1', v1Router);
 

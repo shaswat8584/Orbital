@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   List,
   LayoutGrid,
@@ -6,18 +6,26 @@ import {
   Search,
   CheckCircle2,
   X,
+  Tag,
 } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { api } from '../../lib/apiClient.js';
 import { IssueListView } from './IssueListView.jsx';
 import { IssueBoardView } from './IssueBoardView.jsx';
 import { IssueCreateModal } from './IssueCreateModal.jsx';
 import { IssueDetailModal } from './IssueDetailModal.jsx';
+import { LabelManagerModal } from '../labels/LabelManagerModal.jsx';
 
 export function IssuesMainView({ scope = 'all' }) {
   const { user } = useAuth();
+  const { currentWorkspace } = useWorkspace();
   const { teams, currentTeam, setCurrentTeam } = useTeam();
+  const [labelModalOpen, setLabelModalOpen] = useState(false);
+  const [workspaceLabels, setWorkspaceLabels] = useState([]);
+
   const {
     issues,
     viewMode,
@@ -34,7 +42,23 @@ export function IssuesMainView({ scope = 'all' }) {
     setStatusFilter,
     assigneeFilter,
     setAssigneeFilter,
+    labelFilter,
+    setLabelFilter,
   } = useIssues();
+
+  const loadLabels = useCallback(async () => {
+    if (!currentWorkspace?.id) return;
+    try {
+      const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
+      setWorkspaceLabels(res?.data || []);
+    } catch (err) {
+      console.error('Failed to load labels:', err);
+    }
+  }, [currentWorkspace?.id]);
+
+  useEffect(() => {
+    loadLabels();
+  }, [loadLabels]);
 
   // Handle "my-issues" scope
   useEffect(() => {
@@ -45,12 +69,18 @@ export function IssuesMainView({ scope = 'all' }) {
     }
   }, [scope, user?.id, setAssigneeFilter, assigneeFilter]);
 
-  const hasActiveFilters = searchQuery || priorityFilter || statusFilter || (scope !== 'my-issues' && assigneeFilter);
+  const hasActiveFilters =
+    searchQuery ||
+    priorityFilter ||
+    statusFilter ||
+    labelFilter ||
+    (scope !== 'my-issues' && assigneeFilter);
 
   const clearAllFilters = () => {
     setSearchQuery('');
     setPriorityFilter('');
     setStatusFilter('');
+    setLabelFilter('');
     if (scope !== 'my-issues') {
       setAssigneeFilter('');
     }
@@ -85,8 +115,16 @@ export function IssuesMainView({ scope = 'all' }) {
           </div>
         </div>
 
-        {/* Primary Action Button */}
+        {/* Action Buttons */}
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setLabelModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface hover:bg-surface-hover border border-border text-text text-xs font-medium transition-colors shadow-sm"
+          >
+            <Tag className="w-3.5 h-3.5 text-accent" />
+            <span>Labels</span>
+          </button>
+
           <button
             onClick={() => setCreateModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
@@ -171,6 +209,22 @@ export function IssuesMainView({ scope = 'all' }) {
             <option value="Canceled">Canceled</option>
           </select>
 
+          {/* Label Filter */}
+          {workspaceLabels.length > 0 && (
+            <select
+              value={labelFilter}
+              onChange={(e) => setLabelFilter(e.target.value)}
+              className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+            >
+              <option value="">All Labels</option>
+              {workspaceLabels.map((lbl) => (
+                <option key={lbl.id || lbl._id} value={lbl.id || lbl._id}>
+                  {lbl.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           {/* Reset Filters button */}
           {hasActiveFilters && (
             <button
@@ -227,6 +281,14 @@ export function IssuesMainView({ scope = 'all' }) {
           onClose={() => setActiveIssue(null)}
         />
       )}
+
+      <LabelManagerModal
+        isOpen={labelModalOpen}
+        onClose={() => {
+          setLabelModalOpen(false);
+          loadLabels();
+        }}
+      />
     </div>
   );
 }

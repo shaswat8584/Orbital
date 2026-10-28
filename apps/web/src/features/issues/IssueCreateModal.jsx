@@ -4,6 +4,8 @@ import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
+import { LabelSelector } from '../labels/LabelSelector.jsx';
+import { LabelBadge } from '../labels/LabelBadge.jsx';
 
 export function IssueCreateModal({ isOpen, onClose }) {
   const { createIssue } = useIssues();
@@ -16,6 +18,8 @@ export function IssueCreateModal({ isOpen, onClose }) {
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('none');
   const [assigneeId, setAssigneeId] = useState('');
+  const [selectedLabelIds, setSelectedLabelIds] = useState([]);
+  const [allLabels, setAllLabels] = useState([]);
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -29,13 +33,18 @@ export function IssueCreateModal({ isOpen, onClose }) {
     }
   }, [currentTeam, teams]);
 
-  // Load workspace members for assignee selection
+  // Load workspace members and labels
   useEffect(() => {
     if (isOpen && currentWorkspace?.id) {
       api
         .get(`/workspaces/${currentWorkspace.id}/members`)
         .then((members) => setWorkspaceMembers(members || []))
         .catch((err) => console.error('Failed to load members:', err));
+
+      api
+        .get(`/workspaces/${currentWorkspace.id}/labels`)
+        .then((res) => setAllLabels(res?.data || []))
+        .catch((err) => console.error('Failed to load labels:', err));
     }
   }, [isOpen, currentWorkspace?.id]);
 
@@ -78,6 +87,7 @@ export function IssueCreateModal({ isOpen, onClose }) {
         status: status || undefined,
         priority,
         assigneeId: assigneeId || null,
+        labelIds: selectedLabelIds,
       });
 
       // Clear & close
@@ -85,6 +95,7 @@ export function IssueCreateModal({ isOpen, onClose }) {
       setDescription('');
       setPriority('none');
       setAssigneeId('');
+      setSelectedLabelIds([]);
       onClose();
     } catch (err) {
       setError(err.message || 'Failed to create issue');
@@ -224,6 +235,32 @@ export function IssueCreateModal({ isOpen, onClose }) {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Labels Selection */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <LabelSelector
+              selectedLabelIds={selectedLabelIds}
+              teamId={selectedTeamId}
+              onToggleLabel={(lblId) => {
+                setSelectedLabelIds((prev) =>
+                  prev.includes(lblId) ? prev.filter((id) => id !== lblId) : [...prev, lblId]
+                );
+              }}
+            />
+            {selectedLabelIds.map((lblId) => {
+              const labelObj = allLabels.find((l) => (l.id || l._id) === lblId);
+              if (!labelObj) return null;
+              return (
+                <LabelBadge
+                  key={lblId}
+                  label={labelObj}
+                  onRemove={() =>
+                    setSelectedLabelIds((prev) => prev.filter((id) => id !== lblId))
+                  }
+                />
+              );
+            })}
           </div>
 
           {/* Footer Actions */}

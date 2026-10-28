@@ -204,31 +204,31 @@ A team member can create an issue, open it, edit its fields, assign it, change i
 
 ### Backend tasks
 
-- [ ] Implement label CRUD operations.
-- [ ] Implement label scope and duplicate-name rules.
-- [ ] Implement comment creation, listing, editing, and deletion.
-- [ ] Enforce comment permissions.
-- [ ] Implement activity recording for relevant issue changes.
-- [ ] Implement activity retrieval.
-- [ ] Define soft-deletion behavior for comments.
-- [ ] Use transactions where multi-document consistency is required.
+- [x] Implement label CRUD operations.
+- [x] Implement label scope and duplicate-name rules.
+- [x] Implement comment creation, listing, editing, and deletion.
+- [x] Enforce comment permissions.
+- [x] Implement activity recording for relevant issue changes.
+- [x] Implement activity retrieval.
+- [x] Define soft-deletion behavior for comments.
+- [x] Use transactions where multi-document consistency is required.
 
 ### Frontend tasks
 
-- [ ] Build label management.
-- [ ] Add labels to issue details and issue rows.
-- [ ] Build the comment composer and discussion list.
-- [ ] Build activity history.
-- [ ] Display readable change summaries.
-- [ ] Add appropriate empty and error states.
+- [x] Build label management.
+- [x] Add labels to issue details and issue rows.
+- [x] Build the comment composer and discussion list.
+- [x] Build activity history.
+- [x] Display readable change summaries.
+- [x] Add appropriate empty and error states.
 
 ### Tests
 
-- [ ] Comment authorization.
-- [ ] Label scope enforcement.
-- [ ] Activity generation for status, priority, and assignment changes.
-- [ ] No client-forged activity events.
-- [ ] Deleted comment content is not exposed through normal APIs.
+- [x] Comment authorization.
+- [x] Label scope enforcement.
+- [x] Activity generation for status, priority, and assignment changes.
+- [x] No client-forged activity events.
+- [x] Deleted comment content is not exposed through normal APIs.
 
 ### Acceptance criteria
 

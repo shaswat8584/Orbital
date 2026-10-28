@@ -2,6 +2,7 @@ import React from 'react';
 import { useIssues } from './IssueContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { StatusPill } from './StatusPill.jsx';
+import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { Inbox, Plus, User as UserIcon, Loader2 } from 'lucide-react';
 
 function formatTimestamp(dateStr) {
@@ -100,9 +101,21 @@ export function IssueListView() {
               <StatusPill status={issue.status} category={issue.statusCategory} />
             </div>
 
-            {/* Title */}
-            <div className="col-span-5 sm:col-span-6 font-medium text-text group-hover:text-accent transition-colors truncate pr-2">
-              {issue.title}
+            {/* Title & Labels */}
+            <div className="col-span-5 sm:col-span-6 font-medium text-text group-hover:text-accent transition-colors flex items-center gap-2 truncate pr-2">
+              <span className="truncate">{issue.title}</span>
+              {issue.labelIds && issue.labelIds.length > 0 && (
+                <div className="hidden sm:flex items-center gap-1 shrink-0">
+                  {issue.labelIds.slice(0, 2).map((lbl) => (
+                    <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
+                  ))}
+                  {issue.labelIds.length > 2 && (
+                    <span className="text-[10px] text-text-muted font-mono">
+                      +{issue.labelIds.length - 2}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Assignee */}

@@ -17,6 +17,10 @@ export const createIssueSchema = z.object({
     .regex(/^[0-9a-fA-F]{24}$/, 'Invalid project ID')
     .nullable()
     .optional(),
+  labelIds: z
+    .array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid label ID'))
+    .optional()
+    .default([]),
   dueDate: z.string().datetime().nullable().optional(),
 });
 
@@ -35,6 +39,9 @@ export const updateIssueSchema = z.object({
     .regex(/^[0-9a-fA-F]{24}$/, 'Invalid project ID')
     .nullable()
     .optional(),
+  labelIds: z
+    .array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid label ID'))
+    .optional(),
   dueDate: z.string().datetime().nullable().optional(),
 });
 
@@ -43,6 +50,7 @@ export const listIssuesQuerySchema = z.object({
   statusCategory: z.enum(STATUS_CATEGORIES).optional(),
   priority: z.enum(PRIORITY_VALUES).optional(),
   assigneeId: z.string().optional(),
+  labelId: z.string().optional(),
   q: z.string().trim().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(50),

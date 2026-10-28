@@ -4,6 +4,9 @@ import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
+import { LabelSelector } from '../labels/LabelSelector.jsx';
+import { LabelBadge } from '../labels/LabelBadge.jsx';
+import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
 
 export function IssueDetailModal({ issue, onClose }) {
   const { updateIssue, deleteIssue } = useIssues();
@@ -15,6 +18,7 @@ export function IssueDetailModal({ issue, onClose }) {
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('none');
   const [assigneeId, setAssigneeId] = useState('');
+  const [labels, setLabels] = useState([]);
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -28,6 +32,7 @@ export function IssueDetailModal({ issue, onClose }) {
       setStatus(issue.status);
       setPriority(issue.priority);
       setAssigneeId(issue.assigneeId?.id || issue.assigneeId?._id || '');
+      setLabels(issue.labelIds || []);
     }
   }, [issue]);
 
@@ -70,6 +75,14 @@ export function IssueDetailModal({ issue, onClose }) {
     if (description.trim() !== (issue.description || '')) {
       handleFieldUpdate('description', description.trim());
     }
+  };
+
+  const handleToggleLabel = async (lblId) => {
+    const currentIds = labels.map((l) => l.id || l._id || l);
+    const nextIds = currentIds.includes(lblId)
+      ? currentIds.filter((id) => id !== lblId)
+      : [...currentIds, lblId];
+    await handleFieldUpdate('labelIds', nextIds);
   };
 
   const handleDelete = async () => {
@@ -160,6 +173,9 @@ export function IssueDetailModal({ issue, onClose }) {
                 className="w-full p-3 rounded-md bg-background/50 border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none font-sans transition-colors"
               />
             </div>
+
+            {/* Discussion & System Activity Timeline */}
+            <IssueActivityTimeline issueId={issue.id} />
           </div>
 
           {/* Properties Sidebar Column */}
@@ -228,6 +244,31 @@ export function IssueDetailModal({ issue, onClose }) {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Labels Picker */}
+              <div className="space-y-1.5 mb-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-text-secondary text-[11px]">Labels</label>
+                  <LabelSelector
+                    selectedLabelIds={labels.map((l) => l.id || l._id || l)}
+                    teamId={issue.teamId?.id || issue.teamId?._id || issue.teamId}
+                    onToggleLabel={handleToggleLabel}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 min-h-[22px]">
+                  {labels.length === 0 ? (
+                    <span className="text-[11px] text-text-muted/60 italic">No labels</span>
+                  ) : (
+                    labels.map((lbl) => (
+                      <LabelBadge
+                        key={lbl.id || lbl._id}
+                        label={lbl}
+                        onRemove={() => handleToggleLabel(lbl.id || lbl._id)}
+                      />
+                    ))
+                  )}
+                </div>
               </div>
             </div>
 

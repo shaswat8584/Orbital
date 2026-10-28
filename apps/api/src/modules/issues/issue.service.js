@@ -1,6 +1,8 @@
 import { Issue } from './issue.model.js';
 import { Team } from '../teams/team.model.js';
 import { Membership } from '../memberships/membership.model.js';
+import { Label } from '../labels/label.model.js';
+import { recordActivity } from '../activities/activity.service.js';
 
 export async function createIssue({ workspaceId, teamId, creatorId, data }) {
   const team = await Team.findOne({ _id: teamId, workspaceId });
@@ -52,6 +54,23 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     }
   }
 
+  // Validate labels if provided
+  let validatedLabelIds = [];
+  if (data.labelIds && data.labelIds.length > 0) {
+    const validLabels = await Label.find({
+      _id: { $in: data.labelIds },
+      workspaceId,
+      $or: [{ teamId: null }, { teamId }],
+    });
+    if (validLabels.length !== data.labelIds.length) {
+      const error = new Error('One or more selected labels are invalid or not accessible');
+      error.statusCode = 400;
+      error.code = 'INVALID_LABELS';
+      throw error;
+    }
+    validatedLabelIds = validLabels.map((l) => l._id);
+  }
+
   // Atomically increment team issueCounter to allocate sequence
   const updatedTeam = await Team.findByIdAndUpdate(
     teamId,
@@ -75,13 +94,29 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     creatorId,
     assigneeId: data.assigneeId || null,
     projectId: data.projectId || null,
+    labelIds: validatedLabelIds,
     dueDate: data.dueDate ? new Date(data.dueDate) : null,
     completedAt: statusCategory === 'completed' ? new Date() : null,
   });
 
+  // Record creation activity
+  await recordActivity({
+    workspaceId,
+    issueId: issue._id,
+    actorId: creatorId,
+    action: 'issue.created',
+    changes: {
+      identifier,
+      title: issue.title,
+      status: targetStatus,
+      priority: issue.priority,
+    },
+  });
+
   const populated = await Issue.findById(issue._id)
     .populate('creatorId', 'name email avatarUrl')
-    .populate('assigneeId', 'name email avatarUrl');
+    .populate('assigneeId', 'name email avatarUrl')
+    .populate('labelIds', 'name color teamId');
 
   return populated.toJSON();
 }
@@ -90,7 +125,8 @@ export async function getIssueById(issueId, workspaceId) {
   const issue = await Issue.findOne({ _id: issueId, workspaceId })
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
-    .populate('teamId', 'name key statuses');
+    .populate('teamId', 'name key statuses')
+    .populate('labelIds', 'name color teamId');
 
   if (!issue) {
     const error = new Error('Issue not found');
@@ -102,7 +138,7 @@ export async function getIssueById(issueId, workspaceId) {
   return issue.toJSON();
 }
 
-export async function updateIssue(issueId, workspaceId, updates) {
+export async function updateIssue(issueId, workspaceId, updates, actorId = null) {
   const issue = await Issue.findOne({ _id: issueId, workspaceId });
   if (!issue) {
     const error = new Error('Issue not found');
@@ -111,16 +147,40 @@ export async function updateIssue(issueId, workspaceId, updates) {
     throw error;
   }
 
-  if (updates.title !== undefined) {
+  if (updates.title !== undefined && updates.title !== issue.title) {
+    const oldTitle = issue.title;
     issue.title = updates.title;
+    await recordActivity({
+      workspaceId,
+      issueId: issue._id,
+      actorId,
+      action: 'issue.title_changed',
+      changes: { before: oldTitle, after: updates.title },
+    });
   }
 
-  if (updates.description !== undefined) {
+  if (updates.description !== undefined && updates.description !== issue.description) {
+    const oldDesc = issue.description || '';
     issue.description = updates.description;
+    await recordActivity({
+      workspaceId,
+      issueId: issue._id,
+      actorId,
+      action: 'issue.description_changed',
+      changes: { before: oldDesc.slice(0, 100), after: (updates.description || '').slice(0, 100) },
+    });
   }
 
-  if (updates.priority !== undefined) {
+  if (updates.priority !== undefined && updates.priority !== issue.priority) {
+    const oldPriority = issue.priority;
     issue.priority = updates.priority;
+    await recordActivity({
+      workspaceId,
+      issueId: issue._id,
+      actorId,
+      action: 'issue.priority_changed',
+      changes: { before: oldPriority, after: updates.priority },
+    });
   }
 
   if (updates.dueDate !== undefined) {
@@ -128,21 +188,34 @@ export async function updateIssue(issueId, workspaceId, updates) {
   }
 
   if (updates.assigneeId !== undefined) {
-    if (updates.assigneeId === null) {
-      issue.assigneeId = null;
-    } else {
-      const assigneeMembership = await Membership.findOne({
-        workspaceId,
-        userId: updates.assigneeId,
-        status: 'active',
-      });
-      if (!assigneeMembership) {
-        const error = new Error('Assignee must be an active member of this workspace');
-        error.statusCode = 400;
-        error.code = 'INVALID_ASSIGNEE';
-        throw error;
+    const currentAssigneeStr = issue.assigneeId ? issue.assigneeId.toString() : null;
+    const newAssigneeStr = updates.assigneeId ? updates.assigneeId.toString() : null;
+
+    if (currentAssigneeStr !== newAssigneeStr) {
+      if (updates.assigneeId === null) {
+        issue.assigneeId = null;
+      } else {
+        const assigneeMembership = await Membership.findOne({
+          workspaceId,
+          userId: updates.assigneeId,
+          status: 'active',
+        });
+        if (!assigneeMembership) {
+          const error = new Error('Assignee must be an active member of this workspace');
+          error.statusCode = 400;
+          error.code = 'INVALID_ASSIGNEE';
+          throw error;
+        }
+        issue.assigneeId = updates.assigneeId;
       }
-      issue.assigneeId = updates.assigneeId;
+
+      await recordActivity({
+        workspaceId,
+        issueId: issue._id,
+        actorId,
+        action: 'issue.assignee_changed',
+        changes: { before: currentAssigneeStr, after: newAssigneeStr },
+      });
     }
   }
 
@@ -158,14 +231,49 @@ export async function updateIssue(issueId, workspaceId, updates) {
       throw error;
     }
 
-    issue.status = matched.name;
-    issue.statusCategory = matched.category;
+    if (matched.name !== issue.status) {
+      const oldStatus = issue.status;
+      issue.status = matched.name;
+      issue.statusCategory = matched.category;
 
-    if (matched.category === 'completed' && !issue.completedAt) {
-      issue.completedAt = new Date();
-    } else if (matched.category !== 'completed') {
-      issue.completedAt = null;
+      if (matched.category === 'completed' && !issue.completedAt) {
+        issue.completedAt = new Date();
+      } else if (matched.category !== 'completed') {
+        issue.completedAt = null;
+      }
+
+      await recordActivity({
+        workspaceId,
+        issueId: issue._id,
+        actorId,
+        action: 'issue.status_changed',
+        changes: { before: oldStatus, after: matched.name },
+      });
     }
+  }
+
+  if (updates.labelIds !== undefined) {
+    const validLabels = await Label.find({
+      _id: { $in: updates.labelIds },
+      workspaceId,
+      $or: [{ teamId: null }, { teamId: issue.teamId }],
+    });
+    if (validLabels.length !== updates.labelIds.length) {
+      const error = new Error('One or more selected labels are invalid or not accessible');
+      error.statusCode = 400;
+      error.code = 'INVALID_LABELS';
+      throw error;
+    }
+    const oldLabels = (issue.labelIds || []).map((l) => l.toString());
+    issue.labelIds = updates.labelIds;
+
+    await recordActivity({
+      workspaceId,
+      issueId: issue._id,
+      actorId,
+      action: 'issue.labels_changed',
+      changes: { before: oldLabels, after: updates.labelIds },
+    });
   }
 
   await issue.save();
@@ -173,7 +281,8 @@ export async function updateIssue(issueId, workspaceId, updates) {
   const populated = await Issue.findById(issue._id)
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
-    .populate('teamId', 'name key statuses');
+    .populate('teamId', 'name key statuses')
+    .populate('labelIds', 'name color teamId');
 
   return populated.toJSON();
 }
@@ -212,6 +321,10 @@ export async function listIssues({ workspaceId, teamId, filters = {}, pagination
     query.assigneeId = filters.assigneeId === 'unassigned' ? null : filters.assigneeId;
   }
 
+  if (filters.labelId) {
+    query.labelIds = filters.labelId;
+  }
+
   if (filters.q) {
     query.$or = [
       { title: { $regex: filters.q, $options: 'i' } },
@@ -231,7 +344,8 @@ export async function listIssues({ workspaceId, teamId, filters = {}, pagination
       .limit(limit)
       .populate('creatorId', 'name email avatarUrl')
       .populate('assigneeId', 'name email avatarUrl')
-      .populate('teamId', 'name key'),
+      .populate('teamId', 'name key')
+      .populate('labelIds', 'name color teamId'),
   ]);
 
   return {
