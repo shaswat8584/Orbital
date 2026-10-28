@@ -1,6 +1,6 @@
 import express from "express";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { createOrbitalMcpServer } from "@orbital/mcp";
+import { createOrbitalMcpServer } from './mcpServer.js';
 import { requireAuth } from "../../middleware/auth.js";
 import { createServiceAdapter } from "./serviceAdapter.js";
 
