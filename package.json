@@ -16,7 +16,9 @@
     "lint": "npm run lint --workspaces",
     "test": "npm run test --workspaces",
     "test:api": "npm run test -w apps/api",
-    "test:web": "npm run test -w apps/web"
+    "test:web": "npm run test -w apps/web",
+    "test:mcp": "npm run test -w apps/mcp",
+    "mcp": "node apps/mcp/bin/orbital-mcp.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",

@@ -58,6 +58,15 @@ describe('SettingsMainView & Experience Settings', () => {
               }),
           });
         }
+        if (url.includes('/api-keys')) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                data: [],
+              }),
+          });
+        }
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({ data: {} }),
@@ -72,6 +81,7 @@ describe('SettingsMainView & Experience Settings', () => {
     expect(screen.getByText('My Profile')).toBeInTheDocument();
     expect(screen.getByText('Workspace Details')).toBeInTheDocument();
     expect(screen.getByText('Members & Access')).toBeInTheDocument();
+    expect(screen.getByText('API Keys & MCP')).toBeInTheDocument();
 
     expect(screen.getByText('Profile Settings')).toBeInTheDocument();
     expect(screen.getByLabelText(/Full Name/i)).toHaveValue('Ada Lovelace');
@@ -94,6 +104,13 @@ describe('SettingsMainView & Experience Settings', () => {
     await waitFor(() => {
       expect(screen.getByText('Workspace Members')).toBeInTheDocument();
       expect(screen.getByText('Invite Member')).toBeInTheDocument();
+    });
+
+    // Click API Keys & MCP tab
+    fireEvent.click(screen.getByText('API Keys & MCP'));
+    await waitFor(() => {
+      expect(screen.getByText('Personal API Keys & MCP Integration')).toBeInTheDocument();
+      expect(screen.getByText('Create new key')).toBeInTheDocument();
     });
   });
 

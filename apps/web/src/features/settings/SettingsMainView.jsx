@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { User, Settings, Users } from 'lucide-react';
+import { User, Settings, Users, Bot } from 'lucide-react';
 import { UserProfileSettingsView } from '../profile/UserProfileSettingsView.jsx';
 import { WorkspaceSettingsView } from '../workspace/WorkspaceSettingsView.jsx';
 import { WorkspaceMembersView } from '../workspace/WorkspaceMembersView.jsx';
+import { ApiKeysSettingsView } from './ApiKeysSettingsView.jsx';
 
 export function SettingsMainView({ initialTab = 'profile' }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -11,6 +12,7 @@ export function SettingsMainView({ initialTab = 'profile' }) {
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'workspace', label: 'Workspace Details', icon: Settings },
     { id: 'members', label: 'Members & Access', icon: Users },
+    { id: 'api-keys', label: 'API Keys & MCP', icon: Bot },
   ];
 
   return (
@@ -45,6 +47,7 @@ export function SettingsMainView({ initialTab = 'profile' }) {
         {activeTab === 'profile' && <UserProfileSettingsView />}
         {activeTab === 'workspace' && <WorkspaceSettingsView />}
         {activeTab === 'members' && <WorkspaceMembersView />}
+        {activeTab === 'api-keys' && <ApiKeysSettingsView />}
       </div>
     </div>
   );

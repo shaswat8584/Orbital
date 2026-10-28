@@ -1,0 +1,25 @@
+{
+  "name": "@orbital/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "orbital-mcp": "./bin/orbital-mcp.js"
+  },
+  "main": "./src/index.js",
+  "scripts": {
+    "start": "node bin/orbital-mcp.js",
+    "test": "vitest run",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "eslint": "^9.20.1",
+    "vitest": "^3.0.5"
+  }
+}
+

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Issue } from './issue.model.js';
 import { Team } from '../teams/team.model.js';
 import { Membership } from '../memberships/membership.model.js';
@@ -156,7 +157,11 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
 }
 
 export async function getIssueById(issueId, workspaceId) {
-  const issue = await Issue.findOne({ _id: issueId, workspaceId })
+  const query = mongoose.Types.ObjectId.isValid(issueId)
+    ? { _id: issueId, workspaceId }
+    : { identifier: issueId.toUpperCase(), workspaceId };
+
+  const issue = await Issue.findOne(query)
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
     .populate('teamId', 'name key statuses')
@@ -174,7 +179,11 @@ export async function getIssueById(issueId, workspaceId) {
 }
 
 export async function updateIssue(issueId, workspaceId, updates, actorId = null) {
-  const issue = await Issue.findOne({ _id: issueId, workspaceId });
+  const query = mongoose.Types.ObjectId.isValid(issueId)
+    ? { _id: issueId, workspaceId }
+    : { identifier: issueId.toUpperCase(), workspaceId };
+
+  const issue = await Issue.findOne(query);
   if (!issue) {
     const error = new Error('Issue not found');
     error.statusCode = 404;
@@ -371,7 +380,11 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
 }
 
 export async function deleteIssue(issueId, workspaceId) {
-  const result = await Issue.findOneAndDelete({ _id: issueId, workspaceId });
+  const query = mongoose.Types.ObjectId.isValid(issueId)
+    ? { _id: issueId, workspaceId }
+    : { identifier: issueId.toUpperCase(), workspaceId };
+
+  const result = await Issue.findOneAndDelete(query);
   if (!result) {
     const error = new Error('Issue not found');
     error.statusCode = 404;

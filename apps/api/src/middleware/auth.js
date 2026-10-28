@@ -1,8 +1,35 @@
 import mongoose from 'mongoose';
 import { User } from '../modules/users/user.model.js';
 import { Membership } from '../modules/memberships/membership.model.js';
+import { validateApiKey } from '../modules/apiKeys/apiKey.service.js';
 
 export async function requireAuth(req, res, next) {
+  // 1. Check Bearer Token (Personal API Key)
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const rawKey = authHeader.slice(7).trim();
+    if (rawKey.startsWith('orb_')) {
+      try {
+        const authResult = await validateApiKey(rawKey);
+        if (authResult) {
+          req.user = authResult.user;
+          req.apiKey = authResult.apiKey;
+          return next();
+        }
+        return res.status(401).json({
+          error: {
+            code: 'INVALID_API_KEY',
+            message: 'Invalid or expired API key. Please check your token.',
+            details: [],
+          },
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  }
+
+  // 2. Fall back to Cookie Session
   if (!req.session || !req.session.userId) {
     return res.status(401).json({
       error: {
@@ -179,8 +206,10 @@ export function requireTeamLead(req, res, next) {
 
 export async function requireIssueAccess(req, res, next) {
   const { issueId } = req.params;
+  const isObjectId = mongoose.Types.ObjectId.isValid(issueId);
+  const isIdentifier = /^[A-Z][A-Z0-9]{1,5}-\d+$/i.test(issueId);
 
-  if (!issueId || !mongoose.Types.ObjectId.isValid(issueId)) {
+  if (!issueId || (!isObjectId && !isIdentifier)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -192,7 +221,9 @@ export async function requireIssueAccess(req, res, next) {
 
   try {
     const { Issue } = await import('../modules/issues/issue.model.js');
-    const issue = await Issue.findById(issueId);
+    const issue = isObjectId
+      ? await Issue.findById(issueId)
+      : await Issue.findOne({ identifier: issueId.toUpperCase() });
     if (!issue) {
       return res.status(404).json({
         error: {

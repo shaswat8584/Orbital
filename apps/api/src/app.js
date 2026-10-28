@@ -17,6 +17,8 @@ import commentRouter from './modules/comments/comment.routes.js';
 import projectRouter from './modules/projects/project.routes.js';
 import viewRouter from './modules/views/view.routes.js';
 import notificationRouter from './modules/notifications/notification.routes.js';
+import apiKeyRouter from './modules/apiKeys/apiKey.routes.js';
+import mcpRouter from './modules/mcp/mcp.routes.js';
 
 const app = express();
 
@@ -117,6 +119,8 @@ v1Router.use('/comments', commentRouter);
 v1Router.use('/projects', projectRouter);
 v1Router.use('/saved-views', viewRouter);
 v1Router.use('/notifications', notificationRouter);
+v1Router.use('/api-keys', apiKeyRouter);
+v1Router.use('/mcp', mcpRouter);
 
 app.use('/api/v1', v1Router);
 
