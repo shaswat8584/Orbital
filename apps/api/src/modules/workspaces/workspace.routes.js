@@ -3,6 +3,7 @@ import * as workspaceController from './workspace.controller.js';
 import * as teamController from '../teams/team.controller.js';
 import * as issueController from '../issues/issue.controller.js';
 import { workspaceLabelsRouter } from '../labels/label.routes.js';
+import { workspaceProjectsRouter } from '../projects/project.routes.js';
 import {
   requireAuth,
   requireWorkspaceMember,
@@ -72,5 +73,8 @@ router.get(
 
 // Workspace-scoped labels
 router.use('/:workspaceId/labels', workspaceLabelsRouter);
+
+// Workspace-scoped projects
+router.use('/:workspaceId/projects', workspaceProjectsRouter);
 
 export default router;

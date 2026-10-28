@@ -238,32 +238,32 @@ Users can collaborate on issues through comments, apply labels, and review meani
 
 ### Backend tasks
 
-- [ ] Implement the Project model.
-- [ ] Implement project creation, retrieval, updates, and deletion policy.
-- [ ] Validate project ownership and team association.
-- [ ] Implement project status transitions.
-- [ ] Implement project issue listing.
-- [ ] Implement project progress calculation from associated issues.
-- [ ] Define how issues behave when a project is deleted.
-- [ ] Record relevant project activity where required.
+- [x] Implement the Project model.
+- [x] Implement project creation, retrieval, updates, and deletion policy.
+- [x] Validate project ownership and team association.
+- [x] Implement project status transitions.
+- [x] Implement project issue listing.
+- [x] Implement project progress calculation from associated issues.
+- [x] Define how issues behave when a project is deleted.
+- [x] Record relevant project activity where required.
 
 ### Frontend tasks
 
-- [ ] Build project list.
-- [ ] Build project creation and editing.
-- [ ] Build project detail page.
-- [ ] Display project status, owner, team, and description.
-- [ ] Display associated issues.
-- [ ] Display progress summary.
-- [ ] Add project filters and sorting where appropriate.
+- [x] Build project list.
+- [x] Build project creation and editing.
+- [x] Build project detail page.
+- [x] Display project status, owner, team, and description.
+- [x] Display associated issues.
+- [x] Display progress summary.
+- [x] Add project filters and sorting where appropriate.
 
 ### Tests
 
-- [ ] Cross-workspace project association rejection.
-- [ ] Cross-team association rejection under the initial single-team model.
-- [ ] Project progress calculation.
-- [ ] Project deletion behavior.
-- [ ] Project permission checks.
+- [x] Cross-workspace project association rejection.
+- [x] Cross-team association rejection under the initial single-team model.
+- [x] Project progress calculation.
+- [x] Project deletion behavior.
+- [x] Project permission checks.
 
 ### Acceptance criteria
 

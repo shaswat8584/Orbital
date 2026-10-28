@@ -3,7 +3,7 @@ import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
-import { Plus, User as UserIcon, Loader2 } from 'lucide-react';
+import { Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
 
 const DEFAULT_COLUMNS = [
   { name: 'Backlog', category: 'backlog', color: '#6E7681' },
@@ -121,6 +121,14 @@ export function IssueBoardView() {
                       <h4 className="text-xs font-medium text-text group-hover:text-white line-clamp-2 mb-1.5 leading-relaxed">
                         {issue.title}
                       </h4>
+
+                      {/* Project */}
+                      {issue.projectId && (
+                        <div className="flex items-center gap-1 text-[10px] text-text-muted mb-1.5 font-normal">
+                          <FolderKanban className="w-2.5 h-2.5 text-accent" />
+                          <span className="truncate max-w-[130px]">{issue.projectId.name}</span>
+                        </div>
+                      )}
 
                       {/* Labels */}
                       {issue.labelIds && issue.labelIds.length > 0 && (

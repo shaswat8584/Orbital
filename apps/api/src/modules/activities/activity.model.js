@@ -8,6 +8,7 @@ export const ACTIVITY_ACTIONS = [
   'issue.priority_changed',
   'issue.assignee_changed',
   'issue.labels_changed',
+  'issue.project_changed',
   'comment.created',
 ];
 

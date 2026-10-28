@@ -7,7 +7,13 @@ import { api } from '../../lib/apiClient.js';
 import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 
-export function IssueCreateModal({ isOpen, onClose }) {
+export function IssueCreateModal({
+  isOpen,
+  onClose,
+  defaultTeamId = null,
+  defaultProjectId = null,
+  onCreated = null,
+}) {
   const { createIssue } = useIssues();
   const { teams, currentTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
@@ -15,6 +21,8 @@ export function IssueCreateModal({ isOpen, onClose }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [projects, setProjects] = useState([]);
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('none');
   const [assigneeId, setAssigneeId] = useState('');
@@ -24,16 +32,24 @@ export function IssueCreateModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Sync selected team
+  // Sync selected team and project
   useEffect(() => {
-    if (currentTeam?.id) {
+    if (defaultTeamId) {
+      setSelectedTeamId(defaultTeamId);
+    } else if (currentTeam?.id) {
       setSelectedTeamId(currentTeam.id);
     } else if (teams.length > 0) {
       setSelectedTeamId(teams[0].id);
     }
-  }, [currentTeam, teams]);
+  }, [currentTeam, teams, defaultTeamId]);
 
-  // Load workspace members and labels
+  useEffect(() => {
+    if (defaultProjectId) {
+      setProjectId(defaultProjectId);
+    }
+  }, [defaultProjectId]);
+
+  // Load workspace members, labels, and projects
   useEffect(() => {
     if (isOpen && currentWorkspace?.id) {
       api
@@ -45,8 +61,16 @@ export function IssueCreateModal({ isOpen, onClose }) {
         .get(`/workspaces/${currentWorkspace.id}/labels`)
         .then((res) => setAllLabels(res?.data || []))
         .catch((err) => console.error('Failed to load labels:', err));
+
+      const projUrl = selectedTeamId
+        ? `/workspaces/${currentWorkspace.id}/projects?teamId=${selectedTeamId}`
+        : `/workspaces/${currentWorkspace.id}/projects`;
+      api
+        .get(projUrl)
+        .then((res) => setProjects(res?.data || []))
+        .catch((err) => console.error('Failed to load projects:', err));
     }
-  }, [isOpen, currentWorkspace?.id]);
+  }, [isOpen, currentWorkspace?.id, selectedTeamId]);
 
   const availableStatuses = useMemo(() => {
     const activeTeam = teams.find((t) => t.id === selectedTeamId) || currentTeam;
@@ -87,12 +111,18 @@ export function IssueCreateModal({ isOpen, onClose }) {
         status: status || undefined,
         priority,
         assigneeId: assigneeId || null,
+        projectId: projectId || null,
         labelIds: selectedLabelIds,
       });
+
+      if (onCreated) {
+        onCreated();
+      }
 
       // Clear & close
       setTitle('');
       setDescription('');
+      setProjectId('');
       setPriority('none');
       setAssigneeId('');
       setSelectedLabelIds([]);
@@ -231,6 +261,25 @@ export function IssueCreateModal({ isOpen, onClose }) {
                 {workspaceMembers.map((m) => (
                   <option key={m.user?.id} value={m.user?.id}>
                     {m.user?.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Project Picker */}
+            <div>
+              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+                Project
+              </label>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="">No Project</option>
+                {projects.map((p) => (
+                  <option key={p.id || p._id} value={p.id || p._id}>
+                    {p.name}
                   </option>
                 ))}
               </select>

@@ -1,0 +1,129 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { api } from '../../lib/apiClient.js';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { useTeam } from '../teams/TeamContext.jsx';
+import { useIssues } from '../issues/IssueContext.jsx';
+import { ProjectListView } from './ProjectListView.jsx';
+import { ProjectDetailView } from './ProjectDetailView.jsx';
+import { ProjectModal } from './ProjectModal.jsx';
+import { IssueDetailModal } from '../issues/IssueDetailModal.jsx';
+import { IssueCreateModal } from '../issues/IssueCreateModal.jsx';
+
+export function ProjectsMainView() {
+  const { currentWorkspace } = useWorkspace();
+  const { teams } = useTeam();
+  const { refreshIssues } = useIssues();
+
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTeamId, setSelectedTeamId] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('');
+
+  // Modals
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedIssue, setSelectedIssue] = useState(null);
+  const [isIssueCreateModalOpen, setIsIssueCreateModalOpen] = useState(false);
+  const [issueCreateDefaults, setIssueCreateDefaults] = useState(null);
+
+  const loadProjects = useCallback(async () => {
+    if (!currentWorkspace?.id) return;
+    setLoading(true);
+    try {
+      const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
+      setProjects(res?.data || []);
+    } catch (err) {
+      console.error('Failed to load projects:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentWorkspace?.id]);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
+
+  const handleOpenIssue = (issue) => {
+    setSelectedIssue(issue);
+  };
+
+  const handleCreateIssueForProject = (defaults) => {
+    setIssueCreateDefaults(defaults);
+    setIsIssueCreateModalOpen(true);
+  };
+
+  return (
+    <div>
+      {selectedProjectId ? (
+        <ProjectDetailView
+          projectId={selectedProjectId}
+          onBack={() => {
+            setSelectedProjectId(null);
+            loadProjects();
+          }}
+          onOpenIssue={handleOpenIssue}
+          onCreateIssue={handleCreateIssueForProject}
+        />
+      ) : (
+        <ProjectListView
+          projects={projects}
+          loading={loading}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onSelectTeamId={setSelectedTeamId}
+          selectedStatus={selectedStatus}
+          onSelectStatus={setSelectedStatus}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenProject={(id) => setSelectedProjectId(id)}
+          onNewProject={() => setIsCreateModalOpen(true)}
+        />
+      )}
+
+      {/* New Project Modal */}
+      <ProjectModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onSaved={(newProj) => {
+          setProjects((prev) => [newProj, ...prev]);
+          if (newProj?.id || newProj?._id) {
+            setSelectedProjectId(newProj.id || newProj._id);
+          }
+        }}
+      />
+
+      {/* Issue Detail Modal when clicking an associated issue */}
+      {selectedIssue && (
+        <IssueDetailModal
+          issue={selectedIssue}
+          isOpen={Boolean(selectedIssue)}
+          onClose={() => {
+            setSelectedIssue(null);
+            loadProjects();
+            refreshIssues();
+          }}
+        />
+      )}
+
+      {/* Issue Create Modal */}
+      <IssueCreateModal
+        isOpen={isIssueCreateModalOpen}
+        onClose={() => {
+          setIsIssueCreateModalOpen(false);
+          setIssueCreateDefaults(null);
+        }}
+        defaultTeamId={issueCreateDefaults?.teamId}
+        defaultProjectId={issueCreateDefaults?.projectId}
+        onCreated={() => {
+          loadProjects();
+          refreshIssues();
+        }}
+      />
+    </div>
+  );
+}
+
+export default ProjectsMainView;

@@ -18,6 +18,8 @@ export function IssueDetailModal({ issue, onClose }) {
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('none');
   const [assigneeId, setAssigneeId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [projects, setProjects] = useState([]);
   const [labels, setLabels] = useState([]);
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -32,6 +34,7 @@ export function IssueDetailModal({ issue, onClose }) {
       setStatus(issue.status);
       setPriority(issue.priority);
       setAssigneeId(issue.assigneeId?.id || issue.assigneeId?._id || '');
+      setProjectId(issue.projectId?.id || issue.projectId?._id || issue.projectId || '');
       setLabels(issue.labelIds || []);
     }
   }, [issue]);
@@ -45,6 +48,17 @@ export function IssueDetailModal({ issue, onClose }) {
         .catch((err) => console.error('Failed to load members:', err));
     }
   }, [currentWorkspace?.id]);
+
+  // Load projects for issue team
+  const issueTeamId = issue?.teamId?.id || issue?.teamId?._id || issue?.teamId;
+  useEffect(() => {
+    if (currentWorkspace?.id && issueTeamId) {
+      api
+        .get(`/workspaces/${currentWorkspace.id}/projects?teamId=${issueTeamId}`)
+        .then((res) => setProjects(res?.data || []))
+        .catch((err) => console.error('Failed to load team projects:', err));
+    }
+  }, [currentWorkspace?.id, issueTeamId]);
 
   if (!issue) return null;
 
@@ -241,6 +255,27 @@ export function IssueDetailModal({ issue, onClose }) {
                   {workspaceMembers.map((m) => (
                     <option key={m.user?.id} value={m.user?.id}>
                       {m.user?.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Project Picker */}
+              <div className="space-y-1.5 mb-3">
+                <label className="text-text-secondary text-[11px]">Project</label>
+                <select
+                  value={projectId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProjectId(val);
+                    handleFieldUpdate('projectId', val || null);
+                  }}
+                  className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                >
+                  <option value="">No Project</option>
+                  {projects.map((p) => (
+                    <option key={p.id || p._id} value={p.id || p._id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>

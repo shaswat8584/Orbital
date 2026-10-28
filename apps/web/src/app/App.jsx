@@ -14,7 +14,7 @@ import { WorkspaceSettingsView } from '../features/workspace/WorkspaceSettingsVi
 import { TeamsListView } from '../features/teams/TeamsListView.jsx';
 import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
 import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
-import { ProjectsPlaceholderView } from '../features/projects/ProjectsPlaceholderView.jsx';
+import { ProjectsMainView } from '../features/projects/ProjectsMainView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 
 function MainApp() {
@@ -87,7 +87,7 @@ function MainApp() {
       case 'my-issues':
         return <IssuesMainView scope="my-issues" />;
       case 'projects':
-        return <ProjectsPlaceholderView />;
+        return <ProjectsMainView />;
       default:
         return <WorkspaceOverviewView onNavigate={(s) => setActiveSection(s)} />;
     }

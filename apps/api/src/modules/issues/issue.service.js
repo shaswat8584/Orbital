@@ -2,6 +2,7 @@ import { Issue } from './issue.model.js';
 import { Team } from '../teams/team.model.js';
 import { Membership } from '../memberships/membership.model.js';
 import { Label } from '../labels/label.model.js';
+import { Project } from '../projects/project.model.js';
 import { recordActivity } from '../activities/activity.service.js';
 
 export async function createIssue({ workspaceId, teamId, creatorId, data }) {
@@ -50,6 +51,23 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
       const error = new Error('Assignee must be an active member of this workspace');
       error.statusCode = 400;
       error.code = 'INVALID_ASSIGNEE';
+      throw error;
+    }
+  }
+
+  // Validate project if provided
+  if (data.projectId) {
+    const project = await Project.findById(data.projectId);
+    if (!project || project.workspaceId.toString() !== workspaceId.toString()) {
+      const error = new Error('Project not found or does not belong to this workspace');
+      error.statusCode = 400;
+      error.code = 'PROJECT_WORKSPACE_MISMATCH';
+      throw error;
+    }
+    if (project.teamId.toString() !== teamId.toString()) {
+      const error = new Error('Project belongs to a different team');
+      error.statusCode = 400;
+      error.code = 'PROJECT_TEAM_MISMATCH';
       throw error;
     }
   }
@@ -116,6 +134,7 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
   const populated = await Issue.findById(issue._id)
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
+    .populate('projectId', 'name status targetDate')
     .populate('labelIds', 'name color teamId');
 
   return populated.toJSON();
@@ -126,6 +145,7 @@ export async function getIssueById(issueId, workspaceId) {
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
     .populate('teamId', 'name key statuses')
+    .populate('projectId', 'name status targetDate')
     .populate('labelIds', 'name color teamId');
 
   if (!issue) {
@@ -276,12 +296,47 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
     });
   }
 
+  if (updates.projectId !== undefined) {
+    const currentProjectStr = issue.projectId ? issue.projectId.toString() : null;
+    const newProjectStr = updates.projectId ? updates.projectId.toString() : null;
+
+    if (currentProjectStr !== newProjectStr) {
+      if (updates.projectId === null) {
+        issue.projectId = null;
+      } else {
+        const project = await Project.findById(updates.projectId);
+        if (!project || project.workspaceId.toString() !== workspaceId.toString()) {
+          const error = new Error('Project not found or does not belong to this workspace');
+          error.statusCode = 400;
+          error.code = 'PROJECT_WORKSPACE_MISMATCH';
+          throw error;
+        }
+        if (project.teamId.toString() !== issue.teamId.toString()) {
+          const error = new Error('Project belongs to a different team');
+          error.statusCode = 400;
+          error.code = 'PROJECT_TEAM_MISMATCH';
+          throw error;
+        }
+        issue.projectId = updates.projectId;
+      }
+
+      await recordActivity({
+        workspaceId,
+        issueId: issue._id,
+        actorId,
+        action: 'issue.project_changed',
+        changes: { before: currentProjectStr, after: newProjectStr },
+      });
+    }
+  }
+
   await issue.save();
 
   const populated = await Issue.findById(issue._id)
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
     .populate('teamId', 'name key statuses')
+    .populate('projectId', 'name status targetDate')
     .populate('labelIds', 'name color teamId');
 
   return populated.toJSON();
@@ -325,6 +380,10 @@ export async function listIssues({ workspaceId, teamId, filters = {}, pagination
     query.labelIds = filters.labelId;
   }
 
+  if (filters.projectId) {
+    query.projectId = filters.projectId;
+  }
+
   if (filters.q) {
     query.$or = [
       { title: { $regex: filters.q, $options: 'i' } },
@@ -345,6 +404,7 @@ export async function listIssues({ workspaceId, teamId, filters = {}, pagination
       .populate('creatorId', 'name email avatarUrl')
       .populate('assigneeId', 'name email avatarUrl')
       .populate('teamId', 'name key')
+      .populate('projectId', 'name status targetDate')
       .populate('labelIds', 'name color teamId'),
   ]);
 

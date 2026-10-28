@@ -3,7 +3,7 @@ import { useIssues } from './IssueContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { StatusPill } from './StatusPill.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
-import { Inbox, Plus, User as UserIcon, Loader2 } from 'lucide-react';
+import { Inbox, Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
@@ -104,6 +104,15 @@ export function IssueListView() {
             {/* Title & Labels */}
             <div className="col-span-5 sm:col-span-6 font-medium text-text group-hover:text-accent transition-colors flex items-center gap-2 truncate pr-2">
               <span className="truncate">{issue.title}</span>
+              {issue.projectId && (
+                <span
+                  title={`Project: ${issue.projectId.name}`}
+                  className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-surface-hover border border-border text-text-secondary shrink-0 font-normal"
+                >
+                  <FolderKanban className="w-2.5 h-2.5 text-accent" />
+                  <span className="truncate max-w-[80px]">{issue.projectId.name}</span>
+                </span>
+              )}
               {issue.labelIds && issue.labelIds.length > 0 && (
                 <div className="hidden sm:flex items-center gap-1 shrink-0">
                   {issue.labelIds.slice(0, 2).map((lbl) => (

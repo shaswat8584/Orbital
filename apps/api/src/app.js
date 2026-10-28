@@ -14,6 +14,7 @@ import teamRouter from './modules/teams/team.routes.js';
 import issueRouter from './modules/issues/issue.routes.js';
 import labelRouter from './modules/labels/label.routes.js';
 import commentRouter from './modules/comments/comment.routes.js';
+import projectRouter from './modules/projects/project.routes.js';
 
 const app = express();
 
@@ -106,6 +107,7 @@ v1Router.use('/teams', teamRouter);
 v1Router.use('/issues', issueRouter);
 v1Router.use('/labels', labelRouter);
 v1Router.use('/comments', commentRouter);
+v1Router.use('/projects', projectRouter);
 
 app.use('/api/v1', v1Router);
 
