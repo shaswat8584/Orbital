@@ -1,0 +1,268 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Inbox,
+  X,
+  CheckCheck,
+  MessageSquare,
+  UserCheck,
+  Loader2,
+  AlertCircle,
+} from 'lucide-react';
+import { api } from '../../lib/apiClient.js';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+
+function formatTimestamp(dateStr) {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMinutes = Math.floor((now - date) / (1000 * 60));
+  if (diffMinutes < 1) return 'Just now';
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+export function NotificationInboxModal({
+  isOpen,
+  onClose,
+  onOpenIssue,
+  onUnreadCountChange,
+}) {
+  const { currentWorkspace } = useWorkspace();
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const loadNotifications = useCallback(async () => {
+    if (!isOpen || !currentWorkspace?.id) return;
+    setLoading(true);
+    try {
+      const url = `/workspaces/${currentWorkspace.id}/notifications${
+        unreadOnly ? '?unreadOnly=true' : ''
+      }`;
+      const res = await api.get(url);
+      setNotifications(res?.data || []);
+      if (onUnreadCountChange && res?.unreadCount !== undefined) {
+        onUnreadCountChange(res.unreadCount);
+      }
+    } catch (err) {
+      console.error('Failed to load notifications:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [isOpen, currentWorkspace?.id, unreadOnly, onUnreadCountChange]);
+
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
+
+  if (!isOpen) return null;
+
+  const handleMarkAsRead = async (notification, e) => {
+    if (e) e.stopPropagation();
+    if (notification.isRead) return;
+
+    try {
+      await api.patch(`/notifications/${notification.id}/read`);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
+      );
+      if (onUnreadCountChange) {
+        onUnreadCountChange((prev) => Math.max(0, prev - 1));
+      }
+    } catch (err) {
+      console.error('Failed to mark read:', err);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (!currentWorkspace?.id || markingAll) return;
+    setMarkingAll(true);
+    try {
+      await api.post(`/workspaces/${currentWorkspace.id}/notifications/read-all`);
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      if (onUnreadCountChange) {
+        onUnreadCountChange(0);
+      }
+    } catch (err) {
+      console.error('Failed to mark all as read:', err);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleClickNotification = async (notification) => {
+    if (!notification.isRead) {
+      await handleMarkAsRead(notification);
+    }
+    if (notification.resourceType === 'issue' || notification.resourceType === 'comment') {
+      if (onOpenIssue) {
+        // Fetch or pass issue
+        try {
+          const issueRes = await api.get(`/issues/${notification.resourceId}`);
+          if (issueRes?.data?.issue || issueRes?.issue) {
+            onOpenIssue(issueRes?.data?.issue || issueRes?.issue);
+            onClose();
+          }
+        } catch {
+          // If comment resource, open parent issue or handle gracefully
+          onClose();
+        }
+      }
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface/50">
+          <div className="flex items-center gap-2">
+            <Inbox className="w-4 h-4 text-accent" />
+            <h2 className="text-sm font-semibold text-text-primary">Inbox</h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleMarkAllRead}
+              disabled={markingAll || notifications.every((n) => n.isRead)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-hover disabled:opacity-40 transition-colors"
+              title="Mark all notifications as read"
+            >
+              {markingAll ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <CheckCheck className="w-3.5 h-3.5" />
+              )}
+              <span>Mark all read</span>
+            </button>
+
+            <button
+              onClick={onClose}
+              className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border/50 bg-background/30 text-xs">
+          <button
+            onClick={() => setUnreadOnly(false)}
+            className={`px-2.5 py-1 rounded font-medium transition-colors ${
+              !unreadOnly
+                ? 'bg-accent/15 text-accent'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            All
+          </button>
+          <button
+            onClick={() => setUnreadOnly(true)}
+            className={`px-2.5 py-1 rounded font-medium transition-colors ${
+              unreadOnly
+                ? 'bg-accent/15 text-accent'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Unread
+          </button>
+        </div>
+
+        {/* Notifications List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+          {loading ? (
+            <div className="p-8 text-center text-text-muted text-xs">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-accent" />
+              <span>Loading notifications...</span>
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="p-10 text-center text-text-muted space-y-2">
+              <Inbox className="w-7 h-7 mx-auto text-text-muted/60" />
+              <p className="text-xs font-medium text-text-primary">All caught up!</p>
+              <p className="text-[11px]">No notifications to review right now.</p>
+            </div>
+          ) : (
+            notifications.map((item) => {
+              const isComment = item.type === 'comment.created';
+              const isAssign = item.type === 'issue.assigned';
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleClickNotification(item)}
+                  className={`p-3.5 flex items-start gap-3 cursor-pointer transition-colors ${
+                    item.isRead
+                      ? 'hover:bg-surface-hover/70 opacity-80'
+                      : 'bg-accent/5 hover:bg-accent/10'
+                  }`}
+                >
+                  {/* Icon */}
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                      isComment
+                        ? 'bg-blue-500/15 text-blue-400'
+                        : isAssign
+                        ? 'bg-purple-500/15 text-purple-400'
+                        : 'bg-emerald-500/15 text-emerald-400'
+                    }`}
+                  >
+                    {isComment ? (
+                      <MessageSquare className="w-3.5 h-3.5" />
+                    ) : isAssign ? (
+                      <UserCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5" />
+                    )}
+                  </div>
+
+                  {/* Text Details */}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-text-primary truncate">
+                        {item.title}
+                      </p>
+                      <span className="text-[10px] text-text-muted shrink-0 font-mono">
+                        {formatTimestamp(item.createdAt)}
+                      </span>
+                    </div>
+
+                    {item.body && (
+                      <p className="text-[11px] text-text-secondary line-clamp-2 leading-relaxed">
+                        {item.body}
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-0.5 text-[10px] text-text-muted">
+                      {item.actorId && (
+                        <span>By {item.actorId.name || 'Team member'}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Unread dot / Mark read button */}
+                  {!item.isRead && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleMarkAsRead(item, e)}
+                      title="Mark as read"
+                      className="w-2.5 h-2.5 rounded-full bg-accent shrink-0 mt-1 hover:scale-125 transition-transform"
+                    />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default NotificationInboxModal;

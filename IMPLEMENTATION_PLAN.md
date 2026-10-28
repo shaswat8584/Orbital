@@ -273,33 +273,33 @@ Users can create projects, associate issues with them, review their work, and se
 
 ### Backend tasks
 
-- [ ] Implement authorized search for issues and projects.
-- [ ] Validate search input and limit query scope.
-- [ ] Implement filter and sort allowlists.
-- [ ] Implement saved views.
-- [ ] Enforce private and workspace-shared view permissions.
-- [ ] Implement notification creation rules.
-- [ ] Implement notification listing and read-state updates.
+- [x] Implement authorized search for issues and projects.
+- [x] Validate search input and limit query scope.
+- [x] Implement filter and sort allowlists.
+- [x] Implement saved views.
+- [x] Enforce private and workspace-shared view permissions.
+- [x] Implement notification creation rules.
+- [x] Implement notification listing and read-state updates.
 
 ### Frontend tasks
 
-- [ ] Build global search overlay.
-- [ ] Add keyboard navigation to search results.
-- [ ] Add issue filters and sorting.
-- [ ] Add URL-backed shareable filters.
-- [ ] Build saved-view management.
-- [ ] Build command menu.
-- [ ] Implement approved keyboard shortcuts.
-- [ ] Build notification inbox and unread state.
+- [x] Build global search overlay.
+- [x] Add keyboard navigation to search results.
+- [x] Add issue filters and sorting.
+- [x] Add URL-backed shareable filters.
+- [x] Build saved-view management.
+- [x] Build command menu.
+- [x] Implement approved keyboard shortcuts.
+- [x] Build notification inbox and unread state.
 
 ### Tests
 
-- [ ] Search results respect workspace permissions.
-- [ ] Invalid filters and sorting fields are rejected.
-- [ ] Private saved views cannot be accessed by other members.
-- [ ] Workspace-shared views require membership.
-- [ ] Notifications are sent only to intended recipients.
-- [ ] Keyboard shortcuts do not fire while typing in text fields.
+- [x] Search results respect workspace permissions.
+- [x] Invalid filters and sorting fields are rejected.
+- [x] Private saved views cannot be accessed by other members.
+- [x] Workspace-shared views require membership.
+- [x] Notifications are sent only to intended recipients.
+- [x] Keyboard shortcuts do not fire while typing in text fields.
 
 ### Acceptance criteria
 

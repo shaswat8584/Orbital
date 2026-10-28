@@ -16,14 +16,34 @@ import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
 import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
 import { ProjectsMainView } from '../features/projects/ProjectsMainView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
+import { NotificationInboxModal } from '../features/notifications/NotificationInboxModal.jsx';
+import { IssueDetailModal } from '../features/issues/IssueDetailModal.jsx';
+import { api } from '../lib/apiClient.js';
 
 function MainApp() {
   const { user, loading: authLoading } = useAuth();
-  const { workspaces, loading: wsLoading } = useWorkspace();
+  const { workspaces, currentWorkspace, loading: wsLoading } = useWorkspace();
   const { setCreateModalOpen } = useIssues();
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [activeSection, setActiveSection] = useState('overview');
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [activeModalIssue, setActiveModalIssue] = useState(null);
+
+  // Load unread notifications count
+  useEffect(() => {
+    if (currentWorkspace?.id) {
+      api
+        .get(`/workspaces/${currentWorkspace.id}/notifications?unreadOnly=true`)
+        .then((res) => {
+          if (res?.unreadCount !== undefined) {
+            setUnreadCount(res.unreadCount);
+          }
+        })
+        .catch((err) => console.error('Failed to load notification count:', err));
+    }
+  }, [currentWorkspace?.id]);
 
   // Global keyboard shortcuts (/ for search, C for create issue)
   useEffect(() => {
@@ -97,8 +117,11 @@ function MainApp() {
     <>
       <AppShell
         activeSection={activeSection}
+        unreadNotificationsCount={unreadCount}
         onNavigate={(section) => {
-          if (section === 'search') {
+          if (section === 'inbox') {
+            setInboxOpen(true);
+          } else if (section === 'search') {
             setCommandMenuOpen(true);
           } else if (section === 'create-issue') {
             setCreateModalOpen(true);
@@ -120,7 +143,24 @@ function MainApp() {
             setActiveSection(section);
           }
         }}
+        onOpenIssue={(issue) => setActiveModalIssue(issue)}
+        onOpenProject={() => setActiveSection('projects')}
       />
+
+      <NotificationInboxModal
+        isOpen={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+        onOpenIssue={(issue) => setActiveModalIssue(issue)}
+        onUnreadCountChange={(cnt) => setUnreadCount(cnt)}
+      />
+
+      {activeModalIssue && (
+        <IssueDetailModal
+          issue={activeModalIssue}
+          isOpen={Boolean(activeModalIssue)}
+          onClose={() => setActiveModalIssue(null)}
+        />
+      )}
     </>
   );
 }

@@ -11,6 +11,16 @@ export function notFoundHandler(req, res, _next) {
 }
 
 export function errorHandler(err, req, res, _next) {
+  if (err.name === 'ZodError') {
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: err.errors?.[0]?.message || 'Validation failed',
+        details: err.errors || [],
+      },
+    });
+  }
+
   const statusCode = err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500);
 
   const errorResponse = {

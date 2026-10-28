@@ -18,6 +18,7 @@ import { IssueBoardView } from './IssueBoardView.jsx';
 import { IssueCreateModal } from './IssueCreateModal.jsx';
 import { IssueDetailModal } from './IssueDetailModal.jsx';
 import { LabelManagerModal } from '../labels/LabelManagerModal.jsx';
+import { SavedViewSelector } from './SavedViewSelector.jsx';
 
 export function IssuesMainView({ scope = 'all' }) {
   const { user } = useAuth();
@@ -237,8 +238,30 @@ export function IssuesMainView({ scope = 'all' }) {
           )}
         </div>
 
-        {/* View Switcher: List vs Board */}
-        <div className="flex items-center bg-surface border border-border rounded-md p-0.5 self-start md:self-auto shrink-0">
+        {/* Views & Switcher */}
+        <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
+          <SavedViewSelector
+            currentFilters={{
+              priority: priorityFilter || undefined,
+              status: statusFilter || undefined,
+              labelId: labelFilter || undefined,
+              teamId: currentTeam?.id || undefined,
+              q: searchQuery || undefined,
+            }}
+            onApplyView={({ filters }) => {
+              if (filters.priority !== undefined) setPriorityFilter(filters.priority || '');
+              if (filters.status !== undefined) setStatusFilter(filters.status || '');
+              if (filters.labelId !== undefined) setLabelFilter(filters.labelId || '');
+              if (filters.teamId !== undefined) {
+                const matched = teams.find((t) => t.id === filters.teamId);
+                setCurrentTeam(matched || null);
+              }
+              if (filters.q !== undefined) setSearchQuery(filters.q || '');
+            }}
+          />
+
+          {/* View Switcher: List vs Board */}
+          <div className="flex items-center bg-surface border border-border rounded-md p-0.5 shrink-0">
           <button
             onClick={() => setViewMode('list')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
@@ -261,6 +284,7 @@ export function IssuesMainView({ scope = 'all' }) {
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>Board</span>
           </button>
+          </div>
         </div>
       </div>
 

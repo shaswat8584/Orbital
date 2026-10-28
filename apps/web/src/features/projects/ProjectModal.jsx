@@ -1,26 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { X, FolderKanban, Loader2, Calendar } from 'lucide-react';
-import { api } from '../../lib/apiClient.js';
-import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
-import { useTeam } from '../teams/TeamContext.jsx';
+import React, { useState, useEffect } from "react";
+import { X, FolderKanban, Loader2, Calendar } from "lucide-react";
+import { api } from "../../lib/apiClient.js";
+import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
+import { useTeam } from "../teams/TeamContext.jsx";
 
 export const PROJECT_STATUS_OPTIONS = [
-  { value: 'planned', label: 'Planned', color: '#8B949E' },
-  { value: 'in_progress', label: 'In Progress', color: '#58A6FF' },
-  { value: 'completed', label: 'Completed', color: '#3FB950' },
-  { value: 'canceled', label: 'Canceled', color: '#F85149' },
+  { value: "planned", label: "Planned", color: "#8B949E" },
+  { value: "in_progress", label: "In Progress", color: "#58A6FF" },
+  { value: "completed", label: "Completed", color: "#3FB950" },
+  { value: "canceled", label: "Canceled", color: "#F85149" },
 ];
 
 export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
   const { currentWorkspace } = useWorkspace();
   const { teams, currentTeam } = useTeam();
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [teamId, setTeamId] = useState('');
-  const [ownerId, setOwnerId] = useState('');
-  const [status, setStatus] = useState('planned');
-  const [targetDate, setTargetDate] = useState('');
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [teamId, setTeamId] = useState("");
+  const [ownerId, setOwnerId] = useState("");
+  const [status, setStatus] = useState("planned");
+  const [targetDate, setTargetDate] = useState("");
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -30,21 +30,27 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
   // Initialize or reset form state
   useEffect(() => {
     if (project) {
-      setName(project.name || '');
-      setDescription(project.description || '');
-      setTeamId(project.teamId?.id || project.teamId?._id || project.teamId || '');
-      setOwnerId(project.ownerId?.id || project.ownerId?._id || project.ownerId || '');
-      setStatus(project.status || 'planned');
+      setName(project.name || "");
+      setDescription(project.description || "");
+      setTeamId(
+        project.teamId?.id || project.teamId?._id || project.teamId || "",
+      );
+      setOwnerId(
+        project.ownerId?.id || project.ownerId?._id || project.ownerId || "",
+      );
+      setStatus(project.status || "planned");
       setTargetDate(
-        project.targetDate ? new Date(project.targetDate).toISOString().split('T')[0] : ''
+        project.targetDate
+          ? new Date(project.targetDate).toISOString().split("T")[0]
+          : "",
       );
     } else {
-      setName('');
-      setDescription('');
-      setTeamId(currentTeam?.id || (teams[0] ? teams[0].id : ''));
-      setOwnerId('');
-      setStatus('planned');
-      setTargetDate('');
+      setName("");
+      setDescription("");
+      setTeamId(currentTeam?.id || (teams[0] ? teams[0].id : ""));
+      setOwnerId("");
+      setStatus("planned");
+      setTargetDate("");
     }
     setError(null);
   }, [project, isOpen, currentTeam, teams]);
@@ -57,7 +63,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
         setMembers(res?.data || []);
       } catch (err) {
-        console.error('Failed to load workspace members:', err);
+        console.error("Failed to load workspace members:", err);
       }
     }
     loadMembers();
@@ -68,11 +74,11 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Project name is required');
+      setError("Project name is required");
       return;
     }
     if (!teamId) {
-      setError('Please select a team for this project');
+      setError("Please select a team for this project");
       return;
     }
 
@@ -95,7 +101,10 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         const res = await api.patch(`/projects/${pId}`, payload);
         savedProject = res?.data?.project || res?.project;
       } else {
-        const res = await api.post(`/workspaces/${currentWorkspace.id}/projects`, payload);
+        const res = await api.post(
+          `/workspaces/${currentWorkspace.id}/projects`,
+          payload,
+        );
         savedProject = res?.data?.project || res?.project;
       }
 
@@ -104,7 +113,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
       }
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to save project');
+      setError(err.message || "Failed to save project");
     } finally {
       setLoading(false);
     }
@@ -121,10 +130,12 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-text-primary">
-                {isEditing ? 'Edit Project' : 'Create New Project'}
+                {isEditing ? "Edit Project" : "Create New Project"}
               </h2>
               <p className="text-[11px] text-text-muted">
-                {isEditing ? 'Update project settings and targets' : 'Define an initiative for your team'}
+                {isEditing
+                  ? "Update project settings and targets"
+                  : "Define an initiative for your team"}
               </p>
             </div>
           </div>
@@ -138,7 +149,10 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
+        <form
+          onSubmit={handleSubmit}
+          className="p-5 space-y-4 overflow-y-auto flex-1"
+        >
           {error && (
             <div className="p-2.5 rounded bg-danger/10 border border-danger/20 text-xs text-danger">
               {error}
@@ -235,7 +249,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
 
             {/* Target Date */}
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-text-secondary flex items-center gap-1.5">
+              <label className="block text-xs font-medium text-text-secondary items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-text-muted" />
                 <span>Target Date</span>
               </label>
@@ -264,7 +278,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-sm"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{isEditing ? 'Save Changes' : 'Create Project'}</span>
+              <span>{isEditing ? "Save Changes" : "Create Project"}</span>
             </button>
           </div>
         </form>

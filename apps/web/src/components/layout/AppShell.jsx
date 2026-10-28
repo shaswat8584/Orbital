@@ -25,7 +25,12 @@ import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
 import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
 
-export function AppShell({ activeSection = 'overview', onNavigate, children }) {
+export function AppShell({
+  activeSection = 'overview',
+  onNavigate,
+  unreadNotificationsCount = 0,
+  children,
+}) {
   const { user, logout } = useAuth();
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { teams, currentTeam, selectTeam } = useTeam();
@@ -45,7 +50,7 @@ export function AppShell({ activeSection = 'overview', onNavigate, children }) {
   };
 
   const navItems = [
-    { id: 'inbox', label: 'Inbox', icon: Inbox, count: 0 },
+    { id: 'inbox', label: 'Inbox', icon: Inbox, count: unreadNotificationsCount },
     { id: 'my-issues', label: 'My Issues', icon: CheckCircle },
     { id: 'issues', label: 'All Issues', icon: ListTodo },
     { id: 'projects', label: 'Projects', icon: FolderKanban },

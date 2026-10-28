@@ -1,6 +1,7 @@
 import { Comment } from './comment.model.js';
 import { Issue } from '../issues/issue.model.js';
 import { recordActivity } from '../activities/activity.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 export async function createComment({ workspaceId, issueId, authorId, body }) {
   const issue = await Issue.findOne({ _id: issueId, workspaceId });
@@ -29,6 +30,38 @@ export async function createComment({ workspaceId, issueId, authorId, body }) {
       preview: body.trim().slice(0, 80),
     },
   });
+
+  // Notify assignee if not the author
+  if (issue.assigneeId && issue.assigneeId.toString() !== authorId.toString()) {
+    await createNotification({
+      workspaceId,
+      recipientId: issue.assigneeId,
+      actorId: authorId,
+      type: 'comment.created',
+      resourceType: 'comment',
+      resourceId: comment._id,
+      title: `New comment on ${issue.identifier}`,
+      body: body.trim().slice(0, 100),
+    });
+  }
+
+  // Notify creator if not the author and not already notified as assignee
+  if (
+    issue.creatorId &&
+    issue.creatorId.toString() !== authorId.toString() &&
+    issue.creatorId.toString() !== issue.assigneeId?.toString()
+  ) {
+    await createNotification({
+      workspaceId,
+      recipientId: issue.creatorId,
+      actorId: authorId,
+      type: 'comment.created',
+      resourceType: 'comment',
+      resourceId: comment._id,
+      title: `New comment on ${issue.identifier}`,
+      body: body.trim().slice(0, 100),
+    });
+  }
 
   const populated = await Comment.findById(comment._id).populate(
     'authorId',

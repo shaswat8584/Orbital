@@ -4,6 +4,9 @@ import * as teamController from '../teams/team.controller.js';
 import * as issueController from '../issues/issue.controller.js';
 import { workspaceLabelsRouter } from '../labels/label.routes.js';
 import { workspaceProjectsRouter } from '../projects/project.routes.js';
+import { workspaceSearchRouter } from '../search/search.routes.js';
+import { workspaceViewsRouter } from '../views/view.routes.js';
+import { workspaceNotificationsRouter } from '../notifications/notification.routes.js';
 import {
   requireAuth,
   requireWorkspaceMember,
@@ -76,5 +79,14 @@ router.use('/:workspaceId/labels', workspaceLabelsRouter);
 
 // Workspace-scoped projects
 router.use('/:workspaceId/projects', workspaceProjectsRouter);
+
+// Workspace-scoped search
+router.use('/:workspaceId/search', workspaceSearchRouter);
+
+// Workspace-scoped saved views
+router.use('/:workspaceId/saved-views', workspaceViewsRouter);
+
+// Workspace-scoped notifications
+router.use('/:workspaceId/notifications', workspaceNotificationsRouter);
 
 export default router;

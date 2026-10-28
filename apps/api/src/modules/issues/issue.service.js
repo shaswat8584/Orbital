@@ -4,6 +4,7 @@ import { Membership } from '../memberships/membership.model.js';
 import { Label } from '../labels/label.model.js';
 import { Project } from '../projects/project.model.js';
 import { recordActivity } from '../activities/activity.service.js';
+import { createNotification } from '../notifications/notification.service.js';
 
 export async function createIssue({ workspaceId, teamId, creatorId, data }) {
   const team = await Team.findOne({ _id: teamId, workspaceId });
@@ -131,6 +132,20 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     },
   });
 
+  // Notify assignee if not the creator
+  if (issue.assigneeId && issue.assigneeId.toString() !== creatorId.toString()) {
+    await createNotification({
+      workspaceId,
+      recipientId: issue.assigneeId,
+      actorId: creatorId,
+      type: 'issue.assigned',
+      resourceType: 'issue',
+      resourceId: issue._id,
+      title: `Assigned to ${identifier}`,
+      body: `You were assigned to "${issue.title}"`,
+    });
+  }
+
   const populated = await Issue.findById(issue._id)
     .populate('creatorId', 'name email avatarUrl')
     .populate('assigneeId', 'name email avatarUrl')
@@ -236,6 +251,19 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
         action: 'issue.assignee_changed',
         changes: { before: currentAssigneeStr, after: newAssigneeStr },
       });
+
+      if (updates.assigneeId && updates.assigneeId.toString() !== actorId?.toString()) {
+        await createNotification({
+          workspaceId,
+          recipientId: updates.assigneeId,
+          actorId,
+          type: 'issue.assigned',
+          resourceType: 'issue',
+          resourceId: issue._id,
+          title: `Assigned to ${issue.identifier}`,
+          body: `You were assigned to "${issue.title}"`,
+        });
+      }
     }
   }
 

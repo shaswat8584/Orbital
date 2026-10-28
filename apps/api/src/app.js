@@ -15,6 +15,8 @@ import issueRouter from './modules/issues/issue.routes.js';
 import labelRouter from './modules/labels/label.routes.js';
 import commentRouter from './modules/comments/comment.routes.js';
 import projectRouter from './modules/projects/project.routes.js';
+import viewRouter from './modules/views/view.routes.js';
+import notificationRouter from './modules/notifications/notification.routes.js';
 
 const app = express();
 
@@ -108,6 +110,8 @@ v1Router.use('/issues', issueRouter);
 v1Router.use('/labels', labelRouter);
 v1Router.use('/comments', commentRouter);
 v1Router.use('/projects', projectRouter);
+v1Router.use('/saved-views', viewRouter);
+v1Router.use('/notifications', notificationRouter);
 
 app.use('/api/v1', v1Router);
 
