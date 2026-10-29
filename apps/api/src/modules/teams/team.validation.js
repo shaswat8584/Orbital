@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { STATUS_CATEGORIES } from './team.model.js';
+
+export const STATUS_CATEGORIES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'];
 
 export const createTeamSchema = z.object({
   name: z.string().trim().min(2, 'Team name must be at least 2 characters').max(80),
@@ -17,12 +18,12 @@ export const updateTeamSchema = z.object({
 });
 
 export const addTeamMemberSchema = z.object({
-  userId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid user ID'),
-  role: z.enum(['member', 'lead']).default('member'),
+  userId: z.string().trim().min(1, 'User ID is required'),
+  role: z.enum(['member', 'lead', 'admin']).default('member'),
 });
 
 export const statusItemSchema = z.object({
-  _id: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
+  _id: z.string().trim().min(1).optional(),
   name: z.string().trim().min(1, 'Status name is required').max(50),
   category: z.enum(STATUS_CATEGORIES),
   position: z.number().int().min(0),

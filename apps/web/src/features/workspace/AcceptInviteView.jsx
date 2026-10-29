@@ -6,7 +6,7 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function AcceptInviteView({ token, onComplete, onDecline }) {
   const { user } = useAuth();
-  const { fetchWorkspaces } = useWorkspace();
+  const { fetchWorkspaces, selectWorkspace } = useWorkspace();
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(true);
@@ -52,12 +52,17 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
     setError(null);
 
     try {
-      await api.post('/workspaces/invitations/accept', { token });
+      const res = await api.post('/workspaces/invitations/accept', { token });
       setSuccess(true);
       await fetchWorkspaces();
+      if (res?.workspace && selectWorkspace) {
+        selectWorkspace(res.workspace);
+      } else if (preview?.workspace && selectWorkspace) {
+        selectWorkspace(preview.workspace);
+      }
       setTimeout(() => {
         if (onComplete) onComplete();
-      }, 1200);
+      }, 1000);
     } catch (err) {
       setError(err.message || 'Invalid or expired invitation token.');
     } finally {

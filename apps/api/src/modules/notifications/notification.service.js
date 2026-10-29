@@ -1,49 +1,53 @@
-import { Notification } from './notification.model.js';
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
 
 export async function createNotification({
   workspaceId,
   recipientId,
   actorId = null,
   type,
-  resourceType,
+  _resourceType,
   resourceId,
   title,
   body = '',
 }) {
-  // Prevent sending notifications to oneself
-  if (actorId && recipientId.toString() === actorId.toString()) {
+  if (actorId && recipientId === actorId) {
     return null;
   }
 
-  // Prevent duplicate unread notifications for same resource and type
-  const existingUnread = await Notification.findOne({
-    workspaceId,
-    recipientId,
-    type,
-    resourceId,
-    readAt: null,
+  // Prevent duplicate unread notifications
+  const existingUnread = await prisma.notification.findFirst({
+    where: {
+      workspaceId,
+      userId: recipientId,
+      type,
+      resourceId: resourceId ? resourceId.toString() : null,
+      read: false,
+    },
   });
 
   if (existingUnread) {
-    // Already has an unread notification for this event
-    return existingUnread.toJSON();
+    return serialize(existingUnread);
   }
 
-  const notification = await Notification.create({
-    workspaceId,
-    recipientId,
-    actorId,
-    type,
-    resourceType,
-    resourceId,
-    title,
-    body,
+  const notification = await prisma.notification.create({
+    data: {
+      workspaceId,
+      userId: recipientId,
+      type,
+      title,
+      message: body,
+      resourceId: resourceId ? resourceId.toString() : null,
+      read: false,
+    },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
   });
 
-  const populated = await Notification.findById(notification._id)
-    .populate('actorId', 'name email avatarUrl');
-
-  return populated.toJSON();
+  return formatNotification(notification);
 }
 
 export async function listNotifications({
@@ -53,29 +57,33 @@ export async function listNotifications({
   page = 1,
   limit = 30,
 }) {
-  const query = {
+  const where = {
     workspaceId,
-    recipientId: userId,
+    userId,
   };
 
   if (unreadOnly) {
-    query.readAt = null;
+    where.read = false;
   }
 
   const skip = (page - 1) * limit;
 
   const [notifications, total, unreadCount] = await Promise.all([
-    Notification.find(query)
-      .sort('-createdAt')
-      .skip(skip)
-      .limit(limit)
-      .populate('actorId', 'name email avatarUrl'),
-    Notification.countDocuments(query),
-    Notification.countDocuments({ workspaceId, recipientId: userId, readAt: null }),
+    prisma.notification.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+      include: {
+        user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+      },
+    }),
+    prisma.notification.count({ where }),
+    prisma.notification.count({ where: { workspaceId, userId, read: false } }),
   ]);
 
   return {
-    notifications: notifications.map((n) => n.toJSON()),
+    notifications: notifications.map(formatNotification),
     unreadCount,
     pagination: {
       total,
@@ -87,9 +95,8 @@ export async function listNotifications({
 }
 
 export async function markNotificationRead(notificationId, userId) {
-  const notification = await Notification.findOne({
-    _id: notificationId,
-    recipientId: userId,
+  const notification = await prisma.notification.findFirst({
+    where: { id: notificationId, userId },
   });
 
   if (!notification) {
@@ -99,25 +106,33 @@ export async function markNotificationRead(notificationId, userId) {
     throw error;
   }
 
-  if (!notification.readAt) {
-    notification.readAt = new Date();
-    await notification.save();
-  }
+  const updated = await prisma.notification.update({
+    where: { id: notificationId },
+    data: { read: true },
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
-  const populated = await Notification.findById(notification._id)
-    .populate('actorId', 'name email avatarUrl');
-
-  return populated.toJSON();
+  return formatNotification(updated);
 }
 
 export async function markAllNotificationsRead(workspaceId, userId) {
-  const result = await Notification.updateMany(
-    { workspaceId, recipientId: userId, readAt: null },
-    { $set: { readAt: new Date() } }
-  );
+  const result = await prisma.notification.updateMany({
+    where: { workspaceId, userId, read: false },
+    data: { read: true },
+  });
 
   return {
     success: true,
-    modifiedCount: result.modifiedCount,
+    modifiedCount: result.count,
   };
+}
+
+function formatNotification(n) {
+  const s = serialize(n);
+  s.isRead = Boolean(s.read);
+  s.readAt = s.read ? s.updatedAt : null;
+  s.body = s.message;
+  return s;
 }

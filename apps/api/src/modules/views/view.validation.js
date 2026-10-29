@@ -1,5 +1,20 @@
 import { z } from 'zod';
-import { VIEW_SCOPES, VIEW_VISIBILITIES } from './view.model.js';
+
+export const createSavedViewSchema = z.object({
+  name: z.string().trim().min(1, 'View name is required').max(100),
+  scope: z.enum(['issues', 'projects']).optional().default('issues'),
+  filters: z.record(z.any()).optional().default({}),
+  sort: z.string().optional().default('-updatedAt'),
+  visibility: z.enum(['private', 'workspace']).optional().default('private'),
+});
+
+export const updateSavedViewSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  scope: z.enum(['issues', 'projects']).optional(),
+  filters: z.record(z.any()).optional(),
+  sort: z.string().optional(),
+  visibility: z.enum(['private', 'workspace']).optional(),
+});
 
 export const ALLOWED_ISSUE_FILTERS = [
   'status',
@@ -48,26 +63,9 @@ export function validateFilters(filters = {}, scope = 'issues') {
 
 export function validateSort(sort) {
   if (sort && !ALLOWED_SORTS.includes(sort)) {
-    const error = new Error(`Sort field '${sort}' is not allowed`);
+    const error = new Error(`Sort field '${sort}' is not supported`);
     error.statusCode = 400;
     error.code = 'INVALID_SORT';
     throw error;
   }
 }
-
-export const createSavedViewSchema = z.object({
-  name: z.string().trim().min(1, 'View name is required').max(100),
-  scope: z.enum(VIEW_SCOPES).optional().default('issues'),
-  filters: z.record(z.any()).optional().default({}),
-  sort: z.string().optional().default('-updatedAt'),
-  visibleColumns: z.array(z.string()).optional().default([]),
-  visibility: z.enum(VIEW_VISIBILITIES).optional().default('private'),
-});
-
-export const updateSavedViewSchema = z.object({
-  name: z.string().trim().min(1).max(100).optional(),
-  filters: z.record(z.any()).optional(),
-  sort: z.string().optional(),
-  visibleColumns: z.array(z.string()).optional(),
-  visibility: z.enum(VIEW_VISIBILITIES).optional(),
-});

@@ -10,11 +10,7 @@ export const createLabelSchema = z.object({
     .regex(HEX_COLOR_REGEX, 'Color must be a valid hex color code (e.g. #8B7CFF)')
     .optional()
     .default('#8B7CFF'),
-  teamId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid team ID')
-    .nullable()
-    .optional(),
+  teamId: z.string().trim().min(1).nullable().optional(),
 });
 
 export const updateLabelSchema = z.object({

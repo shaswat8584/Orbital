@@ -6,13 +6,15 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "build": "echo API requires no compilation",
+    "build": "prisma generate",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@prisma/client": "^6.19.3",
+    "@supabase/supabase-js": "^2.118.0",
     "bcryptjs": "^2.4.3",
     "connect-mongo": "^5.1.0",
     "cookie-parser": "^1.4.7",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "eslint": "^9.20.1",
     "nodemon": "^3.1.9",
+    "prisma": "^6.19.3",
     "supertest": "^7.0.0",
     "vitest": "^3.0.5"
   }

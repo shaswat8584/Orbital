@@ -11,6 +11,9 @@ export function notFoundHandler(req, res, _next) {
 }
 
 export function errorHandler(err, req, res, _next) {
+  if (err.name !== 'ZodError') {
+    console.error('API Error:', err);
+  }
   if (err.name === 'ZodError') {
     return res.status(400).json({
       error: {

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
-import { ApiKey } from './apiKey.model.js';
-import { User } from '../users/user.model.js';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 
 export async function createApiKey({ userId, name, expiresInDays }) {
   if (!name || typeof name !== 'string' || !name.trim()) {
@@ -21,33 +21,60 @@ export async function createApiKey({ userId, name, expiresInDays }) {
     expiresAt = new Date(Date.now() + Number(expiresInDays) * 24 * 60 * 60 * 1000);
   }
 
-  const apiKey = await ApiKey.create({
-    userId,
-    name: name.trim(),
-    keyHash,
-    keyPrefix,
-    expiresAt,
+  const apiKey = await prisma.apiKey.create({
+    data: {
+      userId,
+      name: name.trim(),
+      keyHash,
+      keyPrefix,
+      expiresAt,
+    },
   });
 
+  const serialized = serialize(apiKey);
+  delete serialized.keyHash;
+
   return {
-    apiKey: apiKey.toJSON(),
+    apiKey: serialized,
     rawKey,
   };
 }
 
 export async function listUserApiKeys(userId) {
-  const keys = await ApiKey.find({ userId }).sort({ createdAt: -1 });
-  return keys.map((k) => k.toJSON());
+  const keys = await prisma.apiKey.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+  });
+  return keys.map((k) => {
+    const s = serialize(k);
+    delete s.keyHash;
+    return s;
+  });
 }
 
 export async function revokeApiKey(userId, apiKeyId) {
-  const key = await ApiKey.findOneAndDelete({ _id: apiKeyId, userId });
+  if (!isValidUUID(apiKeyId) || !isValidUUID(userId)) {
+    const error = new Error('API key not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const key = await prisma.apiKey.findFirst({
+    where: { id: apiKeyId, userId },
+  });
+
   if (!key) {
     const error = new Error('API key not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
+
+  await prisma.apiKey.delete({
+    where: { id: apiKeyId },
+  });
+
   return { success: true };
 }
 
@@ -57,29 +84,33 @@ export async function validateApiKey(rawKey) {
   }
 
   const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
-  const apiKey = await ApiKey.findOne({ keyHash });
-  if (!apiKey) {
-    return null;
-  }
-
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
-    return null;
-  }
-
-  // Update last used timestamp in the background
-  apiKey.lastUsedAt = new Date();
-  await apiKey.save().catch((err) => {
-    console.error('Failed to update apiKey.lastUsedAt:', err);
+  const apiKey = await prisma.apiKey.findUnique({
+    where: { keyHash },
+    include: {
+      user: true,
+    },
   });
 
-  const user = await User.findById(apiKey.userId);
-  if (!user) {
+  if (!apiKey || !apiKey.user) {
     return null;
+  }
+
+  if (apiKey.expiresAt && new Date(apiKey.expiresAt) < new Date()) {
+    return null;
+  }
+
+  // Update lastUsedAt
+  try {
+    await prisma.apiKey.update({
+      where: { id: apiKey.id },
+      data: { lastUsedAt: new Date() },
+    });
+  } catch (err) {
+    console.error('Failed to update apiKey.lastUsedAt:', err.message);
   }
 
   return {
-    user,
-    apiKey,
+    user: serialize(apiKey.user),
+    apiKey: serialize(apiKey),
   };
 }
-

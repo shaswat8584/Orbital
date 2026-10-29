@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum WorkspaceRole {
+  owner
+  admin
+  member
+}
+
+enum TeamRole {
+  admin
+  lead
+  member
+}
+
+enum StatusCategory {
+  backlog
+  unstarted
+  started
+  completed
+  canceled
+}
+
+enum IssuePriority {
+  none
+  urgent
+  high
+  medium
+  low
+}
+
+enum ProjectStatus {
+  planned
+  in_progress
+  completed
+  canceled
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  declined
+}
+
+model User {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email     String   @unique
+  name      String
+  avatarUrl   String?  @map("avatar_url")
+  preferences Json     @default("{\"theme\":\"dark\"}")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  workspaceMemberships WorkspaceMembership[]
+  teamMemberships      TeamMembership[]
+  createdWorkspaces    Workspace[]           @relation("CreatedWorkspaces")
+  createdTeams         Team[]                @relation("CreatedTeams")
+  createdIssues        Issue[]               @relation("CreatedIssues")
+  assignedIssues       Issue[]               @relation("AssignedIssues")
+  createdProjects      Project[]             @relation("CreatedProjects")
+  ownedProjects        Project[]             @relation("OwnedProjects")
+  comments             Comment[]
+  activities           Activity[]
+  notifications        Notification[]
+  apiKeys              ApiKey[]
+  sentInvitations      WorkspaceInvitation[] @relation("SentInvitations")
+  savedViews           SavedView[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  slug        String   @unique
+  createdById String   @map("created_by_id") @db.Uuid
+  createdBy   User     @relation("CreatedWorkspaces", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  memberships   WorkspaceMembership[]
+  invitations   WorkspaceInvitation[]
+  teams         Team[]
+  projects      Project[]
+  issues        Issue[]
+  labels        Label[]
+  savedViews    SavedView[]
+  notifications Notification[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String        @map("user_id") @db.Uuid
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @default(member)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_memberships")
+}
+
+model WorkspaceInvitation {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  role        WorkspaceRole    @default(member)
+  token       String           @unique
+  inviterId   String           @map("inviter_id") @db.Uuid
+  inviter     User             @relation("SentInvitations", fields: [inviterId], references: [id], onDelete: Cascade)
+  status      InvitationStatus @default(pending)
+  expiresAt   DateTime         @map("expires_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([workspaceId, email])
+  @@map("workspace_invitations")
+}
+
+model Team {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name         String
+  key          String   // e.g. "ENG"
+  description  String   @default("")
+  issueCounter Int      @default(0) @map("issue_counter")
+  createdById  String   @map("created_by_id") @db.Uuid
+  createdBy    User     @relation("CreatedTeams", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memberships TeamMembership[]
+  statuses    TeamStatus[]
+  issues      Issue[]
+  projects    Project[]
+
+  @@unique([workspaceId, key])
+  @@map("teams")
+}
+
+model TeamMembership {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  teamId    String   @map("team_id") @db.Uuid
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      TeamRole @default(member)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, userId])
+  @@map("team_memberships")
+}
+
+model TeamStatus {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  teamId    String         @map("team_id") @db.Uuid
+  team      Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name      String         // e.g. "Todo", "In Progress"
+  category  StatusCategory @default(unstarted)
+  position  Int            @default(0)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  issues    Issue[]
+
+  @@unique([teamId, name])
+  @@map("team_statuses")
+}
+
+model Project {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  teamId      String?       @map("team_id") @db.Uuid
+  team        Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  name        String
+  description String        @default("")
+  status      ProjectStatus @default(planned)
+  targetDate  DateTime?     @map("target_date")
+  completedAt DateTime?     @map("completed_at")
+  ownerId     String?       @map("owner_id") @db.Uuid
+  owner       User?         @relation("OwnedProjects", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdById String        @map("created_by_id") @db.Uuid
+  createdBy   User          @relation("CreatedProjects", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  issues      Issue[]
+
+  @@map("projects")
+}
+
+model Issue {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier     String         @unique // e.g. "ENG-42"
+  sequenceNumber Int            @map("sequence_number")
+  title          String
+  description    String         @default("")
+  statusName     String         @map("status_name") // name of the status, e.g. "Todo"
+  statusCategory StatusCategory @default(unstarted) @map("status_category")
+  statusId       String?        @map("status_id") @db.Uuid
+  status         TeamStatus?    @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  priority       IssuePriority  @default(none)
+  teamId         String         @map("team_id") @db.Uuid
+  team           Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  workspaceId    String         @map("workspace_id") @db.Uuid
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId      String?        @map("project_id") @db.Uuid
+  project        Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  creatorId      String         @map("creator_id") @db.Uuid
+  creator        User           @relation("CreatedIssues", fields: [creatorId], references: [id], onDelete: Cascade)
+  assigneeId     String?        @map("assignee_id") @db.Uuid
+  assignee       User?          @relation("AssignedIssues", fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDate        DateTime?      @map("due_date")
+  completedAt    DateTime?      @map("completed_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  labels         Label[]        @relation("IssueLabels")
+  comments       Comment[]
+  activities     Activity[]
+
+  @@unique([teamId, sequenceNumber])
+  @@index([workspaceId, teamId])
+  @@index([assigneeId])
+  @@map("issues")
+}
+
+model Label {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  teamId      String?   @map("team_id") @db.Uuid
+  name        String
+  color       String    @default("#6D5CE7")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  issues      Issue[]   @relation("IssueLabels")
+
+  @@unique([workspaceId, name])
+  @@map("labels")
+}
+
+model Comment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issueId   String   @map("issue_id") @db.Uuid
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([issueId])
+  @@map("comments")
+}
+
+model Activity {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issueId   String   @map("issue_id") @db.Uuid
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // e.g. "status_change", "priority_change"
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([issueId])
+  @@map("activities")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String
+  title       String
+  message     String
+  resourceId  String?   @map("resource_id")
+  read        Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId, workspaceId, read])
+  @@map("notifications")
+}
+
+model ApiKey {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  keyHash    String    @unique @map("key_hash")
+  keyPrefix  String    @map("key_prefix")
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@map("api_keys")
+}
+
+model SavedView {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  scope       String    @default("issues") // "issues" | "projects"
+  filters     Json      @default("{}")
+  sort        String    @default("-updatedAt")
+  visibility  String    @default("private") // "private" | "workspace"
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([workspaceId, userId])
+  @@map("saved_views")
+}
+

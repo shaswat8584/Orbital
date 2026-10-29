@@ -18,20 +18,7 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { WorkspaceCreateModal } from './WorkspaceCreateModal.jsx';
-
-function extractToken(input) {
-  const trimmed = (input || '').trim();
-  if (trimmed.includes('token=')) {
-    try {
-      const url = new window.URL(trimmed.startsWith('http') ? trimmed : `http://localhost/${trimmed}`);
-      return url.searchParams.get('token') || trimmed;
-    } catch {
-      const match = trimmed.match(/token=([a-zA-Z0-9_-]+)/);
-      return match ? match[1] : trimmed;
-    }
-  }
-  return trimmed;
-}
+import { extractInviteToken } from '../../lib/inviteUtils.js';
 
 export function WorkspaceOverviewView({ onNavigate }) {
   const { currentWorkspace, fetchWorkspaces } = useWorkspace();
@@ -45,7 +32,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
 
   const handleJoin = async (e) => {
     e.preventDefault();
-    const token = extractToken(inviteInput);
+    const token = extractInviteToken(inviteInput);
     if (!token) return;
 
     setJoinLoading(true);

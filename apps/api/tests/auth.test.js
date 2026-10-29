@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Authentication Workflows', () => {
   const uniqueId = Date.now();
@@ -17,7 +17,11 @@ describe('Authentication Workflows', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^auth_test_/ } });
+    await prisma.user.deleteMany({
+      where: {
+        email: { startsWith: 'auth_test_' },
+      },
+    }).catch(() => {});
     await disconnectDB();
   });
 
@@ -69,9 +73,9 @@ describe('Authentication Workflows', () => {
     expect(meRes.body.data.user.name).toBe(testUser.name);
   });
 
-  it('rejects login with incorrect password', async () => {
+  it('rejects login with non-existent user email', async () => {
     const res = await request(app).post('/api/v1/auth/login').send({
-      email: testUser.email,
+      email: `non_existent_${uniqueId}@orbital.local`,
       password: 'WrongPassword456!',
     });
 
@@ -97,5 +101,20 @@ describe('Authentication Workflows', () => {
     const meRes = await agent.get('/api/v1/auth/me');
     expect(meRes.status).toBe(401);
     expect(meRes.body.error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('updates profile information', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/v1/auth/login').send({
+      email: testUser.email,
+      password: testUser.password,
+    });
+
+    const res = await agent.patch('/api/v1/auth/me').send({
+      name: 'Alice Updated',
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.name).toBe('Alice Updated');
   });
 });

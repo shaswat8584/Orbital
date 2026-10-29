@@ -2,20 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Loader2, Building, Link2, CheckCircle2, UserCheck, Shield } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
-
-function extractToken(raw) {
-  if (!raw) return '';
-  const trimmed = raw.trim();
-  try {
-    if (trimmed.includes('://') || trimmed.includes('?token=')) {
-      const url = new window.URL(trimmed, window.location.origin);
-      return url.searchParams.get('token') || trimmed;
-    }
-  } catch {
-    // Return trimmed if URL parsing fails
-  }
-  return trimmed;
-}
+import { extractInviteToken } from '../../lib/inviteUtils.js';
 
 export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }) {
   const { createWorkspace, fetchWorkspaces } = useWorkspace();
@@ -61,7 +48,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
 
   // Preview invitation when token is entered
   useEffect(() => {
-    const token = extractToken(inviteInput);
+    const token = extractInviteToken(inviteInput);
     if (!token || token.length < 16) {
       setPreview(null);
       setPreviewError(null);
@@ -128,7 +115,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
     e.preventDefault();
     setJoinError(null);
 
-    const token = extractToken(inviteInput);
+    const token = extractInviteToken(inviteInput);
     if (!token) {
       setJoinError('Please provide an invitation link or token');
       return;

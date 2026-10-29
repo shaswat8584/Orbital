@@ -1,59 +1,71 @@
-import { Issue } from '../issues/issue.model.js';
-import { Project } from '../projects/project.model.js';
-
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
 
 export async function performWorkspaceSearch({ workspaceId, query, type = 'all', limit = 20 }) {
-  const safeRegex = new RegExp(escapeRegex(query.trim()), 'i');
+  const searchTerm = query.trim();
   const results = { issues: [], projects: [] };
 
   const shouldSearchIssues = type === 'all' || type === 'issues';
   const shouldSearchProjects = type === 'all' || type === 'projects';
 
-  const issueQuery = {
-    workspaceId,
-    $or: [
-      { identifier: safeRegex },
-      { title: safeRegex },
-      { description: safeRegex },
-    ],
-  };
-
-  const projectQuery = {
-    workspaceId,
-    $or: [
-      { name: safeRegex },
-      { description: safeRegex },
-    ],
-  };
-
   const [matchedIssues, matchedProjects] = await Promise.all([
     shouldSearchIssues
-      ? Issue.find(issueQuery)
-          .limit(limit)
-          .sort('-updatedAt')
-          .populate('teamId', 'name key')
-          .populate('assigneeId', 'name email avatarUrl')
-          .populate('projectId', 'name status')
-          .populate('labelIds', 'name color')
+      ? prisma.issue.findMany({
+          where: {
+            workspaceId,
+            OR: [
+              { identifier: { contains: searchTerm, mode: 'insensitive' } },
+              { title: { contains: searchTerm, mode: 'insensitive' } },
+              { description: { contains: searchTerm, mode: 'insensitive' } },
+            ],
+          },
+          take: limit,
+          orderBy: { updatedAt: 'desc' },
+          include: {
+            team: { select: { id: true, name: true, key: true } },
+            assignee: { select: { id: true, name: true, email: true, avatarUrl: true } },
+            project: { select: { id: true, name: true, status: true } },
+            labels: { select: { id: true, name: true, color: true } },
+          },
+        })
       : Promise.resolve([]),
     shouldSearchProjects
-      ? Project.find(projectQuery)
-          .limit(limit)
-          .sort('-updatedAt')
-          .populate('teamId', 'name key')
-          .populate('ownerId', 'name email avatarUrl')
+      ? prisma.project.findMany({
+          where: {
+            workspaceId,
+            OR: [
+              { name: { contains: searchTerm, mode: 'insensitive' } },
+              { description: { contains: searchTerm, mode: 'insensitive' } },
+            ],
+          },
+          take: limit,
+          orderBy: { updatedAt: 'desc' },
+          include: {
+            team: { select: { id: true, name: true, key: true } },
+            owner: { select: { id: true, name: true, email: true, avatarUrl: true } },
+          },
+        })
       : Promise.resolve([]),
   ]);
 
   if (shouldSearchIssues) {
-    results.issues = matchedIssues.map((i) => i.toJSON());
+    results.issues = matchedIssues.map((issue) => {
+      const s = serialize(issue);
+      if (s.assignee && !s.assigneeId) s.assigneeId = s.assignee;
+      if (s.team && !s.teamId) s.teamId = s.team;
+      if (s.project && !s.projectId) s.projectId = s.project;
+      if (s.labels && !s.labelIds) s.labelIds = s.labels;
+      return s;
+    });
   }
 
   if (shouldSearchProjects) {
-    results.projects = matchedProjects.map((p) => p.toJSON());
+    results.projects = matchedProjects.map((project) => {
+      const s = serialize(project);
+      if (s.team && !s.teamId) s.teamId = s.team;
+      if (s.owner && !s.ownerId) s.ownerId = s.owner;
+      return s;
+    });
   }
 
   return results;

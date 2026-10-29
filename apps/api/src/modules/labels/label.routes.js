@@ -1,8 +1,7 @@
 import express from 'express';
-import mongoose from 'mongoose';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 import { requireAuth, requireWorkspaceAccess } from '../../middleware/auth.js';
-import { Membership } from '../memberships/membership.model.js';
-import { Label } from './label.model.js';
 import {
   createLabelHandler,
   listLabelsHandler,
@@ -13,7 +12,7 @@ import {
 export async function requireLabelAccess(req, res, next) {
   const { labelId } = req.params;
 
-  if (!labelId || !mongoose.Types.ObjectId.isValid(labelId)) {
+  if (!labelId || !isValidUUID(labelId)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -24,7 +23,9 @@ export async function requireLabelAccess(req, res, next) {
   }
 
   try {
-    const label = await Label.findById(labelId);
+    const label = await prisma.label.findUnique({
+      where: { id: labelId },
+    });
     if (!label) {
       return res.status(404).json({
         error: {
@@ -35,10 +36,13 @@ export async function requireLabelAccess(req, res, next) {
       });
     }
 
-    const membership = await Membership.findOne({
-      workspaceId: label.workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    const membership = await prisma.workspaceMembership.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: label.workspaceId,
+          userId: req.user._id,
+        },
+      },
     });
 
     if (!membership) {
@@ -51,9 +55,9 @@ export async function requireLabelAccess(req, res, next) {
       });
     }
 
-    req.label = label;
+    req.label = serialize(label);
     req.workspace = { _id: label.workspaceId };
-    req.membership = membership;
+    req.membership = serialize(membership);
     next();
   } catch (err) {
     next(err);

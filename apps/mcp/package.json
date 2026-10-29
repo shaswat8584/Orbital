@@ -8,6 +8,7 @@
   },
   "main": "./src/index.js",
   "scripts": {
+    "build": "echo mcp ready",
     "start": "node bin/orbital-mcp.js",
     "test": "vitest run",
     "lint": "eslint src"

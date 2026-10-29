@@ -1,41 +1,38 @@
-import mongoose from 'mongoose';
-import { env } from '../config/env.js';
+import prisma from './prisma.js';
 
 let isConnected = false;
 
-export async function connectDB(uri = env.MONGODB_URI) {
-  if (isConnected && mongoose.connection.readyState === 1) {
-    return mongoose.connection;
+export async function connectDB(retries = 3) {
+  if (isConnected) {
+    return prisma;
   }
 
-  try {
-    const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-    isConnected = true;
-    console.log(`✅ MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
-    return conn.connection;
-  } catch (error) {
-    isConnected = false;
-    console.error(`❌ MongoDB connection error: ${error.message}`);
-    throw error;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      await prisma.$connect();
+      isConnected = true;
+      console.log('✅ Supabase PostgreSQL connected via Prisma');
+      return prisma;
+    } catch (error) {
+      if (attempt === retries) {
+        isConnected = false;
+        console.error(`❌ Database connection error: ${error.message}`);
+        throw error;
+      }
+      console.warn(`Database connection attempt ${attempt} failed, retrying in 1s...`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   }
 }
 
 export async function disconnectDB() {
-  if (mongoose.connection.readyState !== 0) {
-    await mongoose.disconnect();
+  if (isConnected) {
+    await prisma.$disconnect();
     isConnected = false;
-    console.log('🔌 MongoDB disconnected');
+    console.log('🔌 Database disconnected');
   }
 }
 
 export function getDatabaseStatus() {
-  const states = {
-    0: 'disconnected',
-    1: 'connected',
-    2: 'connecting',
-    3: 'disconnecting',
-  };
-  return states[mongoose.connection.readyState] || 'unknown';
+  return isConnected ? 'connected' : 'disconnected';
 }

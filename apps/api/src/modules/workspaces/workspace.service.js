@@ -1,17 +1,7 @@
 import crypto from 'crypto';
-import { Workspace } from './workspace.model.js';
-import { Membership } from '../memberships/membership.model.js';
-import { User } from '../users/user.model.js';
-import { Team } from '../teams/team.model.js';
-import { TeamMembership } from '../teams/teamMembership.model.js';
-import { createTeam, generateDefaultTeamKey } from '../teams/team.service.js';
-import { Issue } from '../issues/issue.model.js';
-import { Project } from '../projects/project.model.js';
-import { Label } from '../labels/label.model.js';
-import { Comment } from '../comments/comment.model.js';
-import { Activity } from '../activities/activity.model.js';
-import { SavedView } from '../views/view.model.js';
-import { Notification } from '../notifications/notification.model.js';
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
+import { generateDefaultTeamKey } from '../teams/team.service.js';
 
 function slugify(text) {
   return text
@@ -26,14 +16,16 @@ function slugify(text) {
 }
 
 export async function listUserWorkspaces(userId) {
-  const memberships = await Membership.find({ userId, status: 'active' })
-    .populate('workspaceId')
-    .sort({ createdAt: -1 });
+  const memberships = await prisma.workspaceMembership.findMany({
+    where: { userId },
+    include: { workspace: true },
+    orderBy: { createdAt: 'desc' },
+  });
 
   return memberships
-    .filter((m) => m.workspaceId !== null)
+    .filter((m) => m.workspace !== null)
     .map((m) => ({
-      ...m.workspaceId.toJSON(),
+      ...serialize(m.workspace),
       role: m.role,
       membershipId: m.id,
     }));
@@ -42,15 +34,15 @@ export async function listUserWorkspaces(userId) {
 export async function createWorkspace({ name, slug, userId }) {
   let finalSlug = slug ? slug.toLowerCase().trim() : slugify(name);
 
-  // If slug is empty (e.g. non-ascii name), generate a fallback
   if (!finalSlug) {
     finalSlug = `workspace-${crypto.randomBytes(4).toString('hex')}`;
   }
 
-  // Check slug uniqueness
-  const existing = await Workspace.findOne({ slug: finalSlug });
+  const existing = await prisma.workspace.findUnique({
+    where: { slug: finalSlug },
+  });
+
   if (existing) {
-    // If slug was auto-generated, append random suffix
     if (!slug) {
       finalSlug = `${finalSlug}-${crypto.randomBytes(3).toString('hex')}`;
     } else {
@@ -61,50 +53,84 @@ export async function createWorkspace({ name, slug, userId }) {
     }
   }
 
-  const workspace = await Workspace.create({
-    name,
-    slug: finalSlug,
-    createdBy: userId,
+  const teamKey = generateDefaultTeamKey(name);
+
+  const workspace = await prisma.workspace.create({
+    data: {
+      name,
+      slug: finalSlug,
+      createdById: userId,
+      memberships: {
+        create: {
+          userId,
+          role: 'owner',
+        },
+      },
+      teams: {
+        create: {
+          name,
+          key: teamKey,
+          description: `Default team for ${name}`,
+          createdById: userId,
+          statuses: {
+            create: [
+              { name: 'Backlog', category: 'backlog', position: 0 },
+              { name: 'Todo', category: 'unstarted', position: 1 },
+              { name: 'In Progress', category: 'started', position: 2 },
+              { name: 'Done', category: 'completed', position: 3 },
+              { name: 'Canceled', category: 'canceled', position: 4 },
+            ],
+          },
+          memberships: {
+            create: {
+              userId,
+              role: 'lead',
+            },
+          },
+        },
+      },
+    },
+    include: {
+      memberships: true,
+      teams: {
+        include: {
+          statuses: { orderBy: { position: 'asc' } },
+          memberships: true,
+        },
+      },
+    },
   });
 
-  // Assign initial owner membership
-  const membership = await Membership.create({
-    workspaceId: workspace._id,
-    userId,
-    role: 'owner',
-    status: 'active',
-  });
-
-  // Automatically provision default team with the same workspace name
-  const teamKey = generateDefaultTeamKey(workspace.name);
-  const teamResult = await createTeam({
-    workspaceId: workspace._id,
-    name: workspace.name,
-    key: teamKey,
-    description: `Default team for ${workspace.name}`,
-    userId,
-  });
+  const membership = workspace.memberships[0];
+  const team = workspace.teams[0];
 
   return {
-    workspace: workspace.toJSON(),
-    membership: membership.toJSON(),
-    team: teamResult.team,
+    workspace: serialize(workspace),
+    membership: { ...serialize(membership), status: 'active' },
+    team: { ...serialize(team), memberCount: team.memberships?.length || 1 },
   };
 }
 
 export async function getWorkspaceById(workspaceId) {
-  const workspace = await Workspace.findById(workspaceId);
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+  });
+
   if (!workspace) {
     const error = new Error('Workspace not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
-  return workspace.toJSON();
+
+  return serialize(workspace);
 }
 
 export async function updateWorkspace(workspaceId, { name, slug }) {
-  const workspace = await Workspace.findById(workspaceId);
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+  });
+
   if (!workspace) {
     const error = new Error('Workspace not found');
     error.statusCode = 404;
@@ -112,54 +138,89 @@ export async function updateWorkspace(workspaceId, { name, slug }) {
     throw error;
   }
 
-  if (name !== undefined) workspace.name = name;
+  const data = {};
+  if (name !== undefined) data.name = name;
 
   if (slug !== undefined && slug !== workspace.slug) {
     const finalSlug = slug.toLowerCase().trim();
-    const existing = await Workspace.findOne({ slug: finalSlug });
-    if (existing && existing._id.toString() !== workspaceId) {
+    const existing = await prisma.workspace.findUnique({
+      where: { slug: finalSlug },
+    });
+    if (existing && existing.id !== workspaceId) {
       const error = new Error(`Workspace slug '${finalSlug}' is already taken`);
       error.statusCode = 409;
       error.code = 'SLUG_ALREADY_EXISTS';
       throw error;
     }
-    workspace.slug = finalSlug;
+    data.slug = finalSlug;
   }
 
-  await workspace.save();
-  return workspace.toJSON();
+  const updated = await prisma.workspace.update({
+    where: { id: workspaceId },
+    data,
+  });
+
+  return serialize(updated);
 }
 
 export async function listWorkspaceMembers(workspaceId) {
-  const memberships = await Membership.find({ workspaceId })
-    .populate('userId', 'name email avatarUrl')
-    .sort({ createdAt: 1 });
+  const memberships = await prisma.workspaceMembership.findMany({
+    where: { workspaceId },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
 
-  return memberships.map((m) => ({
+  const invitations = await prisma.workspaceInvitation.findMany({
+    where: { workspaceId, status: 'pending' },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  const memberItems = memberships.map((m) => ({
     id: m.id,
+    _id: m.id,
     role: m.role,
-    status: m.status,
-    user: m.userId ? m.userId.toJSON() : null,
-    invitationToken: m.status === 'invited' ? m.invitationToken : undefined,
-    invitationExpiresAt: m.status === 'invited' ? m.invitationExpiresAt : undefined,
+    status: 'active',
+    user: serialize(m.user),
     createdAt: m.createdAt,
   }));
+
+  const inviteItems = invitations.map((inv) => ({
+    id: inv.id,
+    _id: inv.id,
+    role: inv.role,
+    status: 'invited',
+    user: { email: inv.email, name: inv.email.split('@')[0] },
+    invitationToken: inv.token,
+    invitationExpiresAt: inv.expiresAt,
+    createdAt: inv.createdAt,
+  }));
+
+  return [...memberItems, ...inviteItems];
 }
 
 export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, role = 'member' }) {
-  let user = await User.findOne({ email });
-  if (!user) {
-    // Create placeholder invited user
-    user = await User.create({
-      name: email.split('@')[0],
-      email,
-      passwordHash: await User.hashPassword(crypto.randomBytes(16).toString('hex')),
-    });
-  }
+  const normalizedEmail = email.toLowerCase().trim();
 
-  const existingMembership = await Membership.findOne({ workspaceId, userId: user._id });
-  if (existingMembership) {
-    if (existingMembership.status === 'active') {
+  // Check if active user already exists and is in workspace
+  const user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+  });
+
+  if (user) {
+    const existingMembership = await prisma.workspaceMembership.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId,
+          userId: user.id,
+        },
+      },
+    });
+
+    if (existingMembership) {
       const error = new Error('This user is already an active member of this workspace');
       error.statusCode = 409;
       error.code = 'MEMBER_ALREADY_EXISTS';
@@ -168,33 +229,34 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-  let membership;
-  if (existingMembership) {
-    existingMembership.role = role;
-    existingMembership.status = 'invited';
-    existingMembership.invitedBy = inviterId;
-    existingMembership.invitationTokenHash = tokenHash;
-    existingMembership.invitationExpiresAt = expiresAt;
-    membership = await existingMembership.save();
-  } else {
-    membership = await Membership.create({
+  const invitation = await prisma.workspaceInvitation.create({
+    data: {
       workspaceId,
-      userId: user._id,
+      email: normalizedEmail,
       role,
-      status: 'invited',
-      invitedBy: inviterId,
-      invitationTokenHash: tokenHash,
-      invitationExpiresAt: expiresAt,
-    });
-  }
+      token: rawToken,
+      inviterId,
+      status: 'pending',
+      expiresAt,
+    },
+    include: {
+      inviter: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
+  });
 
   return {
-    membership: membership.toJSON(),
+    membership: {
+      id: invitation.id,
+      _id: invitation.id,
+      role: invitation.role,
+      status: 'invited',
+    },
     invitationToken: rawToken,
-    user: user.toJSON(),
+    user: { email: normalizedEmail, name: normalizedEmail.split('@')[0] },
   };
 }
 
@@ -206,23 +268,22 @@ export async function getInvitationDetails(token) {
     throw error;
   }
 
-  const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
-  const membership = await Membership.findOne({
-    invitationTokenHash: tokenHash,
-    status: 'invited',
-  })
-    .populate('workspaceId', 'name slug')
-    .populate('invitedBy', 'name email avatarUrl')
-    .populate('userId', 'email name');
+  const invitation = await prisma.workspaceInvitation.findUnique({
+    where: { token: token.trim() },
+    include: {
+      workspace: { select: { id: true, name: true, slug: true } },
+      inviter: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
-  if (!membership) {
+  if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Invalid or expired invitation link');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
 
-  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
+  if (invitation.expiresAt < new Date()) {
     const error = new Error('This invitation link has expired');
     error.statusCode = 410;
     error.code = 'INVITATION_EXPIRED';
@@ -230,75 +291,103 @@ export async function getInvitationDetails(token) {
   }
 
   return {
-    workspace: membership.workspaceId ? membership.workspaceId.toJSON() : null,
-    inviter: membership.invitedBy ? membership.invitedBy.toJSON() : null,
-    role: membership.role,
-    email: membership.userId?.email || null,
-    expiresAt: membership.invitationExpiresAt,
+    workspace: serialize(invitation.workspace),
+    inviter: serialize(invitation.inviter),
+    role: invitation.role,
+    email: invitation.email,
+    expiresAt: invitation.expiresAt,
   };
 }
 
 export async function acceptWorkspaceInvitation({ token, userId }) {
-  const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
-  const membership = await Membership.findOne({
-    invitationTokenHash: tokenHash,
-    status: 'invited',
+  const invitation = await prisma.workspaceInvitation.findUnique({
+    where: { token: token.trim() },
   });
 
-  if (!membership) {
+  if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Invalid or expired invitation token');
     error.statusCode = 400;
     error.code = 'INVALID_INVITATION';
     throw error;
   }
 
-  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
+  if (invitation.expiresAt < new Date()) {
     const error = new Error('Invitation has expired');
     error.statusCode = 400;
     error.code = 'INVITATION_EXPIRED';
     throw error;
   }
 
-  // Activate membership
-  membership.userId = userId;
-  membership.status = 'active';
-  membership.invitationTokenHash = null;
-  membership.invitationExpiresAt = null;
-  await membership.save();
-
-  // Auto-enroll user into workspace default team(s) with 'member' role
-  const teams = await Team.find({ workspaceId: membership.workspaceId }).sort({ createdAt: 1 });
-  for (const team of teams) {
-    const existingTeamMembership = await TeamMembership.findOne({
-      workspaceId: membership.workspaceId,
-      teamId: team._id,
-      userId,
+  const result = await prisma.$transaction(async (tx) => {
+    // 1. Mark invitation accepted
+    await tx.workspaceInvitation.update({
+      where: { id: invitation.id },
+      data: { status: 'accepted' },
     });
-    if (!existingTeamMembership) {
-      await TeamMembership.create({
-        workspaceId: membership.workspaceId,
-        teamId: team._id,
+
+    // 2. Create membership
+    const membership = await tx.workspaceMembership.upsert({
+      where: {
+        workspaceId_userId: {
+          workspaceId: invitation.workspaceId,
+          userId,
+        },
+      },
+      update: {
+        role: invitation.role,
+      },
+      create: {
+        workspaceId: invitation.workspaceId,
         userId,
-        role: 'member',
+        role: invitation.role,
+      },
+    });
+
+    // 3. Auto-enroll into workspace teams as member
+    const teams = await tx.team.findMany({
+      where: { workspaceId: invitation.workspaceId },
+    });
+
+    for (const team of teams) {
+      await tx.teamMembership.upsert({
+        where: {
+          teamId_userId: {
+            teamId: team.id,
+            userId,
+          },
+        },
+        update: {},
+        create: {
+          teamId: team.id,
+          userId,
+          role: 'member',
+        },
       });
     }
-  }
 
-  const workspace = await Workspace.findById(membership.workspaceId);
-  return {
-    ...membership.toJSON(),
-    workspace: workspace ? workspace.toJSON() : null,
-  };
+    const workspace = await tx.workspace.findUnique({
+      where: { id: invitation.workspaceId },
+    });
+
+    return {
+      ...serialize(membership),
+      workspace: serialize(workspace),
+    };
+  }, { maxWait: 15000, timeout: 30000 });
+
+  return result;
 }
 
 export async function resendWorkspaceInvitation({ workspaceId, membershipId, inviterId }) {
-  const membership = await Membership.findOne({
-    _id: membershipId,
-    workspaceId,
-    status: 'invited',
+  const invitation = await prisma.workspaceInvitation.findFirst({
+    where: {
+      id: membershipId,
+      workspaceId,
+      status: 'pending',
+    },
   });
 
-  if (!membership) {
+  if (!invitation) {
     const error = new Error('Pending invitation not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
@@ -306,120 +395,90 @@ export async function resendWorkspaceInvitation({ workspaceId, membershipId, inv
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  membership.invitationTokenHash = tokenHash;
-  membership.invitationExpiresAt = expiresAt;
-  membership.invitedBy = inviterId;
-  await membership.save();
+  const updated = await prisma.workspaceInvitation.update({
+    where: { id: invitation.id },
+    data: {
+      token: rawToken,
+      expiresAt,
+      inviterId,
+    },
+  });
 
   return {
     invitationToken: rawToken,
-    membership: membership.toJSON(),
+    membership: serialize(updated),
   };
 }
 
 export async function listUserPendingInvitations(user) {
-  const placeholderUsers = await User.find({ email: user.email }).select('_id');
-  const userIds = [user._id, ...placeholderUsers.map((u) => u._id)];
-
-  const pendingMemberships = await Membership.find({
-    userId: { $in: userIds },
-    status: 'invited',
-  })
-    .populate('workspaceId', 'name slug')
-    .populate('invitedBy', 'name email avatarUrl');
-
-  return pendingMemberships
-    .filter((m) => m.workspaceId && (!m.invitationExpiresAt || m.invitationExpiresAt >= new Date()))
-    .map((m) => ({
-      membershipId: m.id,
-      role: m.role,
-      workspace: m.workspaceId.toJSON(),
-      inviter: m.invitedBy ? m.invitedBy.toJSON() : null,
-      expiresAt: m.invitationExpiresAt,
-      createdAt: m.createdAt,
-    }));
-}
-
-export async function acceptPendingInvitationById({ membershipId, userId, userEmail }) {
-  const placeholderUsers = await User.find({ email: userEmail }).select('_id');
-  const userIds = [userId, ...placeholderUsers.map((u) => u._id)];
-
-  const membership = await Membership.findOne({
-    _id: membershipId,
-    userId: { $in: userIds },
-    status: 'invited',
+  const pendingInvitations = await prisma.workspaceInvitation.findMany({
+    where: {
+      email: user.email.toLowerCase().trim(),
+      status: 'pending',
+      expiresAt: { gte: new Date() },
+    },
+    include: {
+      workspace: { select: { id: true, name: true, slug: true } },
+      inviter: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+    orderBy: { createdAt: 'desc' },
   });
 
-  if (!membership) {
+  return pendingInvitations.map((inv) => ({
+    id: inv.id,
+    _id: inv.id,
+    membershipId: inv.id,
+    invitationToken: inv.token,
+    role: inv.role,
+    workspace: serialize(inv.workspace),
+    inviter: serialize(inv.inviter),
+    expiresAt: inv.expiresAt,
+    createdAt: inv.createdAt,
+  }));
+}
+
+export async function acceptPendingInvitationById({ membershipId, userId }) {
+  const invitation = await prisma.workspaceInvitation.findUnique({
+    where: { id: membershipId },
+  });
+
+  if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Pending invitation not found or already accepted');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
 
-  if (membership.invitationExpiresAt && membership.invitationExpiresAt < new Date()) {
-    const error = new Error('Invitation has expired');
-    error.statusCode = 400;
-    error.code = 'INVITATION_EXPIRED';
-    throw error;
-  }
-
-  membership.userId = userId;
-  membership.status = 'active';
-  membership.invitationTokenHash = null;
-  membership.invitationExpiresAt = null;
-  await membership.save();
-
-  // Auto-enroll into workspace default team(s)
-  const teams = await Team.find({ workspaceId: membership.workspaceId }).sort({ createdAt: 1 });
-  for (const team of teams) {
-    const existingTeamMembership = await TeamMembership.findOne({
-      workspaceId: membership.workspaceId,
-      teamId: team._id,
-      userId,
-    });
-    if (!existingTeamMembership) {
-      await TeamMembership.create({
-        workspaceId: membership.workspaceId,
-        teamId: team._id,
-        userId,
-        role: 'member',
-      });
-    }
-  }
-
-  const workspace = await Workspace.findById(membership.workspaceId);
-  return {
-    ...membership.toJSON(),
-    workspace: workspace ? workspace.toJSON() : null,
-  };
+  return acceptWorkspaceInvitation({ token: invitation.token, userId });
 }
 
-export async function declinePendingInvitation({ membershipId, userId, userEmail }) {
-  const placeholderUsers = await User.find({ email: userEmail }).select('_id');
-  const userIds = [userId, ...placeholderUsers.map((u) => u._id)];
-
-  const result = await Membership.deleteOne({
-    _id: membershipId,
-    userId: { $in: userIds },
-    status: 'invited',
+export async function declinePendingInvitation({ membershipId }) {
+  const invitation = await prisma.workspaceInvitation.findUnique({
+    where: { id: membershipId },
   });
 
-  if (result.deletedCount === 0) {
+  if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Pending invitation not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
 
+  await prisma.workspaceInvitation.update({
+    where: { id: membershipId },
+    data: { status: 'declined' },
+  });
+
   return { success: true };
 }
 
 export async function updateMemberRole({ workspaceId, membershipId, role, actorRole }) {
-  const membership = await Membership.findOne({ _id: membershipId, workspaceId });
+  const membership = await prisma.workspaceMembership.findFirst({
+    where: { id: membershipId, workspaceId },
+  });
+
   if (!membership) {
     const error = new Error('Membership not found');
     error.statusCode = 404;
@@ -441,21 +500,31 @@ export async function updateMemberRole({ workspaceId, membershipId, role, actorR
     throw error;
   }
 
-  membership.role = role;
-  await membership.save();
+  const updated = await prisma.workspaceMembership.update({
+    where: { id: membershipId },
+    data: { role },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
+  });
 
-  const populated = await Membership.findById(membership._id).populate('userId', 'name email avatarUrl');
   return {
-    id: populated.id,
-    role: populated.role,
-    status: populated.status,
-    user: populated.userId ? populated.userId.toJSON() : null,
-    createdAt: populated.createdAt,
+    id: updated.id,
+    _id: updated.id,
+    role: updated.role,
+    status: 'active',
+    user: serialize(updated.user),
+    createdAt: updated.createdAt,
   };
 }
 
 export async function removeMemberFromWorkspace({ workspaceId, membershipId, actorRole }) {
-  const membership = await Membership.findOne({ _id: membershipId, workspaceId });
+  const membership = await prisma.workspaceMembership.findFirst({
+    where: { id: membershipId, workspaceId },
+  });
+
   if (!membership) {
     const error = new Error('Membership not found');
     error.statusCode = 404;
@@ -477,11 +546,26 @@ export async function removeMemberFromWorkspace({ workspaceId, membershipId, act
     throw error;
   }
 
-  const workspaceTeams = await Team.find({ workspaceId }).select('_id');
-  const teamIds = workspaceTeams.map((t) => t._id);
-  await TeamMembership.deleteMany({ teamId: { $in: teamIds }, userId: membership.userId });
+  await prisma.$transaction(async (tx) => {
+    // Remove from team memberships in this workspace
+    const teams = await tx.team.findMany({
+      where: { workspaceId },
+      select: { id: true },
+    });
+    const teamIds = teams.map((t) => t.id);
 
-  await Membership.deleteOne({ _id: membership._id });
+    await tx.teamMembership.deleteMany({
+      where: {
+        teamId: { in: teamIds },
+        userId: membership.userId,
+      },
+    });
+
+    await tx.workspaceMembership.delete({
+      where: { id: membership.id },
+    });
+  }, { maxWait: 15000, timeout: 30000 });
+
   return { success: true };
 }
 
@@ -493,7 +577,10 @@ export async function deleteWorkspace({ workspaceId, actorRole }) {
     throw error;
   }
 
-  const workspace = await Workspace.findById(workspaceId);
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+  });
+
   if (!workspace) {
     const error = new Error('Workspace not found');
     error.statusCode = 404;
@@ -501,23 +588,9 @@ export async function deleteWorkspace({ workspaceId, actorRole }) {
     throw error;
   }
 
-  const workspaceTeams = await Team.find({ workspaceId }).select('_id');
-  const teamIds = workspaceTeams.map((t) => t._id);
-
-  await Promise.all([
-    TeamMembership.deleteMany({ teamId: { $in: teamIds } }),
-    Team.deleteMany({ workspaceId }),
-    Issue.deleteMany({ workspaceId }),
-    Project.deleteMany({ workspaceId }),
-    Label.deleteMany({ workspaceId }),
-    Comment.deleteMany({ workspaceId }),
-    Activity.deleteMany({ workspaceId }),
-    SavedView.deleteMany({ workspaceId }),
-    Notification.deleteMany({ workspaceId }),
-    Membership.deleteMany({ workspaceId }),
-    Workspace.deleteOne({ _id: workspaceId }),
-  ]);
+  await prisma.workspace.delete({
+    where: { id: workspaceId },
+  });
 
   return { success: true };
 }
-

@@ -1,3 +1,5 @@
+import supabase from './supabaseClient.js';
+
 const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 export class ApiError extends Error {
@@ -26,6 +28,18 @@ export async function apiRequest(endpoint, options = {}) {
     },
     credentials: 'include', // Ensure cookies are sent and received
   };
+
+  // Attach Supabase access token if available and not already provided
+  if (!config.headers.Authorization && supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        config.headers.Authorization = `Bearer ${data.session.access_token}`;
+      }
+    } catch {
+      // Fall back without authorization header
+    }
+  }
 
   if (
     config.body &&

@@ -36,27 +36,38 @@ function MainApp() {
       const urlToken = params.get('token');
       if (urlToken) {
         window.sessionStorage.setItem('orbital_pending_invite_token', urlToken);
+        window.localStorage.setItem('orbital_pending_invite_token', urlToken);
         return urlToken;
       }
       const match = window.location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
       if (match && match[1]) {
         window.sessionStorage.setItem('orbital_pending_invite_token', match[1]);
+        window.localStorage.setItem('orbital_pending_invite_token', match[1]);
         return match[1];
       }
-      return window.sessionStorage.getItem('orbital_pending_invite_token') || null;
+      return (
+        window.sessionStorage.getItem('orbital_pending_invite_token') ||
+        window.localStorage.getItem('orbital_pending_invite_token') ||
+        null
+      );
     } catch {
       return null;
     }
   });
 
-  // Keep invite token synced if pathname changes to /invite/:token
+  // Keep invite token synced if pathname changes to /invite/:token or query has ?token=
   useEffect(() => {
+    const params = new window.URLSearchParams(location.search);
+    const searchToken = params.get('token');
     const match = location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
-    if (match && match[1] && match[1] !== pendingInviteToken) {
-      window.sessionStorage.setItem('orbital_pending_invite_token', match[1]);
-      setPendingInviteToken(match[1]);
+    const resolvedToken = match?.[1] || searchToken;
+
+    if (resolvedToken && resolvedToken !== pendingInviteToken) {
+      window.sessionStorage.setItem('orbital_pending_invite_token', resolvedToken);
+      window.localStorage.setItem('orbital_pending_invite_token', resolvedToken);
+      setPendingInviteToken(resolvedToken);
     }
-  }, [location.pathname, pendingInviteToken]);
+  }, [location.pathname, location.search, pendingInviteToken]);
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
   const [pendingInvites, setPendingInvites] = useState([]);
   const [invitePreview, setInvitePreview] = useState(null);
@@ -169,12 +180,13 @@ function MainApp() {
 
   const handleAcceptPendingInvite = async (inv) => {
     try {
+      const inviteId = inv.id || inv.membershipId;
       if (inv.invitationToken) {
         await api.post('/workspaces/invitations/accept', { token: inv.invitationToken });
       } else {
-        await api.post(`/workspaces/invitations/pending/${inv.id}/accept`);
+        await api.post(`/workspaces/invitations/pending/${inviteId}/accept`);
       }
-      setPendingInvites((prev) => prev.filter((p) => p.id !== inv.id));
+      setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
       await fetchWorkspaces();
     } catch (err) {
       console.error('Failed to accept pending invite:', err);
@@ -183,8 +195,9 @@ function MainApp() {
 
   const handleDeclinePendingInvite = async (inv) => {
     try {
-      await api.post(`/workspaces/invitations/pending/${inv.id}/decline`);
-      setPendingInvites((prev) => prev.filter((p) => p.id !== inv.id));
+      const inviteId = inv.id || inv.membershipId;
+      await api.post(`/workspaces/invitations/pending/${inviteId}/decline`);
+      setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
     } catch (err) {
       console.error('Failed to decline pending invite:', err);
     }
@@ -256,6 +269,7 @@ function MainApp() {
         onComplete={() => {
           try {
             window.sessionStorage.removeItem('orbital_pending_invite_token');
+            window.localStorage.removeItem('orbital_pending_invite_token');
             window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
           } catch {
             // ignore
@@ -266,6 +280,7 @@ function MainApp() {
         onDecline={() => {
           try {
             window.sessionStorage.removeItem('orbital_pending_invite_token');
+            window.localStorage.removeItem('orbital_pending_invite_token');
             window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
           } catch {
             // ignore

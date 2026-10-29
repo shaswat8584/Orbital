@@ -2,11 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { Issue } from '../src/modules/issues/issue.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Production Readiness & Security Hardening', () => {
   let agentA;
@@ -65,17 +61,15 @@ describe('Production Readiness & Security Hardening', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^prod_/ } });
-    if (workspaceA) {
-      await Workspace.findByIdAndDelete(workspaceA.id);
-      await Membership.deleteMany({ workspaceId: workspaceA.id });
-      await Team.deleteMany({ workspaceId: workspaceA.id });
-      await Issue.deleteMany({ workspaceId: workspaceA.id });
+    if (workspaceA?.id) {
+      await prisma.workspace.delete({ where: { id: workspaceA.id } }).catch(() => {});
     }
-    if (workspaceB) {
-      await Workspace.findByIdAndDelete(workspaceB.id);
-      await Membership.deleteMany({ workspaceId: workspaceB.id });
+    if (workspaceB?.id) {
+      await prisma.workspace.delete({ where: { id: workspaceB.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'prod_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 
