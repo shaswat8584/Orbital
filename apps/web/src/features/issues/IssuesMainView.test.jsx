@@ -10,6 +10,8 @@ let mockActiveIssue = null;
 const mockSetActiveIssue = vi.fn((val) => {
   mockActiveIssue = val;
 });
+const mockSetTeamFilter = vi.fn();
+const mockSetAssigneeFilter = vi.fn();
 
 vi.mock('./IssueContext.jsx', () => ({
   useIssues: () => ({
@@ -28,9 +30,9 @@ vi.mock('./IssueContext.jsx', () => ({
     statusFilter: '',
     setStatusFilter: vi.fn(),
     assigneeFilter: '',
-    setAssigneeFilter: vi.fn(),
+    setAssigneeFilter: mockSetAssigneeFilter,
     teamFilter: '',
-    setTeamFilter: vi.fn(),
+    setTeamFilter: mockSetTeamFilter,
     labelFilter: '',
     setLabelFilter: vi.fn(),
     updateIssue: vi.fn().mockResolvedValue({}),
@@ -140,6 +142,43 @@ describe('IssuesMainView Direct Issue Deep-Linking', () => {
     );
 
     expect(screen.getByText('All Issues')).toBeInTheDocument();
+  });
+
+  it('synchronizes teamFilter when scope is "team" with teamId', () => {
+    render(
+      <MemoryRouter
+        initialEntries={['/teams/team1']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/teams/:teamId" element={<IssuesMainView scope="team" teamId="team1" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(mockSetTeamFilter).toHaveBeenCalled();
+    const updateFn = mockSetTeamFilter.mock.calls[0][0];
+    expect(typeof updateFn).toBe('function');
+    expect(updateFn('')).toBe('team1');
+    expect(updateFn('team1')).toBe('team1');
+  });
+
+  it('resets teamFilter and assigneeFilter when scope is "all"', () => {
+    render(
+      <MemoryRouter
+        initialEntries={['/issues']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/issues" element={<IssuesMainView scope="all" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(mockSetTeamFilter).toHaveBeenCalled();
+    const updateFn = mockSetTeamFilter.mock.calls[0][0];
+    expect(typeof updateFn).toBe('function');
+    expect(updateFn('old-team')).toBe('');
   });
 });
 

@@ -44,7 +44,7 @@ export function IssueProvider({ children }) {
 
       const url = params.toString() ? `${endpoint}?${params.toString()}` : endpoint;
       const res = await api.get(url);
-      setIssues(res?.data || []);
+      setIssues(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to fetch issues:', err);
       setIssues([]);

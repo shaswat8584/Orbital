@@ -51,14 +51,14 @@ export function TeamDetailView() {
   // Auto-select team from URL parameter if not currently selected
   useEffect(() => {
     if (teamId && teams && teams.length > 0) {
-      if (!currentTeam || currentTeam.id !== teamId) {
+      if (currentTeam?.id !== teamId) {
         const found = teams.find((t) => t.id === teamId);
         if (found) {
           selectTeam(found);
         }
       }
     }
-  }, [teamId, teams, currentTeam, selectTeam]);
+  }, [teamId, teams, currentTeam?.id, selectTeam]);
 
   // Initialize data when team changes
   useEffect(() => {
@@ -268,7 +268,7 @@ export function TeamDetailView() {
       {/* Tab 0: Team Issues */}
       {activeTab === 'issues' && (
         <div className="pt-2">
-          <IssuesMainView scope="team" teamId={currentTeam?.id || teamId} />
+          <IssuesMainView scope="team" teamId={teamId} />
         </div>
       )}
 

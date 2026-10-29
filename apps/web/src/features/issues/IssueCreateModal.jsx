@@ -41,7 +41,7 @@ export function IssueCreateModal({
     } else if (teams.length > 0) {
       setSelectedTeamId(teams[0].id);
     }
-  }, [currentTeam, teams, defaultTeamId]);
+  }, [currentTeam?.id, teams, defaultTeamId]);
 
   useEffect(() => {
     if (defaultProjectId) {

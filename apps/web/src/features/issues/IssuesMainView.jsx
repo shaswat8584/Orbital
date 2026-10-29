@@ -112,18 +112,17 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   // Handle scope and team synchronization
   useEffect(() => {
-    if (scope === 'my-issues' && user?.id) {
-      setAssigneeFilter(user.id);
-    } else if (scope === 'all' && assigneeFilter === user?.id) {
-      setAssigneeFilter('');
+    if (scope === 'my-issues') {
+      if (user?.id) {
+        setAssigneeFilter((prev) => (prev !== user.id ? user.id : prev));
+      }
+    } else if (scope === 'all') {
+      setAssigneeFilter((prev) => (prev ? '' : prev));
+      setTeamFilter((prev) => (prev ? '' : prev));
+    } else if (scope === 'team' && teamId) {
+      setTeamFilter((prev) => (prev !== teamId ? teamId : prev));
     }
-
-    if (scope === 'team' && teamId) {
-      setTeamFilter(teamId);
-    } else if (scope === 'all' && !teamId && teamFilter === undefined) {
-      setTeamFilter('');
-    }
-  }, [scope, user?.id, teamId, setAssigneeFilter, assigneeFilter, setTeamFilter, teamFilter]);
+  }, [scope, user?.id, teamId, setAssigneeFilter, setTeamFilter]);
 
   const hasActiveFilters =
     searchQuery ||
@@ -352,6 +351,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       {/* Modals */}
       <IssueCreateModal
         isOpen={createModalOpen}
+        defaultTeamId={teamId || teamFilter || currentTeam?.id}
         onClose={() => setCreateModalOpen(false)}
       />
 
