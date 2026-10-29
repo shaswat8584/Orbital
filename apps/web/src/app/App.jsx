@@ -21,7 +21,7 @@ import { AcceptInviteView } from '../features/workspace/AcceptInviteView.jsx';
 import { api } from '../lib/apiClient.js';
 
 function MainApp() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { workspaces, currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
   const { setCreateModalOpen } = useIssues();
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
@@ -57,9 +57,14 @@ function MainApp() {
             setPendingInvites(res);
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          // If session expired on the server, reset auth state
+          if (err.status === 401) {
+            logout();
+          }
+        });
     }
-  }, [user, pendingInviteToken]);
+  }, [user, pendingInviteToken, logout]);
 
   // Load preview if unauthenticated and pendingInviteToken exists
   useEffect(() => {
