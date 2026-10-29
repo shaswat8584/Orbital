@@ -5,6 +5,7 @@ import { App } from './App.jsx';
 
 describe('App & Authentication Routing', () => {
   beforeEach(() => {
+    window.history.replaceState({}, '', '/');
     vi.stubGlobal(
       'fetch',
       vi.fn((url) => {

@@ -6,7 +6,6 @@ import { useIssues } from '../issues/IssueContext.jsx';
 import { ProjectListView } from './ProjectListView.jsx';
 import { ProjectDetailView } from './ProjectDetailView.jsx';
 import { ProjectModal } from './ProjectModal.jsx';
-import { IssueDetailModal } from '../issues/IssueDetailModal.jsx';
 import { IssueCreateModal } from '../issues/IssueCreateModal.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
 
@@ -34,7 +33,6 @@ export function ProjectsMainView() {
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedIssue, setSelectedIssue] = useState(null);
   const [isIssueCreateModalOpen, setIsIssueCreateModalOpen] = useState(false);
   const [issueCreateDefaults, setIssueCreateDefaults] = useState(null);
 
@@ -56,7 +54,7 @@ export function ProjectsMainView() {
   }, [loadProjects]);
 
   const handleOpenIssue = (issue) => {
-    setSelectedIssue(issue);
+    navigate(`/issues/${issue.identifier || issue.id}`);
   };
 
   const handleCreateIssueForProject = (defaults) => {
@@ -107,19 +105,6 @@ export function ProjectsMainView() {
           }
         }}
       />
-
-      {/* Issue Detail Modal when clicking an associated issue */}
-      {selectedIssue && (
-        <IssueDetailModal
-          issue={selectedIssue}
-          isOpen={Boolean(selectedIssue)}
-          onClose={() => {
-            setSelectedIssue(null);
-            loadProjects();
-            refreshIssues();
-          }}
-        />
-      )}
 
       {/* Issue Create Modal */}
       <IssueCreateModal

@@ -29,6 +29,8 @@ vi.mock('./IssueContext.jsx', () => ({
     setStatusFilter: vi.fn(),
     assigneeFilter: '',
     setAssigneeFilter: vi.fn(),
+    teamFilter: '',
+    setTeamFilter: vi.fn(),
     labelFilter: '',
     setLabelFilter: vi.fn(),
     updateIssue: vi.fn().mockResolvedValue({}),
@@ -123,6 +125,21 @@ describe('IssuesMainView Direct Issue Deep-Linking', () => {
       expect(api.get).toHaveBeenCalledWith('/issues/ENG-99');
       expect(mockSetActiveIssue).toHaveBeenCalledWith(fetchedIssue);
     });
+  });
+
+  it('renders "All Issues" title when scope is all and no team filter is selected', () => {
+    render(
+      <MemoryRouter
+        initialEntries={['/issues']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/issues" element={<IssuesMainView scope="all" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('All Issues')).toBeInTheDocument();
   });
 });
 

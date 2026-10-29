@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { User, Settings, Users, Bot } from 'lucide-react';
 import { UserProfileSettingsView } from '../profile/UserProfileSettingsView.jsx';
 import { WorkspaceSettingsView } from '../workspace/WorkspaceSettingsView.jsx';
@@ -6,7 +7,32 @@ import { WorkspaceMembersView } from '../workspace/WorkspaceMembersView.jsx';
 import { ApiKeysSettingsView } from './ApiKeysSettingsView.jsx';
 
 export function SettingsMainView({ initialTab = 'profile' }) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [activeTabOverride, setActiveTabOverride] = useState(null);
+
+  const getTabFromPath = () => {
+    if (location.pathname.startsWith('/settings/members') || location.pathname.startsWith('/members')) return 'members';
+    if (location.pathname.startsWith('/settings/api-keys')) return 'api-keys';
+    if (location.pathname.startsWith('/settings/profile') || location.pathname.startsWith('/profile')) return 'profile';
+    if (location.pathname === '/settings' || location.pathname.startsWith('/settings/workspace')) return 'workspace';
+    return initialTab || 'workspace';
+  };
+
+  const activeTab = activeTabOverride || getTabFromPath();
+
+  useEffect(() => {
+    setActiveTabOverride(null);
+  }, [location.pathname, initialTab]);
+
+  const handleTabClick = (tabId) => {
+    setActiveTabOverride(tabId);
+    if (tabId === 'workspace') {
+      navigate('/settings');
+    } else {
+      navigate(`/settings/${tabId}`);
+    }
+  };
 
   const tabs = [
     { id: 'profile', label: 'My Profile', icon: User },
@@ -27,7 +53,7 @@ export function SettingsMainView({ initialTab = 'profile' }) {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabClick(tab.id)}
                 className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
                   isActive
                     ? 'border-accent text-text-primary bg-accent/5'

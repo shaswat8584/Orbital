@@ -41,6 +41,16 @@ export function CommandMenuOverlay({
     }
   }, [isOpen]);
 
+  // Lock background scroll when open
+  useEffect(() => {
+    if (!isOpen) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [isOpen]);
+
   // Window-level escape key listener
   useEffect(() => {
     if (!isOpen) return;
@@ -201,7 +211,10 @@ export function CommandMenuOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
       onKeyDown={handleKeyDown}
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">

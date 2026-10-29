@@ -83,7 +83,7 @@ export function AppShell({
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-150"
+          className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-sm z-40 md:hidden transition-all"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />

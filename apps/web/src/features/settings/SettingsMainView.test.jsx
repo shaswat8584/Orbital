@@ -1,7 +1,16 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { SettingsMainView } from './SettingsMainView.jsx';
+
+function renderWithRouter(ui) {
+  return render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      {ui}
+    </MemoryRouter>
+  );
+}
 
 // Mock AuthContext
 const mockUpdateProfile = vi.fn().mockResolvedValue({
@@ -76,7 +85,7 @@ describe('SettingsMainView & Experience Settings', () => {
   });
 
   it('renders settings navigation tabs and defaults to profile', () => {
-    render(<SettingsMainView initialTab="profile" />);
+    renderWithRouter(<SettingsMainView initialTab="profile" />);
 
     expect(screen.getByText('My Profile')).toBeInTheDocument();
     expect(screen.getByText('Workspace Details')).toBeInTheDocument();
@@ -91,7 +100,7 @@ describe('SettingsMainView & Experience Settings', () => {
   });
 
   it('switches between tabs when navigation buttons are clicked', async () => {
-    render(<SettingsMainView initialTab="profile" />);
+    renderWithRouter(<SettingsMainView initialTab="profile" />);
 
     // Click Workspace Details tab
     fireEvent.click(screen.getByText('Workspace Details'));
@@ -115,7 +124,7 @@ describe('SettingsMainView & Experience Settings', () => {
   });
 
   it('allows switching theme to light', async () => {
-    render(<SettingsMainView initialTab="profile" />);
+    renderWithRouter(<SettingsMainView initialTab="profile" />);
 
     const lightButton = screen.getByText('Light');
     fireEvent.click(lightButton);
@@ -124,7 +133,7 @@ describe('SettingsMainView & Experience Settings', () => {
   });
 
   it('submits profile update successfully', async () => {
-    render(<SettingsMainView initialTab="profile" />);
+    renderWithRouter(<SettingsMainView initialTab="profile" />);
 
     const nameInput = screen.getByLabelText(/Full Name/i);
     fireEvent.change(nameInput, { target: { value: 'Ada King' } });

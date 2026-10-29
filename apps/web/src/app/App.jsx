@@ -27,7 +27,6 @@ function MainApp() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -39,11 +38,25 @@ function MainApp() {
         window.sessionStorage.setItem('orbital_pending_invite_token', urlToken);
         return urlToken;
       }
+      const match = window.location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
+      if (match && match[1]) {
+        window.sessionStorage.setItem('orbital_pending_invite_token', match[1]);
+        return match[1];
+      }
       return window.sessionStorage.getItem('orbital_pending_invite_token') || null;
     } catch {
       return null;
     }
   });
+
+  // Keep invite token synced if pathname changes to /invite/:token
+  useEffect(() => {
+    const match = location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
+    if (match && match[1] && match[1] !== pendingInviteToken) {
+      window.sessionStorage.setItem('orbital_pending_invite_token', match[1]);
+      setPendingInviteToken(match[1]);
+    }
+  }, [location.pathname, pendingInviteToken]);
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
   const [pendingInvites, setPendingInvites] = useState([]);
   const [invitePreview, setInvitePreview] = useState(null);
@@ -193,23 +206,49 @@ function MainApp() {
 
   // Unauthenticated screen
   if (!user) {
-    if (authMode === 'register') {
-      return (
-        <RegisterView
-          onSwitchToLogin={() => setAuthMode('login')}
-          invitePreview={invitePreview}
-        />
-      );
-    }
     return (
-      <LoginView
-        onSwitchToRegister={() => setAuthMode('register')}
-        invitePreview={invitePreview}
-      />
+      <Routes>
+        <Route
+          path="/register"
+          element={
+            <RegisterView
+              onSwitchToLogin={() => navigate('/login')}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="/invite/:token"
+          element={
+            <LoginView
+              onSwitchToRegister={() => navigate('/register')}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <LoginView
+              onSwitchToRegister={() => navigate('/register')}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="*"
+          element={
+            <LoginView
+              onSwitchToRegister={() => navigate('/register')}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+      </Routes>
     );
   }
 
-  // Authenticated user with direct pending invitation token (from URL)
+  // Authenticated user with direct pending invitation token (from URL or session)
   if (pendingInviteToken) {
     return (
       <AcceptInviteView
@@ -217,20 +256,22 @@ function MainApp() {
         onComplete={() => {
           try {
             window.sessionStorage.removeItem('orbital_pending_invite_token');
-            window.history.replaceState({}, '', window.location.pathname);
+            window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
           } catch {
             // ignore
           }
           setPendingInviteToken(null);
+          navigate('/');
         }}
         onDecline={() => {
           try {
             window.sessionStorage.removeItem('orbital_pending_invite_token');
-            window.history.replaceState({}, '', window.location.pathname);
+            window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
           } catch {
             // ignore
           }
           setPendingInviteToken(null);
+          navigate('/');
         }}
       />
     );
@@ -346,19 +387,20 @@ function MainApp() {
         <Routes>
           <Route path="/" element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
           <Route path="/overview" element={<Navigate to="/" replace />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/register" element={<Navigate to="/" replace />} />
           <Route path="/issues" element={<IssuesMainView scope="all" />} />
           <Route path="/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
           <Route path="/my-issues" element={<IssuesMainView scope="my-issues" />} />
           <Route path="/my-issues/:issueIdentifier" element={<IssuesMainView scope="my-issues" />} />
           <Route path="/teams" element={<TeamsListView onSelectTeam={(team) => handleNavigate(`/teams/${team.id}`)} />} />
           <Route path="/teams/:teamId" element={<TeamDetailView />} />
+          <Route path="/teams/:teamId/:tab" element={<TeamDetailView />} />
           <Route path="/projects" element={<ProjectsMainView />} />
           <Route path="/projects/:projectId" element={<ProjectsMainView />} />
           <Route path="/members" element={<SettingsMainView initialTab="members" />} />
           <Route path="/settings" element={<SettingsMainView initialTab="workspace" />} />
-          <Route path="/settings/members" element={<SettingsMainView initialTab="members" />} />
-          <Route path="/settings/profile" element={<SettingsMainView initialTab="profile" />} />
-          <Route path="/settings/api-keys" element={<SettingsMainView initialTab="api-keys" />} />
+          <Route path="/settings/:tab" element={<SettingsMainView initialTab="workspace" />} />
           <Route path="/profile" element={<SettingsMainView initialTab="profile" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
