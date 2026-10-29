@@ -6,7 +6,7 @@ describe('Environment Configuration Validation', () => {
     NODE_ENV: 'test',
     PORT: '5000',
     WEB_ORIGIN: 'http://localhost:5173',
-    MONGODB_URI: 'mongodb://127.0.0.1:27017/orbital_test',
+    DATABASE_URL: 'postgresql://postgres:password@localhost:5432/test',
     SESSION_SECRET: 'super-secure-secret-key-that-is-long-enough',
     SESSION_COOKIE_NAME: 'orbital.sid',
   };
@@ -15,12 +15,12 @@ describe('Environment Configuration Validation', () => {
     const parsed = validateEnv(validMockEnv);
     expect(parsed.PORT).toBe(5000);
     expect(parsed.NODE_ENV).toBe('test');
-    expect(parsed.MONGODB_URI).toBe('mongodb://127.0.0.1:27017/orbital_test');
+    expect(parsed.DATABASE_URL).toBe('postgresql://postgres:password@localhost:5432/test');
   });
 
-  it('throws a descriptive error when required MONGODB_URI is missing', () => {
-    const invalidEnv = { ...validMockEnv, MONGODB_URI: '' };
-    expect(() => validateEnv(invalidEnv)).toThrowError(/MONGODB_URI/);
+  it('throws a descriptive error when required DATABASE_URL is missing', () => {
+    const invalidEnv = { ...validMockEnv, DATABASE_URL: '' };
+    expect(() => validateEnv(invalidEnv)).toThrowError(/DATABASE_URL/);
   });
 
   it('throws a descriptive error when SESSION_SECRET is too short', () => {

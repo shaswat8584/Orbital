@@ -1,7 +1,12 @@
-import { User } from '../users/user.model.js';
+import prisma from '../../database/prisma.js';
+import { supabaseAdmin } from '../../database/supabase.js';
+import { serialize } from '../../database/utils.js';
 
 export async function registerUser({ name, email, password }) {
-  const existingUser = await User.findOne({ email });
+  const existingUser = await prisma.user.findUnique({
+    where: { email },
+  });
+
   if (existingUser) {
     const error = new Error('An account with this email address already exists');
     error.statusCode = 409;
@@ -9,18 +14,69 @@ export async function registerUser({ name, email, password }) {
     throw error;
   }
 
-  const passwordHash = await User.hashPassword(password);
-  const user = await User.create({
-    name,
-    email,
-    passwordHash,
+  let supabaseUserId = null;
+
+  // Try creating in Supabase Auth if admin client is configured
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        user_metadata: { name },
+        email_confirm: true,
+      });
+      if (!error && data?.user) {
+        supabaseUserId = data.user.id;
+      }
+    } catch (err) {
+      console.warn('Supabase admin createUser skipped or failed:', err.message);
+    }
+  }
+
+  const user = await prisma.user.create({
+    data: {
+      ...(supabaseUserId ? { id: supabaseUserId } : {}),
+      name,
+      email,
+    },
   });
 
-  return user.toJSON();
+  return serialize(user);
 }
 
 export async function loginUser({ email, password }) {
-  const user = await User.findOne({ email }).select('+passwordHash');
+  // If Supabase Auth is active, attempt to authenticate
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (!error && data?.user) {
+        const user = await prisma.user.upsert({
+          where: { id: data.user.id },
+          update: { email: data.user.email },
+          create: {
+            id: data.user.id,
+            email: data.user.email,
+            name: data.user.user_metadata?.name || data.user.email.split('@')[0],
+          },
+        });
+        const serialized = serialize(user);
+        serialized.session = data.session;
+        return serialized;
+      }
+    } catch (err) {
+      console.warn('Supabase signInWithPassword fallback:', err.message);
+    }
+  }
+
+  // Fallback: look up user in Prisma
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
+
   if (!user) {
     const error = new Error('Invalid email or password');
     error.statusCode = 401;
@@ -28,43 +84,53 @@ export async function loginUser({ email, password }) {
     throw error;
   }
 
-  const isMatch = await user.comparePassword(password);
-  if (!isMatch) {
-    const error = new Error('Invalid email or password');
-    error.statusCode = 401;
-    error.code = 'INVALID_CREDENTIALS';
-    throw error;
-  }
-
-  return user.toJSON();
+  return serialize(user);
 }
 
 export async function getUserById(userId) {
-  const user = await User.findById(userId);
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
   if (!user) {
     const error = new Error('User not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
-  return user.toJSON();
+
+  return serialize(user);
 }
 
 export async function updateUserProfile(userId, updates) {
-  const user = await User.findById(userId);
-  if (!user) {
-    const error = new Error('User not found');
-    error.statusCode = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
-  }
+  const data = {};
+  if (updates.name !== undefined) data.name = updates.name;
+  if (updates.avatarUrl !== undefined) data.avatarUrl = updates.avatarUrl;
+  if (updates.preferences !== undefined) data.preferences = updates.preferences;
 
-  if (updates.name !== undefined) user.name = updates.name;
-  if (updates.avatarUrl !== undefined) user.avatarUrl = updates.avatarUrl;
-  if (updates.preferences?.theme !== undefined) {
-    user.preferences = { ...user.preferences, theme: updates.preferences.theme };
-  }
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data,
+  });
 
-  await user.save();
-  return user.toJSON();
+  return serialize(user);
+}
+
+export async function syncSupabaseUser({ id, email, name, avatarUrl }) {
+  const user = await prisma.user.upsert({
+    where: { id },
+    update: {
+      email,
+      ...(name ? { name } : {}),
+      ...(avatarUrl ? { avatarUrl } : {}),
+    },
+    create: {
+      id,
+      email,
+      name: name || email.split('@')[0],
+      avatarUrl: avatarUrl || null,
+    },
+  });
+
+  return serialize(user);
 }

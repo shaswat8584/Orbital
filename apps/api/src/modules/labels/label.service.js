@@ -1,30 +1,28 @@
-import { Label } from './label.model.js';
-import { Team } from '../teams/team.model.js';
-import { Issue } from '../issues/issue.model.js';
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
 
-function escapeRegex(text) {
-  return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-}
-
-export async function createLabel({ workspaceId, createdBy, data }) {
+export async function createLabel({ workspaceId, _createdBy, data }) {
   let targetTeamId = null;
 
   if (data.teamId) {
-    const team = await Team.findOne({ _id: data.teamId, workspaceId });
+    const team = await prisma.team.findFirst({
+      where: { id: data.teamId, workspaceId },
+    });
     if (!team) {
       const error = new Error('Team not found in this workspace');
       error.statusCode = 404;
       error.code = 'NOT_FOUND';
       throw error;
     }
-    targetTeamId = team._id;
+    targetTeamId = team.id;
   }
 
-  // Duplicate name check within scope (case-insensitive)
-  const existing = await Label.findOne({
-    workspaceId,
-    teamId: targetTeamId,
-    name: { $regex: new RegExp(`^${escapeRegex(data.name.trim())}$`, 'i') },
+  const existing = await prisma.label.findFirst({
+    where: {
+      workspaceId,
+      teamId: targetTeamId,
+      name: { equals: data.name.trim(), mode: 'insensitive' },
+    },
   });
 
   if (existing) {
@@ -36,30 +34,47 @@ export async function createLabel({ workspaceId, createdBy, data }) {
     throw error;
   }
 
-  const label = await Label.create({
-    workspaceId,
-    teamId: targetTeamId,
-    name: data.name.trim(),
-    color: data.color || '#8B7CFF',
-    createdBy,
+  const label = await prisma.label.create({
+    data: {
+      workspaceId,
+      teamId: targetTeamId,
+      name: data.name.trim(),
+      color: data.color || '#8B7CFF',
+    },
   });
 
-  return label.toJSON();
+  return serialize(label);
 }
 
 export async function listLabels({ workspaceId, teamId }) {
-  const query = { workspaceId };
+  const where = { workspaceId };
 
   if (teamId) {
-    query.$or = [{ teamId: null }, { teamId }];
+    where.OR = [{ teamId: null }, { teamId }];
   }
 
-  const labels = await Label.find(query).sort({ name: 1 });
-  return labels.map((l) => l.toJSON());
+  const labels = await prisma.label.findMany({
+    where,
+    orderBy: { name: 'asc' },
+  });
+
+  return labels.map(serialize);
 }
 
-export async function updateLabel({ labelId, workspaceId, updates }) {
-  const label = await Label.findOne({ _id: labelId, workspaceId });
+export async function updateLabel(arg1, arg2, arg3) {
+  let labelId, workspaceId, updates;
+  if (typeof arg1 === 'object' && arg1 !== null) {
+    ({ labelId, workspaceId, updates } = arg1);
+  } else {
+    labelId = arg1;
+    workspaceId = arg2;
+    updates = arg3;
+  }
+
+  const label = await prisma.label.findFirst({
+    where: { id: labelId, workspaceId },
+  });
+
   if (!label) {
     const error = new Error('Label not found');
     error.statusCode = 404;
@@ -67,34 +82,31 @@ export async function updateLabel({ labelId, workspaceId, updates }) {
     throw error;
   }
 
-  if (updates.name && updates.name.trim().toLowerCase() !== label.name.toLowerCase()) {
-    const existing = await Label.findOne({
-      workspaceId,
-      teamId: label.teamId,
-      _id: { $ne: label._id },
-      name: { $regex: new RegExp(`^${escapeRegex(updates.name.trim())}$`, 'i') },
-    });
-    if (existing) {
-      const error = new Error(
-        `A label named '${updates.name.trim()}' already exists in this scope`
-      );
-      error.statusCode = 409;
-      error.code = 'DUPLICATE_LABEL';
-      throw error;
-    }
-    label.name = updates.name.trim();
-  }
+  const data = {};
+  if (updates.name !== undefined) data.name = updates.name.trim();
+  if (updates.color !== undefined) data.color = updates.color;
 
-  if (updates.color) {
-    label.color = updates.color;
-  }
+  const updated = await prisma.label.update({
+    where: { id: labelId },
+    data,
+  });
 
-  await label.save();
-  return label.toJSON();
+  return serialize(updated);
 }
 
-export async function deleteLabel({ labelId, workspaceId }) {
-  const label = await Label.findOneAndDelete({ _id: labelId, workspaceId });
+export async function deleteLabel(arg1, arg2) {
+  let labelId, workspaceId;
+  if (typeof arg1 === 'object' && arg1 !== null) {
+    ({ labelId, workspaceId } = arg1);
+  } else {
+    labelId = arg1;
+    workspaceId = arg2;
+  }
+
+  const label = await prisma.label.findFirst({
+    where: { id: labelId, workspaceId },
+  });
+
   if (!label) {
     const error = new Error('Label not found');
     error.statusCode = 404;
@@ -102,11 +114,9 @@ export async function deleteLabel({ labelId, workspaceId }) {
     throw error;
   }
 
-  // Remove label association from any issues in the workspace
-  await Issue.updateMany(
-    { workspaceId, labelIds: labelId },
-    { $pull: { labelIds: labelId } }
-  );
+  await prisma.label.delete({
+    where: { id: labelId },
+  });
 
   return { success: true };
 }

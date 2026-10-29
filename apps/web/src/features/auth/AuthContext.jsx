@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../../lib/apiClient.js';
+import supabase from '../../lib/supabaseClient.js';
 
 const AuthContext = createContext(null);
 
@@ -11,11 +12,13 @@ export function AuthProvider({ children }) {
     try {
       const data = await api.get('/auth/me');
       setUser(data.user);
-      if (data.user.preferences?.theme) {
+      if (data.user?.preferences?.theme) {
         document.documentElement.setAttribute('data-theme', data.user.preferences.theme);
       }
+      return data.user;
     } catch {
       setUser(null);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -23,26 +26,92 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     checkAuth();
+
+    // Listen to Supabase auth events
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        if (session) {
+          await checkAuth();
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setUser(null);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      subscription?.unsubscribe();
+    };
   }, [checkAuth]);
 
   const login = async (email, password) => {
-    const data = await api.post('/auth/login', { email, password });
-    setUser(data.user);
-    if (data.user.preferences?.theme) {
-      document.documentElement.setAttribute('data-theme', data.user.preferences.theme);
+    try {
+      // 1. Authenticate with Supabase Auth
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        // Fall back to Express API endpoint if Supabase client returns an error
+        const apiData = await api.post('/auth/login', { email, password });
+        setUser(apiData.user);
+        return apiData.user;
+      }
+
+      // 2. Fetch synchronized user profile from backend
+      const syncedUser = await checkAuth();
+      return syncedUser || data.user;
+    } catch {
+      // Fallback
+      const apiData = await api.post('/auth/login', { email, password });
+      setUser(apiData.user);
+      return apiData.user;
     }
-    return data.user;
   };
 
   const register = async (name, email, password) => {
-    const data = await api.post('/auth/register', { name, email, password });
-    setUser(data.user);
-    return data.user;
+    try {
+      // 1. Register with Supabase Auth
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { name },
+        },
+      });
+
+      if (error) {
+        const apiData = await api.post('/auth/register', { name, email, password });
+        setUser(apiData.user);
+        return apiData.user;
+      }
+
+      // 2. Fetch synchronized profile
+      const syncedUser = await checkAuth();
+      return syncedUser || data.user;
+    } catch {
+      const apiData = await api.post('/auth/register', { name, email, password });
+      setUser(apiData.user);
+      return apiData.user;
+    }
+  };
+
+  const signInWithOAuth = async (provider) => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+    if (error) throw error;
+    return data;
   };
 
   const logout = async () => {
     try {
-      await api.post('/auth/logout');
+      await supabase.auth.signOut();
+      await api.post('/auth/logout').catch(() => {});
     } finally {
       setUser(null);
     }
@@ -58,7 +127,18 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile, checkAuth }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        signInWithOAuth,
+        updateProfile,
+        checkAuth,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

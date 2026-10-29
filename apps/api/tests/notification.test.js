@@ -2,12 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { Issue } from '../src/modules/issues/issue.model.js';
-import { Notification } from '../src/modules/notifications/notification.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Notification Pipeline & Inbox State', () => {
   let userAgentA;
@@ -50,11 +45,12 @@ describe('Notification Pipeline & Inbox State', () => {
     workspace = wsRes.body.data.workspace;
 
     // Add Bob to workspace
-    await Membership.create({
-      workspaceId: workspace.id,
-      userId: userB.id,
-      role: 'member',
-      status: 'active',
+    await prisma.workspaceMembership.create({
+      data: {
+        workspaceId: workspace.id,
+        userId: userB.id,
+        role: 'member',
+      },
     });
 
     // Create team
@@ -65,14 +61,12 @@ describe('Notification Pipeline & Inbox State', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^notif_test_/ } });
     if (workspace?.id) {
-      await Workspace.findByIdAndDelete(workspace.id);
-      await Membership.deleteMany({ workspaceId: workspace.id });
-      await Team.deleteMany({ workspaceId: workspace.id });
-      await Issue.deleteMany({ workspaceId: workspace.id });
-      await Notification.deleteMany({ workspaceId: workspace.id });
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'notif_test_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 
@@ -104,8 +98,8 @@ describe('Notification Pipeline & Inbox State', () => {
   });
 
   it('does NOT create self-notifications when Alice assigns an issue to herself', async () => {
-    const notifsBefore = await Notification.countDocuments({
-      recipientId: userA.id,
+    const notifsBefore = await prisma.notification.count({
+      where: { userId: userA.id },
     });
 
     await userAgentA.post(`/api/v1/teams/${team.id}/issues`).send({
@@ -113,8 +107,8 @@ describe('Notification Pipeline & Inbox State', () => {
       assigneeId: userA.id,
     });
 
-    const notifsAfter = await Notification.countDocuments({
-      recipientId: userA.id,
+    const notifsAfter = await prisma.notification.count({
+      where: { userId: userA.id },
     });
     expect(notifsAfter).toBe(notifsBefore);
   });

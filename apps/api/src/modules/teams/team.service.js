@@ -1,7 +1,5 @@
-import { Team } from './team.model.js';
-import { TeamMembership } from './teamMembership.model.js';
-import { Membership } from '../memberships/membership.model.js';
-import { Issue } from '../issues/issue.model.js';
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
 
 export function generateDefaultTeamKey(workspaceName) {
   if (!workspaceName || typeof workspaceName !== 'string') return 'GEN';
@@ -40,27 +38,37 @@ export function generateDefaultTeamKey(workspaceName) {
 }
 
 export async function listWorkspaceTeams(workspaceId) {
-  const teams = await Team.find({ workspaceId }).sort({ createdAt: 1 });
+  const teams = await prisma.team.findMany({
+    where: { workspaceId },
+    include: {
+      statuses: {
+        orderBy: { position: 'asc' },
+      },
+      _count: {
+        select: { memberships: true },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
 
-  // Get member counts for each team
-  const teamsWithCounts = await Promise.all(
-    teams.map(async (team) => {
-      const memberCount = await TeamMembership.countDocuments({ teamId: team._id });
-      return {
-        ...team.toJSON(),
-        memberCount,
-      };
-    })
-  );
-
-  return teamsWithCounts;
+  return teams.map((team) => ({
+    ...serialize(team),
+    memberCount: team._count.memberships,
+  }));
 }
 
 export async function createTeam({ workspaceId, name, key, description, userId }) {
   const formattedKey = key.trim().toUpperCase();
 
-  // Check unique key within this workspace
-  const existingKey = await Team.findOne({ workspaceId, key: formattedKey });
+  const existingKey = await prisma.team.findUnique({
+    where: {
+      workspaceId_key: {
+        workspaceId,
+        key: formattedKey,
+      },
+    },
+  });
+
   if (existingKey) {
     const error = new Error(`Team with key '${formattedKey}' already exists in this workspace`);
     error.statusCode = 409;
@@ -68,36 +76,66 @@ export async function createTeam({ workspaceId, name, key, description, userId }
     throw error;
   }
 
-  // Create team with default statuses
-  const team = await Team.create({
-    workspaceId,
-    name,
-    key: formattedKey,
-    description: description || '',
-    createdBy: userId,
-  });
+  const result = await prisma.$transaction(async (tx) => {
+    const team = await tx.team.create({
+      data: {
+        workspaceId,
+        name: name.trim(),
+        key: formattedKey,
+        description: description || '',
+        createdById: userId,
+        statuses: {
+          create: [
+            { name: 'Backlog', category: 'backlog', position: 0 },
+            { name: 'Todo', category: 'unstarted', position: 1 },
+            { name: 'In Progress', category: 'started', position: 2 },
+            { name: 'Done', category: 'completed', position: 3 },
+            { name: 'Canceled', category: 'canceled', position: 4 },
+          ],
+        },
+      },
+      include: {
+        statuses: {
+          orderBy: { position: 'asc' },
+        },
+      },
+    });
 
-  // Assign creator as initial team lead
-  const membership = await TeamMembership.create({
-    workspaceId,
-    teamId: team._id,
-    userId,
-    role: 'lead',
-  });
+    const membership = await tx.teamMembership.create({
+      data: {
+        teamId: team.id,
+        userId,
+        role: 'lead',
+      },
+    });
 
-  return {
-    team: team.toJSON(),
-    membership: membership.toJSON(),
-  };
+    return {
+      team: serialize(team),
+      membership: serialize(membership),
+    };
+  }, { maxWait: 15000, timeout: 30000 });
+
+  return result;
 }
 
 export async function getTeamById(teamId, workspaceId = null) {
-  const query = { _id: teamId };
+  const where = { id: teamId };
   if (workspaceId) {
-    query.workspaceId = workspaceId;
+    where.workspaceId = workspaceId;
   }
 
-  const team = await Team.findOne(query);
+  const team = await prisma.team.findFirst({
+    where,
+    include: {
+      statuses: {
+        orderBy: { position: 'asc' },
+      },
+      _count: {
+        select: { memberships: true },
+      },
+    },
+  });
+
   if (!team) {
     const error = new Error('Team not found in this workspace');
     error.statusCode = 404;
@@ -105,15 +143,17 @@ export async function getTeamById(teamId, workspaceId = null) {
     throw error;
   }
 
-  const memberCount = await TeamMembership.countDocuments({ teamId: team._id });
   return {
-    ...team.toJSON(),
-    memberCount,
+    ...serialize(team),
+    memberCount: team._count.memberships,
   };
 }
 
 export async function updateTeam(teamId, updates) {
-  const team = await Team.findById(teamId);
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+  });
+
   if (!team) {
     const error = new Error('Team not found');
     error.statusCode = 404;
@@ -121,32 +161,51 @@ export async function updateTeam(teamId, updates) {
     throw error;
   }
 
-  if (updates.name !== undefined) team.name = updates.name;
-  if (updates.description !== undefined) team.description = updates.description;
+  const data = {};
+  if (updates.name !== undefined) data.name = updates.name.trim();
+  if (updates.description !== undefined) data.description = updates.description;
 
-  await team.save();
-  return team.toJSON();
+  const updated = await prisma.team.update({
+    where: { id: teamId },
+    data,
+    include: {
+      statuses: {
+        orderBy: { position: 'asc' },
+      },
+    },
+  });
+
+  return serialize(updated);
 }
 
 export async function listTeamMembers(teamId) {
-  const memberships = await TeamMembership.find({ teamId })
-    .populate('userId', 'name email avatarUrl')
-    .sort({ createdAt: 1 });
+  const memberships = await prisma.teamMembership.findMany({
+    where: { teamId },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
 
   return memberships.map((m) => ({
     id: m.id,
+    _id: m.id,
     role: m.role,
-    user: m.userId ? m.userId.toJSON() : null,
+    user: serialize(m.user),
     createdAt: m.createdAt,
   }));
 }
 
 export async function addTeamMember({ workspaceId, teamId, userId, role = 'member' }) {
-  // Verify that the user is an active member of this workspace
-  const workspaceMembership = await Membership.findOne({
-    workspaceId,
-    userId,
-    status: 'active',
+  const workspaceMembership = await prisma.workspaceMembership.findUnique({
+    where: {
+      workspaceId_userId: {
+        workspaceId,
+        userId,
+      },
+    },
   });
 
   if (!workspaceMembership) {
@@ -156,8 +215,15 @@ export async function addTeamMember({ workspaceId, teamId, userId, role = 'membe
     throw error;
   }
 
-  // Check if already a member of the team
-  const existing = await TeamMembership.findOne({ teamId, userId });
+  const existing = await prisma.teamMembership.findUnique({
+    where: {
+      teamId_userId: {
+        teamId,
+        userId,
+      },
+    },
+  });
+
   if (existing) {
     const error = new Error('User is already a member of this team');
     error.statusCode = 409;
@@ -165,39 +231,57 @@ export async function addTeamMember({ workspaceId, teamId, userId, role = 'membe
     throw error;
   }
 
-  const membership = await TeamMembership.create({
-    workspaceId,
-    teamId,
-    userId,
-    role,
+  const membership = await prisma.teamMembership.create({
+    data: {
+      teamId,
+      userId,
+      role,
+    },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
   });
 
-  const populated = await TeamMembership.findById(membership._id).populate(
-    'userId',
-    'name email avatarUrl'
-  );
-
   return {
-    id: populated.id,
-    role: populated.role,
-    user: populated.userId ? populated.userId.toJSON() : null,
-    createdAt: populated.createdAt,
+    id: membership.id,
+    _id: membership.id,
+    role: membership.role,
+    user: serialize(membership.user),
+    createdAt: membership.createdAt,
   };
 }
 
 export async function removeTeamMember({ teamId, userId }) {
-  const result = await TeamMembership.findOneAndDelete({ teamId, userId });
-  if (!result) {
+  const membership = await prisma.teamMembership.findUnique({
+    where: {
+      teamId_userId: {
+        teamId,
+        userId,
+      },
+    },
+  });
+
+  if (!membership) {
     const error = new Error('Team member not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
+
+  await prisma.teamMembership.delete({
+    where: { id: membership.id },
+  });
+
   return { success: true };
 }
 
 export async function updateTeamStatuses(teamId, newStatuses) {
-  const team = await Team.findById(teamId);
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+  });
+
   if (!team) {
     const error = new Error('Team not found');
     error.statusCode = 404;
@@ -205,13 +289,40 @@ export async function updateTeamStatuses(teamId, newStatuses) {
     throw error;
   }
 
-  team.statuses = newStatuses;
-  await team.save();
-  return team.toJSON();
+  await prisma.$transaction(async (tx) => {
+    // Delete existing statuses
+    await tx.teamStatus.deleteMany({
+      where: { teamId },
+    });
+
+    // Create new statuses
+    await tx.teamStatus.createMany({
+      data: newStatuses.map((s, idx) => ({
+        teamId,
+        name: s.name,
+        category: s.category || 'unstarted',
+        position: s.position !== undefined ? s.position : idx,
+      })),
+    });
+  }, { maxWait: 15000, timeout: 30000 });
+
+  const updatedTeam = await prisma.team.findUnique({
+    where: { id: teamId },
+    include: {
+      statuses: {
+        orderBy: { position: 'asc' },
+      },
+    },
+  });
+
+  return serialize(updatedTeam);
 }
 
 export async function deleteTeam(teamId) {
-  const team = await Team.findById(teamId);
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+  });
+
   if (!team) {
     const error = new Error('Team not found');
     error.statusCode = 404;
@@ -219,12 +330,9 @@ export async function deleteTeam(teamId) {
     throw error;
   }
 
-  await Promise.all([
-    TeamMembership.deleteMany({ teamId }),
-    Issue.deleteMany({ teamId }),
-    Team.deleteOne({ _id: teamId }),
-  ]);
+  await prisma.team.delete({
+    where: { id: teamId },
+  });
 
   return { success: true };
 }
-

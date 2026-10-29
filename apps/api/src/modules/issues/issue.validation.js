@@ -1,26 +1,16 @@
 import { z } from 'zod';
-import { PRIORITY_VALUES } from './issue.model.js';
-import { STATUS_CATEGORIES } from '../teams/team.model.js';
+
+export const PRIORITY_VALUES = ['none', 'urgent', 'high', 'medium', 'low'];
+export const STATUS_CATEGORIES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'];
 
 export const createIssueSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(250),
   description: z.string().trim().optional().default(''),
   status: z.string().trim().optional(),
   priority: z.enum(PRIORITY_VALUES).optional().default('none'),
-  assigneeId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid assignee user ID')
-    .nullable()
-    .optional(),
-  projectId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid project ID')
-    .nullable()
-    .optional(),
-  labelIds: z
-    .array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid label ID'))
-    .optional()
-    .default([]),
+  assigneeId: z.string().trim().min(1).nullable().optional(),
+  projectId: z.string().trim().min(1).nullable().optional(),
+  labelIds: z.array(z.string().trim().min(1)).optional().default([]),
   dueDate: z.string().datetime().nullable().optional(),
 });
 
@@ -29,19 +19,9 @@ export const updateIssueSchema = z.object({
   description: z.string().trim().optional(),
   status: z.string().trim().optional(),
   priority: z.enum(PRIORITY_VALUES).optional(),
-  assigneeId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid assignee user ID')
-    .nullable()
-    .optional(),
-  projectId: z
-    .string()
-    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid project ID')
-    .nullable()
-    .optional(),
-  labelIds: z
-    .array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid label ID'))
-    .optional(),
+  assigneeId: z.string().trim().min(1).nullable().optional(),
+  projectId: z.string().trim().min(1).nullable().optional(),
+  labelIds: z.array(z.string().trim().min(1)).optional(),
   dueDate: z.string().datetime().nullable().optional(),
 });
 

@@ -1,19 +1,21 @@
-import mongoose from 'mongoose';
-import { User } from '../modules/users/user.model.js';
-import { Membership } from '../modules/memberships/membership.model.js';
+import prisma from '../database/prisma.js';
+import { supabaseAdmin } from '../database/supabase.js';
 import { validateApiKey } from '../modules/apiKeys/apiKey.service.js';
+import { isValidUUID, serialize } from '../database/utils.js';
 
 export async function requireAuth(req, res, next) {
-  // 1. Check Bearer Token (Personal API Key)
+  // 1. Check Bearer Token (Personal API Key or Supabase JWT)
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const rawKey = authHeader.slice(7).trim();
+
+    // 1a. Personal API Key (for MCP server or external tools)
     if (rawKey.startsWith('orb_')) {
       try {
         const authResult = await validateApiKey(rawKey);
         if (authResult) {
-          req.user = authResult.user;
-          req.apiKey = authResult.apiKey;
+          req.user = serialize(authResult.user);
+          req.apiKey = serialize(authResult.apiKey);
           return next();
         }
         return res.status(401).json({
@@ -27,43 +29,80 @@ export async function requireAuth(req, res, next) {
         return next(err);
       }
     }
-  }
 
-  // 2. Fall back to Cookie Session
-  if (!req.session || !req.session.userId) {
-    return res.status(401).json({
-      error: {
-        code: 'UNAUTHORIZED',
-        message: 'Authentication required. Please sign in.',
-        details: [],
-      },
-    });
-  }
+    // 1b. Supabase JWT Authentication
+    if (supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin.auth.getUser(rawKey);
+        if (!error && data?.user) {
+          const supabaseUser = data.user;
+          let user = await prisma.user.findUnique({
+            where: { id: supabaseUser.id },
+          });
 
-  try {
-    const user = await User.findById(req.session.userId);
-    if (!user) {
-      req.session.destroy();
-      return res.status(401).json({
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'User session is invalid. Please sign in again.',
-          details: [],
-        },
-      });
+          if (!user) {
+            const fallbackName =
+              supabaseUser.user_metadata?.name ||
+              supabaseUser.user_metadata?.full_name ||
+              (supabaseUser.email ? supabaseUser.email.split('@')[0] : 'User');
+
+            user = await prisma.user.create({
+              data: {
+                id: supabaseUser.id,
+                email: supabaseUser.email || `${supabaseUser.id}@orbital.internal`,
+                name: fallbackName,
+                avatarUrl: supabaseUser.user_metadata?.avatar_url || null,
+              },
+            });
+          }
+
+          req.user = serialize(user);
+          return next();
+        }
+      } catch (err) {
+        console.warn('Supabase token verification error:', err.message);
+      }
     }
-
-    req.user = user;
-    next();
-  } catch (err) {
-    next(err);
   }
+
+  // 2. Fall back to Cookie Session (if present)
+  if (req.session && req.session.userId) {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.session.userId },
+      });
+
+      if (!user) {
+        req.session.destroy();
+        return res.status(401).json({
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'User session is invalid. Please sign in again.',
+            details: [],
+          },
+        });
+      }
+
+      req.user = serialize(user);
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  return res.status(401).json({
+    error: {
+      code: 'UNAUTHORIZED',
+      message: 'Authentication required. Please sign in.',
+      details: [],
+    },
+  });
 }
 
 export async function requireWorkspaceMember(req, res, next) {
   const { workspaceId } = req.params;
 
-  if (!workspaceId || !mongoose.Types.ObjectId.isValid(workspaceId)) {
+  if (!workspaceId || !isValidUUID(workspaceId)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -74,10 +113,11 @@ export async function requireWorkspaceMember(req, res, next) {
   }
 
   try {
-    const membership = await Membership.findOne({
-      workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    const membership = await prisma.workspaceMembership.findFirst({
+      where: {
+        workspaceId,
+        userId: req.user.id,
+      },
     });
 
     if (!membership) {
@@ -90,8 +130,8 @@ export async function requireWorkspaceMember(req, res, next) {
       });
     }
 
-    req.membership = membership;
-    req.workspace = { _id: membership.workspaceId };
+    req.membership = serialize(membership);
+    req.workspace = { id: membership.workspaceId, _id: membership.workspaceId };
     next();
   } catch (err) {
     next(err);
@@ -129,7 +169,7 @@ export function requireWorkspaceRole(allowedRoles = ['owner', 'admin']) {
 export async function requireTeamAccess(req, res, next) {
   const { teamId } = req.params;
 
-  if (!teamId || !mongoose.Types.ObjectId.isValid(teamId)) {
+  if (!teamId || !isValidUUID(teamId)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -140,10 +180,10 @@ export async function requireTeamAccess(req, res, next) {
   }
 
   try {
-    const { Team } = await import('../modules/teams/team.model.js');
-    const { TeamMembership } = await import('../modules/teams/teamMembership.model.js');
+    const team = await prisma.team.findUnique({
+      where: { id: teamId },
+    });
 
-    const team = await Team.findById(teamId);
     if (!team) {
       return res.status(404).json({
         error: {
@@ -154,11 +194,12 @@ export async function requireTeamAccess(req, res, next) {
       });
     }
 
-    // Verify user is an active member of the team's workspace
-    const workspaceMembership = await Membership.findOne({
-      workspaceId: team.workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    // Verify user is a member of the team's workspace
+    const workspaceMembership = await prisma.workspaceMembership.findFirst({
+      where: {
+        workspaceId: team.workspaceId,
+        userId: req.user.id,
+      },
     });
 
     if (!workspaceMembership) {
@@ -172,14 +213,16 @@ export async function requireTeamAccess(req, res, next) {
     }
 
     // Check optional team-specific membership
-    const teamMembership = await TeamMembership.findOne({
-      teamId: team._id,
-      userId: req.user._id,
+    const teamMembership = await prisma.teamMembership.findFirst({
+      where: {
+        teamId: team.id,
+        userId: req.user.id,
+      },
     });
 
-    req.team = team;
-    req.membership = workspaceMembership;
-    req.teamMembership = teamMembership;
+    req.team = serialize(team);
+    req.membership = serialize(workspaceMembership);
+    req.teamMembership = teamMembership ? serialize(teamMembership) : null;
     next();
   } catch (err) {
     next(err);
@@ -189,7 +232,7 @@ export async function requireTeamAccess(req, res, next) {
 export function requireTeamLead(req, res, next) {
   const isWorkspaceAdmin =
     req.membership && (req.membership.role === 'owner' || req.membership.role === 'admin');
-  const isTeamLead = req.teamMembership && req.teamMembership.role === 'lead';
+  const isTeamLead = req.teamMembership && (req.teamMembership.role === 'lead' || req.teamMembership.role === 'admin');
 
   if (!isWorkspaceAdmin && !isTeamLead) {
     return res.status(403).json({
@@ -206,10 +249,10 @@ export function requireTeamLead(req, res, next) {
 
 export async function requireIssueAccess(req, res, next) {
   const { issueId } = req.params;
-  const isObjectId = mongoose.Types.ObjectId.isValid(issueId);
+  const isUUID = isValidUUID(issueId);
   const isIdentifier = /^[A-Z][A-Z0-9]{1,5}-\d+$/i.test(issueId);
 
-  if (!issueId || (!isObjectId && !isIdentifier)) {
+  if (!issueId || (!isUUID && !isIdentifier)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -220,10 +263,10 @@ export async function requireIssueAccess(req, res, next) {
   }
 
   try {
-    const { Issue } = await import('../modules/issues/issue.model.js');
-    const issue = isObjectId
-      ? await Issue.findById(issueId)
-      : await Issue.findOne({ identifier: issueId.toUpperCase() });
+    const issue = isUUID
+      ? await prisma.issue.findUnique({ where: { id: issueId } })
+      : await prisma.issue.findFirst({ where: { identifier: issueId.toUpperCase() } });
+
     if (!issue) {
       return res.status(404).json({
         error: {
@@ -234,10 +277,11 @@ export async function requireIssueAccess(req, res, next) {
       });
     }
 
-    const workspaceMembership = await Membership.findOne({
-      workspaceId: issue.workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    const workspaceMembership = await prisma.workspaceMembership.findFirst({
+      where: {
+        workspaceId: issue.workspaceId,
+        userId: req.user.id,
+      },
     });
 
     if (!workspaceMembership) {
@@ -250,8 +294,8 @@ export async function requireIssueAccess(req, res, next) {
       });
     }
 
-    req.issue = issue;
-    req.membership = workspaceMembership;
+    req.issue = serialize(issue);
+    req.membership = serialize(workspaceMembership);
     next();
   } catch (err) {
     next(err);

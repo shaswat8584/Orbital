@@ -63,7 +63,7 @@ const sessionConfig = {
   },
 };
 
-if (env.NODE_ENV !== 'test') {
+if (env.MONGODB_URI && env.NODE_ENV !== 'test') {
   sessionConfig.store = MongoStore.create({
     mongoUrl: env.MONGODB_URI,
     collectionName: 'sessions',

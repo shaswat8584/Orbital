@@ -1,21 +1,23 @@
 import { Router } from 'express';
 import * as projectController from './project.controller.js';
-import { Project } from './project.model.js';
-import { Membership } from '../memberships/membership.model.js';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 import { requireAuth, requireWorkspaceMember } from '../../middleware/auth.js';
 
 // Middleware to verify access to a specific project
 export async function requireProjectAccess(req, res, next) {
   try {
     const { projectId } = req.params;
-    if (!projectId || !projectId.match(/^[0-9a-fA-F]{24}$/)) {
+    if (!projectId || !isValidUUID(projectId)) {
       const error = new Error('Invalid project ID format');
       error.statusCode = 400;
       error.code = 'INVALID_ID';
       throw error;
     }
 
-    const project = await Project.findById(projectId);
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+    });
     if (!project) {
       const error = new Error('Project not found');
       error.statusCode = 404;
@@ -24,10 +26,13 @@ export async function requireProjectAccess(req, res, next) {
     }
 
     // Verify user is an active member of the project's workspace
-    const membership = await Membership.findOne({
-      workspaceId: project.workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    const membership = await prisma.workspaceMembership.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: project.workspaceId,
+          userId: req.user._id,
+        },
+      },
     });
 
     if (!membership) {
@@ -37,9 +42,9 @@ export async function requireProjectAccess(req, res, next) {
       throw error;
     }
 
-    req.project = project;
+    req.project = serialize(project);
     req.workspace = { _id: project.workspaceId };
-    req.membership = membership;
+    req.membership = serialize(membership);
     next();
   } catch (err) {
     next(err);

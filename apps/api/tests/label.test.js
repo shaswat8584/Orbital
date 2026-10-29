@@ -2,12 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { Issue } from '../src/modules/issues/issue.model.js';
-import { Label } from '../src/modules/labels/label.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Label Management', () => {
   let memberAgent;
@@ -58,16 +53,13 @@ describe('Label Management', () => {
   });
 
   afterAll(async () => {
-    if (workspace?._id || workspace?.id) {
-      const wsId = workspace.id || workspace._id;
-      await Issue.deleteMany({ workspaceId: wsId });
-      await Label.deleteMany({ workspaceId: wsId });
-      await Team.deleteMany({ workspaceId: wsId });
-      await Membership.deleteMany({ workspaceId: wsId });
-      await Workspace.deleteOne({ _id: wsId });
+    if (workspace?.id) {
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
-    if (memberUser?.id) await User.deleteOne({ _id: memberUser.id });
-    if (outsiderUser?.id) await User.deleteOne({ _id: outsiderUser.id });
+    const testUserIds = [memberUser?.id, outsiderUser?.id].filter(Boolean);
+    if (testUserIds.length > 0) {
+      await prisma.user.deleteMany({ where: { id: { in: testUserIds } } }).catch(() => {});
+    }
     await disconnectDB();
   });
 

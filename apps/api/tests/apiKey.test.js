@@ -2,10 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { ApiKey } from '../src/modules/apiKeys/apiKey.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Personal API Key & Bearer Token Authentication', () => {
   let userAgent;
@@ -35,14 +32,12 @@ describe('Personal API Key & Bearer Token Authentication', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^apikey_test_/ } });
-    if (user?._id) {
-      await ApiKey.deleteMany({ userId: user._id });
-    }
     if (workspace?.id) {
-      await Workspace.findByIdAndDelete(workspace.id);
-      await Membership.deleteMany({ workspaceId: workspace.id });
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'apikey_test_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 
@@ -100,7 +95,7 @@ describe('Personal API Key & Bearer Token Authentication', () => {
   });
 
   it('updates lastUsedAt timestamp on the API key document after use', async () => {
-    const keyDoc = await ApiKey.findById(createdKeyId);
+    const keyDoc = await prisma.apiKey.findUnique({ where: { id: createdKeyId } });
     expect(keyDoc.lastUsedAt).not.toBeNull();
     expect(new Date(keyDoc.lastUsedAt).getTime()).toBeLessThanOrEqual(Date.now());
   });

@@ -1,8 +1,7 @@
 import express from 'express';
-import mongoose from 'mongoose';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 import { requireAuth, requireIssueAccess } from '../../middleware/auth.js';
-import { Membership } from '../memberships/membership.model.js';
-import { Comment } from './comment.model.js';
 import {
   createCommentHandler,
   listCommentsHandler,
@@ -14,7 +13,7 @@ import {
 export async function requireCommentAccess(req, res, next) {
   const { commentId } = req.params;
 
-  if (!commentId || !mongoose.Types.ObjectId.isValid(commentId)) {
+  if (!commentId || !isValidUUID(commentId)) {
     return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
@@ -25,7 +24,10 @@ export async function requireCommentAccess(req, res, next) {
   }
 
   try {
-    const comment = await Comment.findById(commentId);
+    const comment = await prisma.comment.findUnique({
+      where: { id: commentId },
+      include: { issue: true },
+    });
     if (!comment) {
       return res.status(404).json({
         error: {
@@ -36,10 +38,13 @@ export async function requireCommentAccess(req, res, next) {
       });
     }
 
-    const membership = await Membership.findOne({
-      workspaceId: comment.workspaceId,
-      userId: req.user._id,
-      status: 'active',
+    const membership = await prisma.workspaceMembership.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: comment.issue.workspaceId,
+          userId: req.user._id,
+        },
+      },
     });
 
     if (!membership) {
@@ -52,9 +57,9 @@ export async function requireCommentAccess(req, res, next) {
       });
     }
 
-    req.comment = comment;
-    req.workspace = { _id: comment.workspaceId };
-    req.membership = membership;
+    req.comment = serialize(comment);
+    req.workspace = { _id: comment.issue.workspaceId };
+    req.membership = serialize(membership);
     next();
   } catch (err) {
     next(err);

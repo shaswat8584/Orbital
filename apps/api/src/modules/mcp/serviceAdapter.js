@@ -5,32 +5,34 @@ import * as searchService from '../search/search.service.js';
 import * as issueService from '../issues/issue.service.js';
 import * as commentService from '../comments/comment.service.js';
 import * as labelService from '../labels/label.service.js';
-import { Membership } from '../memberships/membership.model.js';
-import { Issue } from '../issues/issue.model.js';
-import mongoose from 'mongoose';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 
 export function createServiceAdapter(user) {
+  const userId = user.id || user._id;
+
   async function assertWorkspaceAccess(workspaceId) {
-    const membership = await Membership.findOne({
-      workspaceId,
-      userId: user._id,
-      status: 'active',
+    const membership = await prisma.workspaceMembership.findFirst({
+      where: {
+        workspaceId,
+        userId,
+      },
     });
     if (!membership) {
       const error = new Error('You do not have access to this workspace');
       error.statusCode = 403;
       throw error;
     }
-    return membership;
+    return serialize(membership);
   }
 
   async function resolveIssueWithAccess(issueIdOrIdentifier) {
-    const isObjectId = mongoose.Types.ObjectId.isValid(issueIdOrIdentifier);
-    const query = isObjectId
-      ? { _id: issueIdOrIdentifier }
+    const isUUID = isValidUUID(issueIdOrIdentifier);
+    const where = isUUID
+      ? { id: issueIdOrIdentifier }
       : { identifier: issueIdOrIdentifier.toUpperCase() };
 
-    const issue = await Issue.findOne(query);
+    const issue = await prisma.issue.findFirst({ where });
     if (!issue) {
       const error = new Error('Issue not found');
       error.statusCode = 404;
@@ -38,12 +40,12 @@ export function createServiceAdapter(user) {
     }
 
     await assertWorkspaceAccess(issue.workspaceId);
-    return issue;
+    return serialize(issue);
   }
 
   return {
     async listWorkspaces() {
-      return workspaceService.listUserWorkspaces(user._id);
+      return workspaceService.listUserWorkspaces(userId);
     },
 
     async getWorkspace(workspaceId) {
@@ -69,11 +71,12 @@ export function createServiceAdapter(user) {
 
     async listProjects(workspaceId, params = {}) {
       await assertWorkspaceAccess(workspaceId);
-      return projectService.listWorkspaceProjects(workspaceId, params);
+      const res = await projectService.listProjects({ workspaceId, query: params });
+      return res.projects;
     },
 
     async getProject(projectId) {
-      const project = await projectService.getProjectById(projectId);
+      const project = await projectService.getProject(projectId);
       await assertWorkspaceAccess(project.workspaceId);
       return project;
     },
@@ -82,15 +85,19 @@ export function createServiceAdapter(user) {
       await assertWorkspaceAccess(workspaceId);
       return projectService.createProject({
         workspaceId,
-        creatorId: user._id,
+        createdBy: userId,
         data,
       });
     },
 
     async updateProject(projectId, data) {
-      const project = await projectService.getProjectById(projectId);
+      const project = await projectService.getProject(projectId);
       await assertWorkspaceAccess(project.workspaceId);
-      return projectService.updateProject(projectId, data);
+      return projectService.updateProject({
+        projectId,
+        workspaceId: project.workspaceId,
+        updates: data,
+      });
     },
 
     async search(workspaceId, query, type = 'all') {
@@ -100,15 +107,16 @@ export function createServiceAdapter(user) {
 
     async listIssues(workspaceId, params = {}) {
       await assertWorkspaceAccess(workspaceId);
-      return issueService.listIssues({
+      const res = await issueService.listIssues({
         workspaceId,
-        ...params,
+        filters: params,
       });
+      return res.data;
     },
 
     async getIssue(issueIdOrIdentifier) {
       const issue = await resolveIssueWithAccess(issueIdOrIdentifier);
-      return issueService.getIssueById(issue._id, issue.workspaceId);
+      return issueService.getIssueById(issue.id, issue.workspaceId);
     },
 
     async createIssue(workspaceId, data) {
@@ -116,31 +124,35 @@ export function createServiceAdapter(user) {
       return issueService.createIssue({
         workspaceId,
         teamId: data.teamId,
-        creatorId: user._id,
+        creatorId: userId,
         data,
       });
     },
 
     async updateIssue(issueIdOrIdentifier, updates) {
       const issue = await resolveIssueWithAccess(issueIdOrIdentifier);
-      return issueService.updateIssue(issue._id, issue.workspaceId, updates, user._id);
+      return issueService.updateIssue(issue.id, issue.workspaceId, updates, userId);
     },
 
     async deleteIssue(issueIdOrIdentifier) {
       const issue = await resolveIssueWithAccess(issueIdOrIdentifier);
-      return issueService.deleteIssue(issue._id, issue.workspaceId);
+      return issueService.deleteIssue(issue.id, issue.workspaceId);
     },
 
     async listComments(issueIdOrIdentifier) {
       const issue = await resolveIssueWithAccess(issueIdOrIdentifier);
-      return commentService.listIssueComments(issue._id);
+      return commentService.listIssueComments({
+        issueId: issue.id,
+        workspaceId: issue.workspaceId,
+      });
     },
 
     async addComment(issueIdOrIdentifier, body) {
       const issue = await resolveIssueWithAccess(issueIdOrIdentifier);
       return commentService.createComment({
-        issueId: issue._id,
-        authorId: user._id,
+        workspaceId: issue.workspaceId,
+        issueId: issue.id,
+        authorId: userId,
         body,
       });
     },
@@ -154,11 +166,9 @@ export function createServiceAdapter(user) {
       await assertWorkspaceAccess(workspaceId);
       return labelService.createLabel({
         workspaceId,
-        name: data.name,
-        color: data.color,
-        teamId: data.teamId,
+        createdBy: userId,
+        data,
       });
     },
   };
 }
-

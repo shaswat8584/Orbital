@@ -1,4 +1,5 @@
-import { SavedView } from './view.model.js';
+import prisma from '../../database/prisma.js';
+import { serialize } from '../../database/utils.js';
 import { validateFilters, validateSort } from './view.validation.js';
 
 export async function createSavedView({ workspaceId, ownerId, data }) {
@@ -6,38 +7,47 @@ export async function createSavedView({ workspaceId, ownerId, data }) {
   validateFilters(data.filters, scope);
   validateSort(data.sort);
 
-  const view = await SavedView.create({
-    workspaceId,
-    ownerId,
-    name: data.name.trim(),
-    scope,
-    filters: data.filters || {},
-    sort: data.sort || '-updatedAt',
-    visibleColumns: data.visibleColumns || [],
-    visibility: data.visibility || 'private',
+  const view = await prisma.savedView.create({
+    data: {
+      workspaceId,
+      userId: ownerId,
+      name: data.name.trim(),
+      scope,
+      filters: data.filters || {},
+      sort: data.sort || '-updatedAt',
+      visibility: data.visibility || 'private',
+    },
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
   });
 
-  const populated = await SavedView.findById(view._id).populate('ownerId', 'name email avatarUrl');
-  return populated.toJSON();
+  return formatView(view);
 }
 
 export async function listSavedViews({ workspaceId, userId, scope = 'issues' }) {
-  const query = {
-    workspaceId,
-    scope,
-    $or: [{ ownerId: userId }, { visibility: 'workspace' }],
-  };
+  const views = await prisma.savedView.findMany({
+    where: {
+      workspaceId,
+      scope,
+      OR: [{ userId }, { visibility: 'workspace' }],
+    },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
-  const views = await SavedView.find(query)
-    .sort('-createdAt')
-    .populate('ownerId', 'name email avatarUrl');
-
-  return views.map((v) => v.toJSON());
+  return views.map(formatView);
 }
 
 export async function getSavedView(viewId, workspaceId, userId) {
-  const view = await SavedView.findOne({ _id: viewId, workspaceId })
-    .populate('ownerId', 'name email avatarUrl');
+  const view = await prisma.savedView.findFirst({
+    where: { id: viewId, workspaceId },
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
   if (!view) {
     const error = new Error('Saved view not found');
@@ -46,19 +56,21 @@ export async function getSavedView(viewId, workspaceId, userId) {
     throw error;
   }
 
-  // If private view, check ownership
-  if (view.visibility === 'private' && view.ownerId._id.toString() !== userId.toString()) {
+  if (view.visibility === 'private' && view.userId !== userId) {
     const error = new Error('You do not have access to this private view');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;
   }
 
-  return view.toJSON();
+  return formatView(view);
 }
 
 export async function updateSavedView({ viewId, workspaceId, userId, userRole, updates }) {
-  const view = await SavedView.findOne({ _id: viewId, workspaceId });
+  const view = await prisma.savedView.findFirst({
+    where: { id: viewId, workspaceId },
+  });
+
   if (!view) {
     const error = new Error('Saved view not found');
     error.statusCode = 404;
@@ -66,8 +78,7 @@ export async function updateSavedView({ viewId, workspaceId, userId, userRole, u
     throw error;
   }
 
-  // Only the owner or a workspace admin/owner can update a saved view
-  const isOwner = view.ownerId.toString() === userId.toString();
+  const isOwner = view.userId === userId;
   const isAdmin = userRole === 'owner' || userRole === 'admin';
   if (!isOwner && !isAdmin) {
     const error = new Error('Only the view owner or workspace admin can update this view');
@@ -76,36 +87,42 @@ export async function updateSavedView({ viewId, workspaceId, userId, userRole, u
     throw error;
   }
 
+  const data = {};
+
   if (updates.filters !== undefined) {
     validateFilters(updates.filters, view.scope);
-    view.filters = updates.filters;
+    data.filters = updates.filters;
   }
 
   if (updates.sort !== undefined) {
     validateSort(updates.sort);
-    view.sort = updates.sort;
+    data.sort = updates.sort;
   }
 
   if (updates.name !== undefined) {
-    view.name = updates.name.trim();
+    data.name = updates.name.trim();
   }
 
   if (updates.visibility !== undefined) {
-    view.visibility = updates.visibility;
+    data.visibility = updates.visibility;
   }
 
-  if (updates.visibleColumns !== undefined) {
-    view.visibleColumns = updates.visibleColumns;
-  }
+  const updated = await prisma.savedView.update({
+    where: { id: viewId },
+    data,
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
-  await view.save();
-
-  const populated = await SavedView.findById(view._id).populate('ownerId', 'name email avatarUrl');
-  return populated.toJSON();
+  return formatView(updated);
 }
 
 export async function deleteSavedView({ viewId, workspaceId, userId, userRole }) {
-  const view = await SavedView.findOne({ _id: viewId, workspaceId });
+  const view = await prisma.savedView.findFirst({
+    where: { id: viewId, workspaceId },
+  });
+
   if (!view) {
     const error = new Error('Saved view not found');
     error.statusCode = 404;
@@ -113,7 +130,7 @@ export async function deleteSavedView({ viewId, workspaceId, userId, userRole })
     throw error;
   }
 
-  const isOwner = view.ownerId.toString() === userId.toString();
+  const isOwner = view.userId === userId;
   const isAdmin = userRole === 'owner' || userRole === 'admin';
   if (!isOwner && !isAdmin) {
     const error = new Error('Only the view owner or workspace admin can delete this view');
@@ -122,6 +139,15 @@ export async function deleteSavedView({ viewId, workspaceId, userId, userRole })
     throw error;
   }
 
-  await SavedView.deleteOne({ _id: view._id });
+  await prisma.savedView.delete({
+    where: { id: viewId },
+  });
+
   return { success: true };
+}
+
+function formatView(v) {
+  const s = serialize(v);
+  s.ownerId = s.user;
+  return s;
 }

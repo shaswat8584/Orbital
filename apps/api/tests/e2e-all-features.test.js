@@ -2,17 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { Issue } from '../src/modules/issues/issue.model.js';
-import { Project } from '../src/modules/projects/project.model.js';
-import { Label } from '../src/modules/labels/label.model.js';
-import { Comment } from '../src/modules/comments/comment.model.js';
-import { Activity } from '../src/modules/activities/activity.model.js';
-import { SavedView } from '../src/modules/views/view.model.js';
-import { Notification } from '../src/modules/notifications/notification.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('End-to-End Complete Functionality Audit', () => {
   let ownerAgent;
@@ -35,21 +25,12 @@ describe('End-to-End Complete Functionality Audit', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^e2e_/ } });
     if (workspace?.id) {
-      await Promise.all([
-        Workspace.findByIdAndDelete(workspace.id),
-        Membership.deleteMany({ workspaceId: workspace.id }),
-        Team.deleteMany({ workspaceId: workspace.id }),
-        Issue.deleteMany({ workspaceId: workspace.id }),
-        Project.deleteMany({ workspaceId: workspace.id }),
-        Label.deleteMany({ workspaceId: workspace.id }),
-        Comment.deleteMany({ workspaceId: workspace.id }),
-        Activity.deleteMany({ workspaceId: workspace.id }),
-        SavedView.deleteMany({ workspaceId: workspace.id }),
-        Notification.deleteMany({ workspaceId: workspace.id }),
-      ]);
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'e2e_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 

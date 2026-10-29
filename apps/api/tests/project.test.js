@@ -2,12 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { Issue } from '../src/modules/issues/issue.model.js';
-import { Project } from '../src/modules/projects/project.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Project Management & Progress Calculation', () => {
   let memberAgent;
@@ -74,21 +69,15 @@ describe('Project Management & Progress Calculation', () => {
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^proj_test_/ } });
     if (workspace?.id) {
-      await Workspace.findByIdAndDelete(workspace.id);
-      await Membership.deleteMany({ workspaceId: workspace.id });
-      await Team.deleteMany({ workspaceId: workspace.id });
-      await Issue.deleteMany({ workspaceId: workspace.id });
-      await Project.deleteMany({ workspaceId: workspace.id });
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
     if (otherWorkspace?.id) {
-      await Workspace.findByIdAndDelete(otherWorkspace.id);
-      await Membership.deleteMany({ workspaceId: otherWorkspace.id });
-      await Team.deleteMany({ workspaceId: otherWorkspace.id });
-      await Issue.deleteMany({ workspaceId: otherWorkspace.id });
-      await Project.deleteMany({ workspaceId: otherWorkspace.id });
+      await prisma.workspace.delete({ where: { id: otherWorkspace.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'proj_test_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 
@@ -237,7 +226,7 @@ describe('Project Management & Progress Calculation', () => {
 
   it('enforces deletion policy: unlinks associated issues when project is deleted', async () => {
     // Verify issues currently have testProject.id
-    const issuesBefore = await Issue.find({ projectId: testProject.id });
+    const issuesBefore = await prisma.issue.findMany({ where: { projectId: testProject.id } });
     expect(issuesBefore.length).toBe(3);
 
     // Delete project
@@ -249,8 +238,10 @@ describe('Project Management & Progress Calculation', () => {
     expect(getRes.status).toBe(404);
 
     // Verify issues still exist but now have projectId === null
-    const issuesAfter = await Issue.find({
-      _id: { $in: issuesBefore.map((i) => i._id) },
+    const issuesAfter = await prisma.issue.findMany({
+      where: {
+        id: { in: issuesBefore.map((i) => i.id) },
+      },
     });
     expect(issuesAfter.length).toBe(3);
     issuesAfter.forEach((issue) => {

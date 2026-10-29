@@ -2,8 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { ApiKey } from '../src/modules/apiKeys/apiKey.model.js';
+import prisma from '../src/database/prisma.js';
 import { createApiKey } from '../src/modules/apiKeys/apiKey.service.js';
 
 describe('MCP SSE Remote Transport Endpoint', () => {
@@ -13,23 +12,23 @@ describe('MCP SSE Remote Transport Endpoint', () => {
   beforeAll(async () => {
     await connectDB();
 
-    user = await User.create({
-      name: 'MCP SSE Tester',
-      email: `mcp_sse_${Date.now()}@orbital.local`,
-      passwordHash: await User.hashPassword('StrongPassword123!'),
+    user = await prisma.user.create({
+      data: {
+        name: 'MCP SSE Tester',
+        email: `mcp_sse_${Date.now()}@orbital.local`,
+      },
     });
 
     const keyResult = await createApiKey({
-      userId: user._id,
+      userId: user.id,
       name: 'SSE Test Key',
     });
     rawKey = keyResult.rawKey;
   });
 
   afterAll(async () => {
-    if (user?._id) {
-      await User.findByIdAndDelete(user._id);
-      await ApiKey.deleteMany({ userId: user._id });
+    if (user?.id) {
+      await prisma.user.delete({ where: { id: user.id } }).catch(() => {});
     }
     await disconnectDB();
   });

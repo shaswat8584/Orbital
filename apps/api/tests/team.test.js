@@ -2,11 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
-import { User } from '../src/modules/users/user.model.js';
-import { Workspace } from '../src/modules/workspaces/workspace.model.js';
-import { Membership } from '../src/modules/memberships/membership.model.js';
-import { Team } from '../src/modules/teams/team.model.js';
-import { TeamMembership } from '../src/modules/teams/teamMembership.model.js';
+import prisma from '../src/database/prisma.js';
 
 describe('Team & Workflow Status Management', () => {
   let ownerAgent;
@@ -59,22 +55,22 @@ describe('Team & Workflow Status Management', () => {
     workspace = wsRes.body.data.workspace;
 
     // 5. Add colleague to workspace
-    await Membership.create({
-      workspaceId: workspace.id,
-      userId: memberUser.id,
-      role: 'member',
-      status: 'active',
+    await prisma.workspaceMembership.create({
+      data: {
+        workspaceId: workspace.id,
+        userId: memberUser.id,
+        role: 'member',
+      },
     });
   });
 
   afterAll(async () => {
-    await User.deleteMany({ email: { $regex: /^team_test_/ } });
     if (workspace?.id) {
-      await Workspace.findByIdAndDelete(workspace.id);
-      await Membership.deleteMany({ workspaceId: workspace.id });
-      await Team.deleteMany({ workspaceId: workspace.id });
-      await TeamMembership.deleteMany({ workspaceId: workspace.id });
+      await prisma.workspace.delete({ where: { id: workspace.id } }).catch(() => {});
     }
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: 'team_test_' } },
+    }).catch(() => {});
     await disconnectDB();
   });
 

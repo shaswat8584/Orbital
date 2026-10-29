@@ -1,10 +1,18 @@
-import { Comment } from './comment.model.js';
-import { Issue } from '../issues/issue.model.js';
+import prisma from '../../database/prisma.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 
 export async function createComment({ workspaceId, issueId, authorId, body }) {
-  const issue = await Issue.findOne({ _id: issueId, workspaceId });
+  const isUUID = isValidUUID(issueId);
+  const issueWhere = isUUID
+    ? { id: issueId, workspaceId }
+    : { identifier: issueId.toUpperCase(), workspaceId };
+
+  const issue = await prisma.issue.findFirst({
+    where: issueWhere,
+  });
+
   if (!issue) {
     const error = new Error('Issue not found in this workspace');
     error.statusCode = 404;
@@ -12,44 +20,50 @@ export async function createComment({ workspaceId, issueId, authorId, body }) {
     throw error;
   }
 
-  const comment = await Comment.create({
-    workspaceId,
-    issueId,
-    authorId,
-    body: body.trim(),
+  const comment = await prisma.comment.create({
+    data: {
+      issueId: issue.id,
+      userId: authorId,
+      body: body.trim(),
+    },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
   });
 
   // Record audit activity
   await recordActivity({
     workspaceId,
-    issueId,
+    issueId: issue.id,
     actorId: authorId,
     action: 'comment.created',
     changes: {
-      commentId: comment._id.toString(),
+      commentId: comment.id,
       preview: body.trim().slice(0, 80),
     },
   });
 
   // Notify assignee if not the author
-  if (issue.assigneeId && issue.assigneeId.toString() !== authorId.toString()) {
+  if (issue.assigneeId && issue.assigneeId !== authorId) {
     await createNotification({
       workspaceId,
       recipientId: issue.assigneeId,
       actorId: authorId,
       type: 'comment.created',
       resourceType: 'comment',
-      resourceId: comment._id,
+      resourceId: comment.id,
       title: `New comment on ${issue.identifier}`,
       body: body.trim().slice(0, 100),
     });
   }
 
-  // Notify creator if not the author and not already notified as assignee
+  // Notify creator if not the author and not already notified
   if (
     issue.creatorId &&
-    issue.creatorId.toString() !== authorId.toString() &&
-    issue.creatorId.toString() !== issue.assigneeId?.toString()
+    issue.creatorId !== authorId &&
+    issue.creatorId !== issue.assigneeId
   ) {
     await createNotification({
       workspaceId,
@@ -57,31 +71,49 @@ export async function createComment({ workspaceId, issueId, authorId, body }) {
       actorId: authorId,
       type: 'comment.created',
       resourceType: 'comment',
-      resourceId: comment._id,
+      resourceId: comment.id,
       title: `New comment on ${issue.identifier}`,
       body: body.trim().slice(0, 100),
     });
   }
 
-  const populated = await Comment.findById(comment._id).populate(
-    'authorId',
-    'name email avatarUrl'
-  );
-
-  return populated.toJSON();
+  return formatComment(comment);
 }
 
 export async function listIssueComments({ issueId, workspaceId }) {
-  const comments = await Comment.find({ issueId, workspaceId })
-    .sort({ createdAt: 1 })
-    .populate('authorId', 'name email avatarUrl');
+  const isUUID = isValidUUID(issueId);
+  const issueWhere = isUUID
+    ? { id: issueId, workspaceId }
+    : { identifier: issueId.toUpperCase(), workspaceId };
 
-  return comments.map((c) => c.toJSON());
+  const issue = await prisma.issue.findFirst({ where: issueWhere });
+  if (!issue) {
+    return [];
+  }
+
+  const comments = await prisma.comment.findMany({
+    where: { issueId: issue.id },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true, avatarUrl: true },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  return comments.map(formatComment);
 }
 
 export async function updateComment({ commentId, workspaceId, userId, userRole, body }) {
-  const comment = await Comment.findOne({ _id: commentId, workspaceId });
-  if (!comment) {
+  const comment = await prisma.comment.findUnique({
+    where: { id: commentId },
+    include: {
+      issue: true,
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
+
+  if (!comment || comment.issue.workspaceId !== workspaceId) {
     const error = new Error('Comment not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
@@ -95,50 +127,66 @@ export async function updateComment({ commentId, workspaceId, userId, userRole, 
     throw error;
   }
 
-  const isAuthor = comment.authorId.toString() === userId.toString();
+  const isAuthor = comment.userId === userId;
   const isAdmin = ['owner', 'admin'].includes(userRole);
 
   if (!isAuthor && !isAdmin) {
-    const error = new Error('You are not authorized to edit this comment');
+    const error = new Error('You do not have permission to edit this comment');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;
   }
 
-  comment.body = body.trim();
-  await comment.save();
+  const updated = await prisma.comment.update({
+    where: { id: commentId },
+    data: { body: body.trim() },
+    include: {
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+    },
+  });
 
-  const populated = await Comment.findById(comment._id).populate(
-    'authorId',
-    'name email avatarUrl'
-  );
-
-  return populated.toJSON();
+  return formatComment(updated);
 }
 
 export async function deleteComment({ commentId, workspaceId, userId, userRole }) {
-  const comment = await Comment.findOne({ _id: commentId, workspaceId });
-  if (!comment) {
+  const comment = await prisma.comment.findUnique({
+    where: { id: commentId },
+    include: { issue: true },
+  });
+
+  if (!comment || comment.issue.workspaceId !== workspaceId) {
     const error = new Error('Comment not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
 
-  const isAuthor = comment.authorId.toString() === userId.toString();
+  const isAuthor = comment.userId === userId;
   const isAdmin = ['owner', 'admin'].includes(userRole);
 
   if (!isAuthor && !isAdmin) {
-    const error = new Error('You are not authorized to delete this comment');
+    const error = new Error('You do not have permission to delete this comment');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;
   }
 
-  // Soft deletion: scrub body and set deletedAt
-  comment.deletedAt = new Date();
-  comment.body = '[This comment has been deleted]';
-  await comment.save();
+  await prisma.comment.update({
+    where: { id: commentId },
+    data: { deletedAt: new Date() },
+  });
 
-  return { success: true, message: 'Comment deleted' };
+  return { success: true };
+}
+
+function formatComment(comment) {
+  const s = serialize(comment);
+  if (s.user && !s.authorId) s.authorId = s.user;
+  if (s.deletedAt) {
+    s.body = '[This comment has been deleted]';
+    s.isDeleted = true;
+  } else {
+    s.isDeleted = false;
+  }
+  return s;
 }

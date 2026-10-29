@@ -17,8 +17,10 @@ export async function register(req, res, next) {
 
     const user = await authService.registerUser(parseResult.data);
 
-    // Establish session
-    req.session.userId = user.id;
+    // Establish session (if session middleware is used)
+    if (req.session) {
+      req.session.userId = user.id;
+    }
 
     res.status(201).json({
       data: { user },
@@ -43,35 +45,48 @@ export async function login(req, res, next) {
 
     const user = await authService.loginUser(parseResult.data);
 
-    // Regenerate session to prevent session fixation, then assign userId
-    req.session.regenerate((err) => {
-      if (err) return next(err);
-      req.session.userId = user.id;
+    if (req.session && req.session.regenerate) {
+      req.session.regenerate((err) => {
+        if (err) return next(err);
+        req.session.userId = user.id;
+        res.json({
+          data: { user },
+        });
+      });
+    } else {
       res.json({
         data: { user },
       });
-    });
+    }
   } catch (err) {
     next(err);
   }
 }
 
 export async function logout(req, res, next) {
-  req.session.destroy((err) => {
-    if (err) return next(err);
-    res.clearCookie(env.SESSION_COOKIE_NAME);
+  if (req.session && req.session.destroy) {
+    req.session.destroy((err) => {
+      if (err) return next(err);
+      res.clearCookie(env.SESSION_COOKIE_NAME);
+      res.json({
+        data: {
+          message: 'Successfully logged out',
+        },
+      });
+    });
+  } else {
     res.json({
       data: {
         message: 'Successfully logged out',
       },
     });
-  });
+  }
 }
 
 export async function getMe(req, res) {
   res.json({
     data: {
-      user: req.user.toJSON(),
+      user: req.user,
     },
   });
 }
@@ -89,7 +104,8 @@ export async function updateMe(req, res, next) {
       });
     }
 
-    const user = await authService.updateUserProfile(req.user._id, parseResult.data);
+    const userId = req.user.id || req.user._id;
+    const user = await authService.updateUserProfile(userId, parseResult.data);
     res.json({
       data: { user },
     });
