@@ -20,11 +20,12 @@ import { IssuesMainView } from '../issues/IssuesMainView.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export function TeamDetailView() {
-  const { teamId, tab } = useParams();
+  const { workspaceSlug, teamKey, teamId, tab } = useParams();
   const navigate = useNavigate();
   const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
-  const activeTab = tab || 'issues'; // 'issues' | 'statuses' | 'members' | 'settings'
+  const resolvedTeamParam = teamKey || teamId;
+  const activeTab = tab === 'all' ? 'issues' : (tab || 'issues'); // 'issues' | 'overview' | 'statuses' | 'members' | 'settings'
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -48,17 +49,20 @@ export function TeamDetailView() {
 
   const [error, setError] = useState(null);
 
-  // Auto-select team from URL parameter if not currently selected
+  // Auto-select team from URL parameter (key or id)
   useEffect(() => {
-    if (teamId && teams && teams.length > 0) {
-      if (currentTeam?.id !== teamId) {
-        const found = teams.find((t) => t.id === teamId);
+    if (resolvedTeamParam && teams && teams.length > 0) {
+      const normalizedParam = resolvedTeamParam.toUpperCase();
+      if (currentTeam?.key?.toUpperCase() !== normalizedParam && currentTeam?.id !== resolvedTeamParam) {
+        const found = teams.find(
+          (t) => t.key?.toUpperCase() === normalizedParam || t.id === resolvedTeamParam
+        );
         if (found) {
           selectTeam(found);
         }
       }
     }
-  }, [teamId, teams, currentTeam?.id, selectTeam]);
+  }, [resolvedTeamParam, teams, currentTeam, selectTeam]);
 
   // Initialize data when team changes
   useEffect(() => {
@@ -210,7 +214,11 @@ export function TeamDetailView() {
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 mt-6 border-b border-border -mb-6 -mx-6 px-6">
           <button
-            onClick={() => navigate(`/teams/${teamId}`)}
+            onClick={() => {
+              const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+              const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+              navigate(`/${wsSlug}/team/${tKey}/all`);
+            }}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'issues'
                 ? 'border-accent text-accent'
@@ -222,7 +230,27 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => navigate(`/teams/${teamId}/statuses`)}
+            onClick={() => {
+              const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+              const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+              navigate(`/${wsSlug}/team/${tKey}/overview`);
+            }}
+            className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
+              activeTab === 'overview'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Overview</span>
+          </button>
+
+          <button
+            onClick={() => {
+              const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+              const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+              navigate(`/${wsSlug}/team/${tKey}/statuses`);
+            }}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'statuses'
                 ? 'border-accent text-accent'
@@ -234,7 +262,11 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => navigate(`/teams/${teamId}/members`)}
+            onClick={() => {
+              const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+              const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+              navigate(`/${wsSlug}/team/${tKey}/members`);
+            }}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'members'
                 ? 'border-accent text-accent'
@@ -246,7 +278,11 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => navigate(`/teams/${teamId}/settings`)}
+            onClick={() => {
+              const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+              const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+              navigate(`/${wsSlug}/team/${tKey}/settings`);
+            }}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'settings'
                 ? 'border-accent text-accent'
@@ -268,7 +304,59 @@ export function TeamDetailView() {
       {/* Tab 0: Team Issues */}
       {activeTab === 'issues' && (
         <div className="pt-2">
-          <IssuesMainView scope="team" teamId={teamId} />
+          <IssuesMainView scope="team" teamId={currentTeam?.id || resolvedTeamParam} />
+        </div>
+      )}
+
+      {/* Tab: Team Overview */}
+      {activeTab === 'overview' && (
+        <div className="bg-surface border border-border rounded-lg p-6 space-y-6">
+          <div>
+            <h2 className="text-sm font-semibold text-text-primary">Team Overview</h2>
+            <p className="text-xs text-text-muted mt-1">
+              {currentTeam?.description || 'No description provided for this team.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
+              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Team Key</span>
+              <p className="text-lg font-mono font-bold text-accent">{currentTeam?.key || '---'}</p>
+            </div>
+            <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
+              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Members</span>
+              <p className="text-lg font-bold text-text-primary">{members.length || currentTeam?.memberCount || 0}</p>
+            </div>
+            <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
+              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Workflow Phases</span>
+              <p className="text-lg font-bold text-text-primary">{statuses.length || 5}</p>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center gap-3">
+            <button
+              onClick={() => {
+                const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+                const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+                navigate(`/${wsSlug}/team/${tKey}/all`);
+              }}
+              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors"
+            >
+              <ListTodo className="w-3.5 h-3.5" />
+              <span>View Team Issues</span>
+            </button>
+            <button
+              onClick={() => {
+                const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+                const tKey = currentTeam?.key || resolvedTeamParam || 'team';
+                navigate(`/${wsSlug}/team/${tKey}/members`);
+              }}
+              className="h-8 px-3 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center gap-2 transition-colors"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Manage Members</span>
+            </button>
+          </div>
         </div>
       )}
 

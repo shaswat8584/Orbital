@@ -59,23 +59,25 @@ export function AppShell({
 
   const currentActiveSection = activeSection || (() => {
     const p = location.pathname;
-    if (p.startsWith('/my-issues')) return 'my-issues';
-    if (p.startsWith('/issues')) return 'issues';
-    if (p.startsWith('/teams')) return p === '/teams' ? 'teams' : 'team-detail';
-    if (p.startsWith('/projects')) return 'projects';
-    if (p.startsWith('/members')) return 'members';
-    if (p.startsWith('/settings')) return 'settings';
-    if (p.startsWith('/profile')) return 'profile';
+    if (p.includes('/my-issues')) return 'my-issues';
+    if (p.includes('/team/')) return 'team-detail';
+    if (p.includes('/issues') || p.endsWith('/all')) return 'issues';
+    if (p.includes('/projects')) return 'projects';
+    if (p.includes('/members')) return 'members';
+    if (p.includes('/settings')) return 'settings';
+    if (p.includes('/profile')) return 'profile';
     return 'overview';
   })();
 
+  const wsSlug = currentWorkspace?.slug || 'workspace';
+
   const navItems = [
     { id: 'inbox', path: null, label: 'Inbox', icon: Inbox, count: unreadNotificationsCount },
-    { id: 'my-issues', path: '/my-issues', label: 'My Issues', icon: CheckCircle },
-    { id: 'issues', path: '/issues', label: 'All Issues', icon: ListTodo },
-    { id: 'projects', path: '/projects', label: 'Projects', icon: FolderKanban },
-    { id: 'members', path: '/members', label: 'Workspace Members', icon: Users },
-    { id: 'settings', path: '/settings', label: 'Workspace Settings', icon: Settings },
+    { id: 'my-issues', path: `/${wsSlug}/my-issues`, label: 'My Issues', icon: CheckCircle },
+    { id: 'issues', path: `/${wsSlug}/issues`, label: 'All Issues', icon: ListTodo },
+    { id: 'projects', path: `/${wsSlug}/projects`, label: 'Projects', icon: FolderKanban },
+    { id: 'members', path: `/${wsSlug}/members`, label: 'Workspace Members', icon: Users },
+    { id: 'settings', path: `/${wsSlug}/settings`, label: 'Workspace Settings', icon: Settings },
   ];
 
   return (
@@ -137,6 +139,7 @@ export function AppShell({
                           onClick={() => {
                             selectWorkspace(ws);
                             setWorkspaceMenuOpen(false);
+                            navigate(`/${ws.slug}`);
                           }}
                           className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-primary transition-colors"
                         >
@@ -304,10 +307,11 @@ export function AppShell({
                 key={team.id}
                 onClick={() => {
                   selectTeam(team);
+                  const targetPath = `/${wsSlug}/team/${team.key}/all`;
                   if (onNavigate) {
-                    onNavigate(`/teams/${team.id}`);
+                    onNavigate(targetPath);
                   } else {
-                    navigate(`/teams/${team.id}`);
+                    navigate(targetPath);
                   }
                   setMobileOpen(false);
                 }}
@@ -315,7 +319,9 @@ export function AppShell({
                 className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                   sidebarCollapsed ? 'justify-center' : 'justify-start'
                 } ${
-                  currentActiveSection === 'team-detail' && currentTeam?.id === team.id
+                  currentActiveSection === 'team-detail' &&
+                  (currentTeam?.id === team.id ||
+                    location.pathname.toLowerCase().includes(`/team/${team.key.toLowerCase()}`))
                     ? 'bg-surface-active text-text-primary font-medium'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
@@ -335,10 +341,11 @@ export function AppShell({
             <div className="flex items-center justify-between p-1.5 rounded-md bg-surface-hover/50 border border-border">
               <div
                 onClick={() => {
+                  const targetPath = `/${wsSlug}/profile`;
                   if (onNavigate) {
-                    onNavigate('profile');
+                    onNavigate(targetPath);
                   } else {
-                    navigate('/profile');
+                    navigate(targetPath);
                   }
                   setMobileOpen(false);
                 }}

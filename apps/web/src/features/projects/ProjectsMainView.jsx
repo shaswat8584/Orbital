@@ -10,11 +10,12 @@ import { IssueCreateModal } from '../issues/IssueCreateModal.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export function ProjectsMainView() {
-  const { projectId } = useParams();
+  const { workspaceSlug, teamKey, teamId, projectId } = useParams();
   const navigate = useNavigate();
   const { currentWorkspace } = useWorkspace();
   const { teams } = useTeam();
   const { refreshIssues } = useIssues();
+  const resolvedTeamParam = teamKey || teamId;
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +31,19 @@ export function ProjectsMainView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
+
+  // Sync selectedTeamId when accessed from a team-scoped route (e.g. /:workspaceSlug/team/:teamKey/projects/all)
+  useEffect(() => {
+    if (resolvedTeamParam && teams && teams.length > 0) {
+      const normalized = resolvedTeamParam.toUpperCase();
+      const matched = teams.find(
+        (t) => t.key?.toUpperCase() === normalized || t.id === resolvedTeamParam
+      );
+      if (matched) {
+        setSelectedTeamId(matched.id);
+      }
+    }
+  }, [resolvedTeamParam, teams]);
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
