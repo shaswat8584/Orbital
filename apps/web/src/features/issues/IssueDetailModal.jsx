@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Trash2, Loader2, Check } from 'lucide-react';
+import { X, Trash2, Loader2, Check, Link2 } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -25,6 +25,7 @@ export function IssueDetailModal({ issue, onClose }) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -122,15 +123,45 @@ export function IssueDetailModal({ issue, onClose }) {
     }
   };
 
+  const handleCopyLink = () => {
+    const url = `${window.location.origin}/issues/${issue.identifier || issue.id}`;
+    if (window.navigator?.clipboard?.writeText) {
+      window.navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
       <div className="bg-surface border border-border rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl relative animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Top Header */}
         <div className="h-12 border-b border-border px-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
-              {issue.identifier}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
+                {issue.identifier}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded text-text-muted hover:text-text-primary hover:bg-surface-hover border border-transparent hover:border-border transition-all"
+                title="Copy issue link"
+                aria-label="Copy issue link"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3 h-3 text-success" />
+                    <span className="text-success text-[10px] font-medium">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-3 h-3 opacity-70" />
+                    <span className="text-[10px]">Copy link</span>
+                  </>
+                )}
+              </button>
+            </div>
             <span className="text-xs text-text-muted">{team?.name || 'Issue Details'}</span>
             {saving && (
               <span className="flex items-center gap-1 text-[11px] text-text-muted">

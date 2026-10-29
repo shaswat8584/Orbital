@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   List,
   LayoutGrid,
@@ -21,6 +22,8 @@ import { LabelManagerModal } from '../labels/LabelManagerModal.jsx';
 import { SavedViewSelector } from './SavedViewSelector.jsx';
 
 export function IssuesMainView({ scope = 'all' }) {
+  const { issueIdentifier } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
   const { teams, currentTeam, setCurrentTeam } = useTeam();
@@ -60,6 +63,50 @@ export function IssuesMainView({ scope = 'all' }) {
   useEffect(() => {
     loadLabels();
   }, [loadLabels]);
+
+  // Synchronize URL issueIdentifier with activeIssue
+  useEffect(() => {
+    if (issueIdentifier) {
+      const idUpper = issueIdentifier.toUpperCase();
+      if (
+        activeIssue?.identifier?.toUpperCase() === idUpper ||
+        activeIssue?.id === issueIdentifier ||
+        activeIssue?._id === issueIdentifier
+      ) {
+        return;
+      }
+
+      const found = issues.find(
+        (i) =>
+          i.identifier?.toUpperCase() === idUpper ||
+          i.id === issueIdentifier ||
+          i._id === issueIdentifier
+      );
+
+      if (found) {
+        setActiveIssue(found);
+      } else {
+        let isMounted = true;
+        api
+          .get(`/issues/${issueIdentifier}`)
+          .then((res) => {
+            const issueData = res?.issue || res;
+            if (isMounted && issueData) {
+              setActiveIssue(issueData);
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to load issue by deep-link:', err);
+          });
+
+        return () => {
+          isMounted = false;
+        };
+      }
+    } else if (!issueIdentifier && activeIssue) {
+      setActiveIssue(null);
+    }
+  }, [issueIdentifier, issues, activeIssue, setActiveIssue]);
 
   // Handle "my-issues" scope
   useEffect(() => {
@@ -302,7 +349,10 @@ export function IssuesMainView({ scope = 'all' }) {
       {activeIssue && (
         <IssueDetailModal
           issue={activeIssue}
-          onClose={() => setActiveIssue(null)}
+          onClose={() => {
+            setActiveIssue(null);
+            navigate(scope === 'my-issues' ? '/my-issues' : '/issues');
+          }}
         />
       )}
 

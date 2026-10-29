@@ -8,15 +8,24 @@ import { ProjectDetailView } from './ProjectDetailView.jsx';
 import { ProjectModal } from './ProjectModal.jsx';
 import { IssueDetailModal } from '../issues/IssueDetailModal.jsx';
 import { IssueCreateModal } from '../issues/IssueCreateModal.jsx';
+import { useParams, useNavigate } from 'react-router-dom';
 
 export function ProjectsMainView() {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
   const { currentWorkspace } = useWorkspace();
   const { teams } = useTeam();
   const { refreshIssues } = useIssues();
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [selectedProjectId, setSelectedProjectId] = useState(projectId || null);
+
+  useEffect(() => {
+    if (projectId) {
+      setSelectedProjectId(projectId);
+    }
+  }, [projectId]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,6 +71,7 @@ export function ProjectsMainView() {
           projectId={selectedProjectId}
           onBack={() => {
             setSelectedProjectId(null);
+            navigate('/projects');
             loadProjects();
           }}
           onOpenIssue={handleOpenIssue}
@@ -78,7 +88,10 @@ export function ProjectsMainView() {
           onSelectStatus={setSelectedStatus}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          onOpenProject={(id) => setSelectedProjectId(id)}
+          onOpenProject={(id) => {
+            setSelectedProjectId(id);
+            navigate(`/projects/${id}`);
+          }}
           onNewProject={() => setIsCreateModalOpen(true)}
         />
       )}

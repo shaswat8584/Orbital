@@ -27,13 +27,16 @@ import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
 import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
 import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 export function AppShell({
-  activeSection = 'overview',
+  activeSection,
   onNavigate,
   unreadNotificationsCount = 0,
   children,
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { user, logout } = useAuth();
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { teams, currentTeam, selectTeam } = useTeam();
@@ -54,13 +57,25 @@ export function AppShell({
     localStorage.setItem('orbital-theme', nextTheme);
   };
 
+  const currentActiveSection = activeSection || (() => {
+    const p = location.pathname;
+    if (p.startsWith('/my-issues')) return 'my-issues';
+    if (p.startsWith('/issues')) return 'issues';
+    if (p.startsWith('/teams')) return p === '/teams' ? 'teams' : 'team-detail';
+    if (p.startsWith('/projects')) return 'projects';
+    if (p.startsWith('/members')) return 'members';
+    if (p.startsWith('/settings')) return 'settings';
+    if (p.startsWith('/profile')) return 'profile';
+    return 'overview';
+  })();
+
   const navItems = [
-    { id: 'inbox', label: 'Inbox', icon: Inbox, count: unreadNotificationsCount },
-    { id: 'my-issues', label: 'My Issues', icon: CheckCircle },
-    { id: 'issues', label: 'All Issues', icon: ListTodo },
-    { id: 'projects', label: 'Projects', icon: FolderKanban },
-    { id: 'members', label: 'Workspace Members', icon: Users },
-    { id: 'settings', label: 'Workspace Settings', icon: Settings },
+    { id: 'inbox', path: null, label: 'Inbox', icon: Inbox, count: unreadNotificationsCount },
+    { id: 'my-issues', path: '/my-issues', label: 'My Issues', icon: CheckCircle },
+    { id: 'issues', path: '/issues', label: 'All Issues', icon: ListTodo },
+    { id: 'projects', path: '/projects', label: 'Projects', icon: FolderKanban },
+    { id: 'members', path: '/members', label: 'Workspace Members', icon: Users },
+    { id: 'settings', path: '/settings', label: 'Workspace Settings', icon: Settings },
   ];
 
   return (
@@ -224,12 +239,16 @@ export function AppShell({
           <nav className="px-2 py-1 space-y-0.5">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = activeSection === item.id;
+              const isActive = currentActiveSection === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => {
-                    onNavigate && onNavigate(item.id);
+                    if (onNavigate) {
+                      onNavigate(item.id);
+                    } else if (item.path) {
+                      navigate(item.path);
+                    }
                     setMobileOpen(false);
                   }}
                   title={sidebarCollapsed ? item.label : undefined}
@@ -285,14 +304,18 @@ export function AppShell({
                 key={team.id}
                 onClick={() => {
                   selectTeam(team);
-                  if (onNavigate) onNavigate('team-detail');
+                  if (onNavigate) {
+                    onNavigate(`/teams/${team.id}`);
+                  } else {
+                    navigate(`/teams/${team.id}`);
+                  }
                   setMobileOpen(false);
                 }}
                 title={sidebarCollapsed ? `${team.key} • ${team.name}` : undefined}
                 className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                   sidebarCollapsed ? 'justify-center' : 'justify-start'
                 } ${
-                  activeSection === 'team-detail' && currentTeam?.id === team.id
+                  currentActiveSection === 'team-detail' && currentTeam?.id === team.id
                     ? 'bg-surface-active text-text-primary font-medium'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
@@ -312,7 +335,11 @@ export function AppShell({
             <div className="flex items-center justify-between p-1.5 rounded-md bg-surface-hover/50 border border-border">
               <div
                 onClick={() => {
-                  onNavigate('profile');
+                  if (onNavigate) {
+                    onNavigate('profile');
+                  } else {
+                    navigate('/profile');
+                  }
                   setMobileOpen(false);
                 }}
                 title="View profile settings"

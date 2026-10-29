@@ -17,9 +17,11 @@ import { api } from '../../lib/apiClient.js';
 import { useTeam } from './TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { IssuesMainView } from '../issues/IssuesMainView.jsx';
+import { useParams } from 'react-router-dom';
 
 export function TeamDetailView() {
-  const { currentTeam, refreshCurrentTeam, deleteTeam } = useTeam();
+  const { teamId } = useParams();
+  const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
   const [activeTab, setActiveTab] = useState('issues'); // 'issues' | 'statuses' | 'members' | 'settings'
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -44,6 +46,18 @@ export function TeamDetailView() {
   const [settingsSuccess, setSettingsSuccess] = useState(false);
 
   const [error, setError] = useState(null);
+
+  // Auto-select team from URL parameter if not currently selected
+  useEffect(() => {
+    if (teamId && teams && teams.length > 0) {
+      if (!currentTeam || currentTeam.id !== teamId) {
+        const found = teams.find((t) => t.id === teamId);
+        if (found) {
+          selectTeam(found);
+        }
+      }
+    }
+  }, [teamId, teams, currentTeam, selectTeam]);
 
   // Initialize data when team changes
   useEffect(() => {

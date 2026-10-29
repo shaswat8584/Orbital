@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
@@ -16,7 +17,6 @@ import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
 import { ProjectsMainView } from '../features/projects/ProjectsMainView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 import { NotificationInboxModal } from '../features/notifications/NotificationInboxModal.jsx';
-import { IssueDetailModal } from '../features/issues/IssueDetailModal.jsx';
 import { AcceptInviteView } from '../features/workspace/AcceptInviteView.jsx';
 import { api } from '../lib/apiClient.js';
 
@@ -24,12 +24,13 @@ function MainApp() {
   const { user, loading: authLoading, logout } = useAuth();
   const { workspaces, currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
   const { setCreateModalOpen } = useIssues();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
-  const [activeSection, setActiveSection] = useState('overview');
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [activeModalIssue, setActiveModalIssue] = useState(null);
   const [pendingInviteToken, setPendingInviteToken] = useState(() => {
     try {
       const params = new window.URLSearchParams(window.location.search);
@@ -46,6 +47,51 @@ function MainApp() {
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
   const [pendingInvites, setPendingInvites] = useState([]);
   const [invitePreview, setInvitePreview] = useState(null);
+
+  // Derive active section for sidebar highlighting from URL pathname
+  const getActiveSectionFromPath = (pathname) => {
+    if (pathname.startsWith('/my-issues')) return 'my-issues';
+    if (pathname.startsWith('/issues')) return 'issues';
+    if (pathname.startsWith('/teams')) return pathname === '/teams' ? 'teams' : 'team-detail';
+    if (pathname.startsWith('/projects')) return 'projects';
+    if (pathname.startsWith('/settings/members') || pathname.startsWith('/members')) return 'members';
+    if (pathname.startsWith('/settings/profile') || pathname.startsWith('/profile')) return 'profile';
+    if (pathname.startsWith('/settings')) return 'settings';
+    return 'overview';
+  };
+
+  const activeSection = getActiveSectionFromPath(location.pathname);
+
+  // Unified navigation handler supporting modal triggers, route paths, and legacy keys
+  const handleNavigate = (target) => {
+    if (target === 'inbox') {
+      setInboxOpen(true);
+      return;
+    }
+    if (target === 'search') {
+      setCommandMenuOpen(true);
+      return;
+    }
+    if (target === 'create-issue') {
+      setCreateModalOpen(true);
+      return;
+    }
+
+    const routeMap = {
+      overview: '/',
+      issues: '/issues',
+      'my-issues': '/my-issues',
+      teams: '/teams',
+      'team-detail': '/teams',
+      projects: '/projects',
+      members: '/members',
+      settings: '/settings',
+      profile: '/profile',
+    };
+
+    const path = routeMap[target] || (target.startsWith('/') ? target : `/${target}`);
+    navigate(path);
+  };
 
   // Load pending invites for authenticated user
   useEffect(() => {
@@ -192,7 +238,6 @@ function MainApp() {
 
   // Authenticated user with no workspace yet
   if (workspaces.length === 0 && !skippedOnboarding) {
-    // If the user has a pending invite waiting for their email, give them instant access!
     if (pendingInvites.length > 0) {
       const inv = pendingInvites[0];
       return (
@@ -248,47 +293,12 @@ function MainApp() {
     return <WorkspaceOnboarding onSkip={() => setSkippedOnboarding(true)} />;
   }
 
-  const renderActiveSection = () => {
-    switch (activeSection) {
-      case 'overview':
-        return <WorkspaceOverviewView onNavigate={(s) => setActiveSection(s)} />;
-      case 'teams':
-        return <TeamsListView onSelectTeam={() => setActiveSection('team-detail')} />;
-      case 'team-detail':
-        return <TeamDetailView />;
-      case 'members':
-        return <SettingsMainView initialTab="members" />;
-      case 'settings':
-        return <SettingsMainView initialTab="workspace" />;
-      case 'profile':
-        return <SettingsMainView initialTab="profile" />;
-      case 'issues':
-        return <IssuesMainView scope="all" />;
-      case 'my-issues':
-        return <IssuesMainView scope="my-issues" />;
-      case 'projects':
-        return <ProjectsMainView />;
-      default:
-        return <WorkspaceOverviewView onNavigate={(s) => setActiveSection(s)} />;
-    }
-  };
-
   return (
     <>
       <AppShell
         activeSection={activeSection}
         unreadNotificationsCount={unreadCount}
-        onNavigate={(section) => {
-          if (section === 'inbox') {
-            setInboxOpen(true);
-          } else if (section === 'search') {
-            setCommandMenuOpen(true);
-          } else if (section === 'create-issue') {
-            setCreateModalOpen(true);
-          } else {
-            setActiveSection(section);
-          }
-        }}
+        onNavigate={handleNavigate}
       >
         {pendingInvites.length > 0 && (
           <div className="mb-6 space-y-2">
@@ -332,52 +342,59 @@ function MainApp() {
             ))}
           </div>
         )}
-        {renderActiveSection()}
+
+        <Routes>
+          <Route path="/" element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
+          <Route path="/overview" element={<Navigate to="/" replace />} />
+          <Route path="/issues" element={<IssuesMainView scope="all" />} />
+          <Route path="/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+          <Route path="/my-issues" element={<IssuesMainView scope="my-issues" />} />
+          <Route path="/my-issues/:issueIdentifier" element={<IssuesMainView scope="my-issues" />} />
+          <Route path="/teams" element={<TeamsListView onSelectTeam={(team) => handleNavigate(`/teams/${team.id}`)} />} />
+          <Route path="/teams/:teamId" element={<TeamDetailView />} />
+          <Route path="/projects" element={<ProjectsMainView />} />
+          <Route path="/projects/:projectId" element={<ProjectsMainView />} />
+          <Route path="/members" element={<SettingsMainView initialTab="members" />} />
+          <Route path="/settings" element={<SettingsMainView initialTab="workspace" />} />
+          <Route path="/settings/members" element={<SettingsMainView initialTab="members" />} />
+          <Route path="/settings/profile" element={<SettingsMainView initialTab="profile" />} />
+          <Route path="/settings/api-keys" element={<SettingsMainView initialTab="api-keys" />} />
+          <Route path="/profile" element={<SettingsMainView initialTab="profile" />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </AppShell>
 
       <CommandMenuOverlay
         isOpen={commandMenuOpen}
         onClose={() => setCommandMenuOpen(false)}
-        onNavigate={(section) => {
-          if (section === 'create-issue') {
-            setCreateModalOpen(true);
-          } else {
-            setActiveSection(section);
-          }
-        }}
-        onOpenIssue={(issue) => setActiveModalIssue(issue)}
-        onOpenProject={() => setActiveSection('projects')}
+        onNavigate={handleNavigate}
+        onOpenIssue={(issue) => handleNavigate(`/issues/${issue.identifier || issue.id}`)}
+        onOpenProject={() => handleNavigate('/projects')}
       />
 
       <NotificationInboxModal
         isOpen={inboxOpen}
         onClose={() => setInboxOpen(false)}
-        onOpenIssue={(issue) => setActiveModalIssue(issue)}
+        onOpenIssue={(issue) => handleNavigate(`/issues/${issue.identifier || issue.id}`)}
         onUnreadCountChange={(cnt) => setUnreadCount(cnt)}
       />
-
-      {activeModalIssue && (
-        <IssueDetailModal
-          issue={activeModalIssue}
-          isOpen={Boolean(activeModalIssue)}
-          onClose={() => setActiveModalIssue(null)}
-        />
-      )}
     </>
   );
 }
 
 export function App() {
   return (
-    <AuthProvider>
-      <WorkspaceProvider>
-        <TeamProvider>
-          <IssueProvider>
-            <MainApp />
-          </IssueProvider>
-        </TeamProvider>
-      </WorkspaceProvider>
-    </AuthProvider>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AuthProvider>
+        <WorkspaceProvider>
+          <TeamProvider>
+            <IssueProvider>
+              <MainApp />
+            </IssueProvider>
+          </TeamProvider>
+        </WorkspaceProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 
