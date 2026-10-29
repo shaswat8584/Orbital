@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Orbit, Loader2, ArrowRight } from 'lucide-react';
 import { useAuth } from './AuthContext.jsx';
 
@@ -10,6 +10,12 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (invitePreview?.email && !email) {
+      setEmail(invitePreview.email);
+    }
+  }, [invitePreview?.email, email]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

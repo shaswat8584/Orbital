@@ -127,7 +127,7 @@ export function WorkspaceMembersView() {
   };
 
   const copyInviteLink = (token) => {
-    const link = `${window.location.origin}/?token=${token}`;
+    const link = `${window.location.origin}/invite/${token}`;
     if (window.navigator?.clipboard?.writeText) {
       window.navigator.clipboard.writeText(link);
     }
@@ -137,7 +137,7 @@ export function WorkspaceMembersView() {
 
   const handleCopyInviteLink = async (m) => {
     if (m.invitationToken) {
-      const link = `${window.location.origin}/?token=${m.invitationToken}`;
+      const link = `${window.location.origin}/invite/${m.invitationToken}`;
       if (window.navigator?.clipboard?.writeText) {
         await window.navigator.clipboard.writeText(link);
       }
@@ -454,13 +454,13 @@ export function WorkspaceMembersView() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-text-secondary mb-1">
-                    Invitation Token
+                    Invitation Link
                   </label>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       readOnly
-                      value={inviteToken}
+                      value={`${window.location.origin}/invite/${inviteToken}`}
                       className="w-full h-8 px-2.5 rounded bg-background border border-border text-xs text-text-primary font-mono select-all"
                     />
                     <button

@@ -427,7 +427,10 @@ export async function listUserPendingInvitations(user) {
   });
 
   return pendingInvitations.map((inv) => ({
+    id: inv.id,
+    _id: inv.id,
     membershipId: inv.id,
+    invitationToken: inv.token,
     role: inv.role,
     workspace: serialize(inv.workspace),
     inviter: serialize(inv.inviter),

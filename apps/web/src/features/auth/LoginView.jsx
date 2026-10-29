@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
-import { Orbit, Loader2, ArrowRight } from 'lucide-react';
-import { useAuth } from './AuthContext.jsx';
+import React, { useState, useEffect } from "react";
+import { Orbit, Loader2, ArrowRight } from "lucide-react";
+import { useAuth } from "./AuthContext.jsx";
 
 export function LoginView({ onSwitchToRegister, invitePreview }) {
   const { login, signInWithOAuth } = useAuth();
-  const [email, setEmail] = useState(() => invitePreview?.email || '');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(() => invitePreview?.email || "");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (invitePreview?.email && !email) {
+      setEmail(invitePreview.email);
+    }
+  }, [invitePreview?.email, email]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
 
     if (!email || !password) {
-      setError('Please provide both email and password.');
+      setError("Please provide both email and password.");
       return;
     }
 
@@ -23,7 +29,7 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
     try {
       await login(email, password);
     } catch (err) {
-      setError(err.message || 'Login failed. Please verify your credentials.');
+      setError(err.message || "Login failed. Please verify your credentials.");
     } finally {
       setLoading(false);
     }
@@ -48,7 +54,9 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">Sign in to Orbital</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
+            Sign in to Orbital
+          </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
             Welcome back. Enter your credentials to continue.
           </p>
@@ -75,7 +83,10 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="login-email">
+              <label
+                className="block text-xs font-medium text-text-secondary mb-1.5"
+                htmlFor="login-email"
+              >
                 Email address
               </label>
               <input
@@ -92,7 +103,10 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-medium text-text-secondary" htmlFor="login-password">
+                <label
+                  className="block text-xs font-medium text-text-secondary"
+                  htmlFor="login-password"
+                >
                   Password
                 </label>
               </div>
@@ -133,14 +147,16 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-xs">
-              <span className="bg-surface px-2 text-text-muted text-[11px]">Or continue with</span>
+              <span className="bg-surface px-2 text-text-muted text-[11px]">
+                Or continue with
+              </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => handleOAuth('github')}
+              onClick={() => handleOAuth("github")}
               disabled={loading || oauthLoading}
               className="h-8.5 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
@@ -151,9 +167,9 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
             </button>
             <button
               type="button"
-              onClick={() => handleOAuth('google')}
+              onClick={() => handleOAuth("google")}
               disabled={loading || oauthLoading}
-              className="h-8.5 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="h-8.5 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 px-4"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
                 <path
@@ -180,7 +196,7 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
 
         {/* Switch to Register */}
         <div className="mt-5 text-center text-xs text-text-secondary">
-          Don&apos;t have an account?{' '}
+          Don&apos;t have an account?{" "}
           <button
             onClick={onSwitchToRegister}
             className="text-accent hover:text-accent-hover font-medium underline underline-offset-4"

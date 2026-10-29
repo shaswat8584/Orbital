@@ -3,20 +3,7 @@ import { Orbit, Building2, Loader2, ArrowRight, Link, Check, AlertCircle } from 
 import { useWorkspace } from './WorkspaceContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
-
-function extractToken(input) {
-  const trimmed = (input || '').trim();
-  if (trimmed.includes('token=')) {
-    try {
-      const url = new window.URL(trimmed.startsWith('http') ? trimmed : `http://localhost/${trimmed}`);
-      return url.searchParams.get('token') || trimmed;
-    } catch {
-      const match = trimmed.match(/token=([a-zA-Z0-9_-]+)/);
-      return match ? match[1] : trimmed;
-    }
-  }
-  return trimmed;
-}
+import { extractInviteToken } from '../../lib/inviteUtils.js';
 
 export function WorkspaceOnboarding({ onSkip }) {
   const { createWorkspace, fetchWorkspaces } = useWorkspace();
@@ -46,7 +33,7 @@ export function WorkspaceOnboarding({ onSkip }) {
 
   const handleJoin = async (e) => {
     e.preventDefault();
-    const token = extractToken(inviteInput);
+    const token = extractInviteToken(inviteInput);
     if (!token) {
       setError('Please enter a valid invitation token or link');
       return;

@@ -19,6 +19,8 @@ const router = Router();
 router.get('/invitations/my-pending', requireAuth, workspaceController.listMyPendingInvitations);
 router.post('/invitations/my-pending/:membershipId/accept', requireAuth, workspaceController.acceptPendingInvitation);
 router.post('/invitations/my-pending/:membershipId/decline', requireAuth, workspaceController.declinePendingInvitation);
+router.post('/invitations/pending/:membershipId/accept', requireAuth, workspaceController.acceptPendingInvitation);
+router.post('/invitations/pending/:membershipId/decline', requireAuth, workspaceController.declinePendingInvitation);
 
 // Public invitation preview routes (unauthenticated)
 router.get('/invitations/preview/:token', workspaceController.getInvitationPreview);
