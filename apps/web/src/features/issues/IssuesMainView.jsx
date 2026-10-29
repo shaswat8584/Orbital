@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   List,
   LayoutGrid,
@@ -22,11 +22,13 @@ import { LabelManagerModal } from '../labels/LabelManagerModal.jsx';
 import { SavedViewSelector } from './SavedViewSelector.jsx';
 
 export function IssuesMainView({ scope = 'all', teamId = null }) {
-  const { issueIdentifier } = useParams();
+  const { workspaceSlug, teamKey, teamId: paramTeamId, issueIdentifier } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
   const { teams, currentTeam } = useTeam();
+  const resolvedTeamParam = teamId || paramTeamId || teamKey;
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [workspaceLabels, setWorkspaceLabels] = useState([]);
 
@@ -119,10 +121,15 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     } else if (scope === 'all') {
       setAssigneeFilter((prev) => (prev ? '' : prev));
       setTeamFilter((prev) => (prev ? '' : prev));
-    } else if (scope === 'team' && teamId) {
-      setTeamFilter((prev) => (prev !== teamId ? teamId : prev));
+    } else if (resolvedTeamParam && teams && teams.length > 0) {
+      const normalized = String(resolvedTeamParam).toUpperCase();
+      const matched = teams.find(
+        (t) => t.key?.toUpperCase() === normalized || t.id === resolvedTeamParam
+      );
+      const targetTeamId = matched?.id || resolvedTeamParam;
+      setTeamFilter((prev) => (prev !== targetTeamId ? targetTeamId : prev));
     }
-  }, [scope, user?.id, teamId, setAssigneeFilter, setTeamFilter]);
+  }, [scope, user?.id, resolvedTeamParam, teams, setAssigneeFilter, setTeamFilter]);
 
   const hasActiveFilters =
     searchQuery ||
@@ -360,7 +367,10 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           issue={activeIssue}
           onClose={() => {
             setActiveIssue(null);
-            navigate(scope === 'my-issues' ? '/my-issues' : '/issues');
+            if (issueIdentifier) {
+              const parentPath = location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '');
+              navigate(parentPath || (workspaceSlug ? `/${workspaceSlug}/issues` : '/issues'));
+            }
           }}
         />
       )}

@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
-import { TeamProvider } from '../features/teams/TeamContext.jsx';
+import { TeamProvider, useTeam } from '../features/teams/TeamContext.jsx';
 import { IssueProvider, useIssues } from '../features/issues/IssueContext.jsx';
 import { LoginView } from '../features/auth/LoginView.jsx';
 import { RegisterView } from '../features/auth/RegisterView.jsx';
 import { WorkspaceOnboarding } from '../features/workspace/WorkspaceOnboarding.jsx';
 import { AppShell } from '../components/layout/AppShell.jsx';
 import { WorkspaceOverviewView } from '../features/workspace/WorkspaceOverviewView.jsx';
+import { WorkspaceRouteSync } from '../features/workspace/WorkspaceRouteSync.jsx';
 import { SettingsMainView } from '../features/settings/SettingsMainView.jsx';
 import { TeamsListView } from '../features/teams/TeamsListView.jsx';
 import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
@@ -19,6 +20,33 @@ import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 import { NotificationInboxModal } from '../features/notifications/NotificationInboxModal.jsx';
 import { AcceptInviteView } from '../features/workspace/AcceptInviteView.jsx';
 import { api } from '../lib/apiClient.js';
+
+function LegacyTeamRedirect() {
+  const { teamId, tab } = useParams();
+  const { currentWorkspace } = useWorkspace();
+  const { teams } = useTeam();
+  const matched = teams.find(
+    (t) => t.id === teamId || t.key?.toUpperCase() === teamId?.toUpperCase()
+  );
+  const slug = currentWorkspace?.slug || 'workspace';
+  const targetKey = matched?.key || teamId;
+  const targetTab = tab || 'all';
+  return <Navigate to={`/${slug}/team/${targetKey}/${targetTab}`} replace />;
+}
+
+function LegacyIssueRedirect() {
+  const { issueIdentifier } = useParams();
+  const { currentWorkspace } = useWorkspace();
+  const slug = currentWorkspace?.slug || 'workspace';
+  return <Navigate to={`/${slug}/issues/${issueIdentifier}`} replace />;
+}
+
+function LegacySettingsRedirect() {
+  const { tab } = useParams();
+  const { currentWorkspace } = useWorkspace();
+  const slug = currentWorkspace?.slug || 'workspace';
+  return <Navigate to={`/${slug}/settings/${tab || 'workspace'}`} replace />;
+}
 
 function MainApp() {
   const { user, loading: authLoading, logout } = useAuth();
@@ -74,13 +102,14 @@ function MainApp() {
 
   // Derive active section for sidebar highlighting from URL pathname
   const getActiveSectionFromPath = (pathname) => {
-    if (pathname.startsWith('/my-issues')) return 'my-issues';
-    if (pathname.startsWith('/issues')) return 'issues';
-    if (pathname.startsWith('/teams')) return pathname === '/teams' ? 'teams' : 'team-detail';
-    if (pathname.startsWith('/projects')) return 'projects';
-    if (pathname.startsWith('/settings/members') || pathname.startsWith('/members')) return 'members';
-    if (pathname.startsWith('/settings/profile') || pathname.startsWith('/profile')) return 'profile';
-    if (pathname.startsWith('/settings')) return 'settings';
+    if (pathname.includes('/my-issues')) return 'my-issues';
+    if (pathname.includes('/team/')) return 'team-detail';
+    if (pathname.includes('/issues') || pathname.endsWith('/all')) return 'issues';
+    if (pathname.includes('/teams')) return 'teams';
+    if (pathname.includes('/projects')) return 'projects';
+    if (pathname.includes('/members')) return 'members';
+    if (pathname.includes('/settings')) return 'settings';
+    if (pathname.includes('/profile')) return 'profile';
     return 'overview';
   };
 
@@ -101,20 +130,30 @@ function MainApp() {
       return;
     }
 
+    const wsSlug = currentWorkspace?.slug || 'workspace';
     const routeMap = {
-      overview: '/',
-      issues: '/issues',
-      'my-issues': '/my-issues',
-      teams: '/teams',
-      'team-detail': '/teams',
-      projects: '/projects',
-      members: '/members',
-      settings: '/settings',
-      profile: '/profile',
+      overview: `/${wsSlug}`,
+      issues: `/${wsSlug}/issues`,
+      'my-issues': `/${wsSlug}/my-issues`,
+      teams: `/${wsSlug}/teams`,
+      'team-detail': `/${wsSlug}/teams`,
+      projects: `/${wsSlug}/projects`,
+      members: `/${wsSlug}/members`,
+      settings: `/${wsSlug}/settings`,
+      profile: `/${wsSlug}/profile`,
     };
 
-    const path = routeMap[target] || (target.startsWith('/') ? target : `/${target}`);
-    navigate(path);
+    if (routeMap[target]) {
+      navigate(routeMap[target]);
+      return;
+    }
+
+    if (target.startsWith('/')) {
+      navigate(target);
+      return;
+    }
+
+    navigate(`/${wsSlug}/${target}`);
   };
 
   // Load pending invites for authenticated user
@@ -400,24 +439,103 @@ function MainApp() {
         )}
 
         <Routes>
-          <Route path="/" element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
-          <Route path="/overview" element={<Navigate to="/" replace />} />
-          <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="/register" element={<Navigate to="/" replace />} />
-          <Route path="/issues" element={<IssuesMainView scope="all" />} />
-          <Route path="/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
-          <Route path="/my-issues" element={<IssuesMainView scope="my-issues" />} />
-          <Route path="/my-issues/:issueIdentifier" element={<IssuesMainView scope="my-issues" />} />
-          <Route path="/teams" element={<TeamsListView onSelectTeam={(team) => handleNavigate(`/teams/${team.id}`)} />} />
-          <Route path="/teams/:teamId" element={<TeamDetailView />} />
-          <Route path="/teams/:teamId/:tab" element={<TeamDetailView />} />
-          <Route path="/projects" element={<ProjectsMainView />} />
-          <Route path="/projects/:projectId" element={<ProjectsMainView />} />
-          <Route path="/members" element={<SettingsMainView initialTab="members" />} />
-          <Route path="/settings" element={<SettingsMainView initialTab="workspace" />} />
-          <Route path="/settings/:tab" element={<SettingsMainView initialTab="workspace" />} />
-          <Route path="/profile" element={<SettingsMainView initialTab="profile" />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Linear-Style Workspace & Team Nested Routes */}
+          <Route path="/:workspaceSlug" element={<WorkspaceRouteSync />}>
+            <Route index element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
+            <Route path="overview" element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
+            <Route path="issues" element={<IssuesMainView scope="all" />} />
+            <Route path="issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+            <Route path="all" element={<IssuesMainView scope="all" />} />
+            <Route path="all/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+            <Route path="my-issues" element={<IssuesMainView scope="my-issues" />} />
+            <Route path="my-issues/:issueIdentifier" element={<IssuesMainView scope="my-issues" />} />
+            <Route
+              path="teams"
+              element={
+                <TeamsListView
+                  onSelectTeam={(team) =>
+                    handleNavigate(`/${currentWorkspace?.slug || 'workspace'}/team/${team.key}/all`)
+                  }
+                />
+              }
+            />
+            <Route path="projects" element={<ProjectsMainView />} />
+            <Route path="projects/all" element={<ProjectsMainView />} />
+            <Route path="projects/:projectId" element={<ProjectsMainView />} />
+            <Route path="members" element={<SettingsMainView initialTab="members" />} />
+            <Route path="settings" element={<SettingsMainView initialTab="workspace" />} />
+            <Route path="settings/:tab" element={<SettingsMainView initialTab="workspace" />} />
+            <Route path="profile" element={<SettingsMainView initialTab="profile" />} />
+
+            {/* Linear-Style Team Routes */}
+            <Route path="team/:teamKey/all" element={<IssuesMainView scope="team" />} />
+            <Route path="team/:teamKey/all/:issueIdentifier" element={<IssuesMainView scope="team" />} />
+            <Route path="team/:teamKey/views/issues" element={<IssuesMainView scope="team" />} />
+            <Route path="team/:teamKey/views/issues/:issueIdentifier" element={<IssuesMainView scope="team" />} />
+            <Route path="team/:teamKey/projects" element={<ProjectsMainView />} />
+            <Route path="team/:teamKey/projects/all" element={<ProjectsMainView />} />
+            <Route path="team/:teamKey/projects/:projectId" element={<ProjectsMainView />} />
+            <Route path="team/:teamKey/overview" element={<TeamDetailView />} />
+            <Route path="team/:teamKey/:tab" element={<TeamDetailView />} />
+            <Route path="team/:teamKey" element={<TeamDetailView />} />
+            <Route path="team/:teamKey/issue/:issueIdentifier" element={<IssuesMainView scope="team" />} />
+          </Route>
+
+          {/* Root and Auth Fallbacks */}
+          <Route
+            path="/"
+            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+          />
+          <Route
+            path="/overview"
+            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+          />
+          <Route
+            path="/login"
+            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+          />
+          <Route
+            path="/register"
+            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+          />
+
+          {/* Backward-compatibility flat routes */}
+          <Route
+            path="/issues"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/issues`} replace />}
+          />
+          <Route path="/issues/:issueIdentifier" element={<LegacyIssueRedirect />} />
+          <Route
+            path="/my-issues"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/my-issues`} replace />}
+          />
+          <Route
+            path="/projects"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/projects`} replace />}
+          />
+          <Route
+            path="/teams"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/teams`} replace />}
+          />
+          <Route path="/teams/:teamId" element={<LegacyTeamRedirect />} />
+          <Route path="/teams/:teamId/:tab" element={<LegacyTeamRedirect />} />
+          <Route
+            path="/members"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/members`} replace />}
+          />
+          <Route
+            path="/settings"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/settings`} replace />}
+          />
+          <Route path="/settings/:tab" element={<LegacySettingsRedirect />} />
+          <Route
+            path="/profile"
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/profile`} replace />}
+          />
+          <Route
+            path="*"
+            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+          />
         </Routes>
       </AppShell>
 
@@ -425,14 +543,24 @@ function MainApp() {
         isOpen={commandMenuOpen}
         onClose={() => setCommandMenuOpen(false)}
         onNavigate={handleNavigate}
-        onOpenIssue={(issue) => handleNavigate(`/issues/${issue.identifier || issue.id}`)}
-        onOpenProject={() => handleNavigate('/projects')}
+        onOpenIssue={(issue) =>
+          handleNavigate(
+            `/${currentWorkspace?.slug || 'workspace'}/issues/${issue.identifier || issue.id}`
+          )
+        }
+        onOpenProject={() =>
+          handleNavigate(`/${currentWorkspace?.slug || 'workspace'}/projects`)
+        }
       />
 
       <NotificationInboxModal
         isOpen={inboxOpen}
         onClose={() => setInboxOpen(false)}
-        onOpenIssue={(issue) => handleNavigate(`/issues/${issue.identifier || issue.id}`)}
+        onOpenIssue={(issue) =>
+          handleNavigate(
+            `/${currentWorkspace?.slug || 'workspace'}/issues/${issue.identifier || issue.id}`
+          )
+        }
         onUnreadCountChange={(cnt) => setUnreadCount(cnt)}
       />
     </>

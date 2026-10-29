@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Orbit, Loader2, ArrowRight } from 'lucide-react';
-import { useAuth } from './AuthContext.jsx';
+import React, { useState, useEffect } from "react";
+import { Orbit, Loader2, ArrowRight } from "lucide-react";
+import { useAuth } from "./AuthContext.jsx";
 
 export function RegisterView({ onSwitchToLogin, invitePreview }) {
   const { register, signInWithOAuth } = useAuth();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState(() => invitePreview?.email || '');
-  const [password, setPassword] = useState('');
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState(() => invitePreview?.email || "");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -22,7 +22,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
     setError(null);
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError("Password must be at least 8 characters long.");
       return;
     }
 
@@ -30,7 +30,9 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
     try {
       await register(name, email, password);
     } catch (err) {
-      setError(err.message || 'Registration failed. Please check your information.');
+      setError(
+        err.message || "Registration failed. Please check your information.",
+      );
     } finally {
       setLoading(false);
     }
@@ -55,7 +57,9 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">Create your Orbital account</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
+            Create your Orbital account
+          </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
             Start collaborating with your development team.
           </p>
@@ -82,7 +86,10 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="reg-name">
+              <label
+                className="block text-xs font-medium text-text-secondary mb-1.5"
+                htmlFor="reg-name"
+              >
                 Full name
               </label>
               <input
@@ -98,7 +105,10 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="reg-email">
+              <label
+                className="block text-xs font-medium text-text-secondary mb-1.5"
+                htmlFor="reg-email"
+              >
                 Work email
               </label>
               <input
@@ -114,7 +124,10 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="reg-password">
+              <label
+                className="block text-xs font-medium text-text-secondary mb-1.5"
+                htmlFor="reg-password"
+              >
                 Password (min. 8 characters)
               </label>
               <input
@@ -154,16 +167,18 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-xs">
-              <span className="bg-surface px-2 text-text-muted text-[11px]">Or register with</span>
+              <span className="bg-surface px-2 text-text-muted text-[11px]">
+                Or register with
+              </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => handleOAuth('github')}
+              onClick={() => handleOAuth("github")}
               disabled={loading || oauthLoading}
-              className="h-8.5 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="py-2 px-4 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
                 <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
@@ -172,9 +187,9 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
             </button>
             <button
               type="button"
-              onClick={() => handleOAuth('google')}
+              onClick={() => handleOAuth("google")}
               disabled={loading || oauthLoading}
-              className="h-8.5 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="py-2 px-4 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
                 <path
@@ -201,7 +216,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
 
         {/* Switch to Login */}
         <div className="mt-5 text-center text-xs text-text-secondary">
-          Already have an account?{' '}
+          Already have an account?{" "}
           <button
             onClick={onSwitchToLogin}
             className="text-accent hover:text-accent-hover font-medium underline underline-offset-4"

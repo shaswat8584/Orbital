@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, Navigate, useParams, Outlet } from 'react-router-dom';
 
 // Mock contexts
 vi.mock('../features/auth/AuthContext.jsx', () => ({
@@ -14,17 +14,18 @@ vi.mock('../features/auth/AuthContext.jsx', () => ({
 
 vi.mock('../features/workspace/WorkspaceContext.jsx', () => ({
   useWorkspace: () => ({
-    currentWorkspace: { id: 'ws1', name: 'Core Platform', slug: 'core' },
-    workspaces: [{ id: 'ws1', name: 'Core Platform', slug: 'core' }],
+    currentWorkspace: { id: 'ws1', name: 'FocusFox', slug: 'focusfox' },
+    workspaces: [{ id: 'ws1', name: 'FocusFox', slug: 'focusfox' }],
     loading: false,
+    selectWorkspace: vi.fn(),
     fetchWorkspaces: vi.fn(),
   }),
 }));
 
 vi.mock('../features/teams/TeamContext.jsx', () => ({
   useTeam: () => ({
-    teams: [{ id: 'team1', name: 'Core Eng', key: 'ENG' }],
-    currentTeam: { id: 'team1', name: 'Core Eng', key: 'ENG' },
+    teams: [{ id: 'team1', name: 'Core Eng', key: 'FOC' }],
+    currentTeam: { id: 'team1', name: 'Core Eng', key: 'FOC' },
     selectTeam: vi.fn(),
     refreshCurrentTeam: vi.fn(),
     deleteTeam: vi.fn(),
@@ -48,18 +49,31 @@ vi.mock('../lib/apiClient.js', () => ({
 }));
 
 function IssueRouteVerifier() {
-  const { issueIdentifier } = useParams();
-  return <div data-testid="route-issue-detail">Issue: {issueIdentifier}</div>;
+  const { workspaceSlug, teamKey, issueIdentifier } = useParams();
+  return (
+    <div data-testid="route-issue-detail">
+      Ws: {workspaceSlug}, Team: {teamKey || 'none'}, Issue: {issueIdentifier}
+    </div>
+  );
 }
 
-function TeamTabVerifier() {
-  const { teamId, tab } = useParams();
-  return <div data-testid="route-team-tab">Team: {teamId}, Tab: {tab || 'issues'}</div>;
+function TeamRouteVerifier({ tab: explicitTab }) {
+  const { workspaceSlug, teamKey, tab } = useParams();
+  const resolvedTab = explicitTab || tab || 'all';
+  return (
+    <div data-testid="route-team-detail">
+      Ws: {workspaceSlug}, Team: {teamKey}, Tab: {resolvedTab}
+    </div>
+  );
 }
 
 function SettingsTabVerifier() {
-  const { tab } = useParams();
-  return <div data-testid="route-settings-tab">Settings Tab: {tab || 'workspace'}</div>;
+  const { workspaceSlug, tab } = useParams();
+  return (
+    <div data-testid="route-settings-tab">
+      Ws: {workspaceSlug}, Settings Tab: {tab || 'workspace'}
+    </div>
+  );
 }
 
 function InviteVerifier() {
@@ -68,69 +82,119 @@ function InviteVerifier() {
 }
 
 function MockRoutingHarness({ initialEntries }) {
+  const mockCurrentSlug = 'focusfox';
+
   return (
     <MemoryRouter initialEntries={initialEntries} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
-        <Route path="/" element={<div data-testid="route-overview">Overview View</div>} />
-        <Route path="/overview" element={<Navigate to="/" replace />} />
+        {/* Top-level auth and invite routes */}
         <Route path="/login" element={<div data-testid="route-login">Login View</div>} />
         <Route path="/register" element={<div data-testid="route-register">Register View</div>} />
         <Route path="/invite/:token" element={<InviteVerifier />} />
-        <Route path="/issues" element={<div data-testid="route-issues">All Issues View</div>} />
-        <Route path="/issues/:issueIdentifier" element={<IssueRouteVerifier />} />
-        <Route path="/my-issues" element={<div data-testid="route-my-issues">My Issues View</div>} />
-        <Route path="/my-issues/:issueIdentifier" element={<IssueRouteVerifier />} />
-        <Route path="/projects" element={<div data-testid="route-projects">Projects View</div>} />
-        <Route path="/projects/:projectId" element={<div data-testid="route-project-detail">Project Detail View</div>} />
-        <Route path="/teams" element={<div data-testid="route-teams">Teams List View</div>} />
-        <Route path="/teams/:teamId" element={<TeamTabVerifier />} />
-        <Route path="/teams/:teamId/:tab" element={<TeamTabVerifier />} />
-        <Route path="/settings" element={<SettingsTabVerifier />} />
-        <Route path="/settings/:tab" element={<SettingsTabVerifier />} />
-        <Route path="/members" element={<div data-testid="route-members">Members View</div>} />
-        <Route path="/profile" element={<div data-testid="route-profile">Profile View</div>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+
+        {/* Linear-style workspace nested routes */}
+        <Route path="/:workspaceSlug" element={<Outlet />}>
+          <Route index element={<div data-testid="route-overview">Overview View</div>} />
+          <Route path="overview" element={<div data-testid="route-overview">Overview View</div>} />
+          <Route path="issues" element={<div data-testid="route-issues">All Issues View</div>} />
+          <Route path="issues/:issueIdentifier" element={<IssueRouteVerifier />} />
+          <Route path="all" element={<div data-testid="route-issues">All Issues View</div>} />
+          <Route path="all/:issueIdentifier" element={<IssueRouteVerifier />} />
+          <Route path="my-issues" element={<div data-testid="route-my-issues">My Issues View</div>} />
+          <Route path="my-issues/:issueIdentifier" element={<IssueRouteVerifier />} />
+          <Route path="projects" element={<div data-testid="route-projects">Projects View</div>} />
+          <Route path="projects/:projectId" element={<div data-testid="route-project-detail">Project Detail View</div>} />
+          <Route path="teams" element={<div data-testid="route-teams">Teams List View</div>} />
+          <Route path="settings" element={<SettingsTabVerifier />} />
+          <Route path="settings/:tab" element={<SettingsTabVerifier />} />
+          <Route path="members" element={<div data-testid="route-members">Members View</div>} />
+          <Route path="profile" element={<div data-testid="route-profile">Profile View</div>} />
+
+          {/* Linear-style team routes */}
+          <Route path="team/:teamKey/all" element={<TeamRouteVerifier tab="all" />} />
+          <Route path="team/:teamKey/views/issues" element={<div data-testid="route-team-views">Team Active Views</div>} />
+          <Route path="team/:teamKey/projects/all" element={<div data-testid="route-team-projects">Team Projects</div>} />
+          <Route path="team/:teamKey/overview" element={<TeamRouteVerifier tab="overview" />} />
+          <Route path="team/:teamKey/:tab" element={<TeamRouteVerifier />} />
+          <Route path="team/:teamKey/issue/:issueIdentifier" element={<IssueRouteVerifier />} />
+        </Route>
+
+        {/* Root and Legacy Fallbacks */}
+        <Route path="/" element={<Navigate to={`/${mockCurrentSlug}`} replace />} />
+        <Route path="/overview" element={<Navigate to={`/${mockCurrentSlug}`} replace />} />
+        <Route path="/issues" element={<Navigate to={`/${mockCurrentSlug}/issues`} replace />} />
+        <Route path="/my-issues" element={<Navigate to={`/${mockCurrentSlug}/my-issues`} replace />} />
+        <Route path="/projects" element={<Navigate to={`/${mockCurrentSlug}/projects`} replace />} />
+        <Route path="/teams/:teamId" element={<Navigate to={`/${mockCurrentSlug}/team/FOC/all`} replace />} />
+        <Route path="*" element={<Navigate to={`/${mockCurrentSlug}`} replace />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe('React Router URL Routing & Deep Linking', () => {
+describe('Linear-Style URL Routing & Deep Linking', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders overview on root URL "/"', () => {
+  it('redirects root URL "/" to current workspace "/focusfox"', async () => {
     render(<MockRoutingHarness initialEntries={['/']} />);
-    expect(screen.getByTestId('route-overview')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('route-overview')).toBeInTheDocument();
+    });
   });
 
-  it('navigates directly to "/issues" when URL is accessed', () => {
-    render(<MockRoutingHarness initialEntries={['/issues']} />);
+  it('navigates directly to workspace issues "/focusfox/issues"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/issues']} />);
     expect(screen.getByTestId('route-issues')).toBeInTheDocument();
   });
 
-  it('navigates directly to "/my-issues" when URL is accessed', () => {
-    render(<MockRoutingHarness initialEntries={['/my-issues']} />);
-    expect(screen.getByTestId('route-my-issues')).toBeInTheDocument();
+  it('navigates directly to Linear-style team all issues "/focusfox/team/FOC/all"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/team/FOC/all']} />);
+    expect(screen.getByTestId('route-team-detail')).toBeInTheDocument();
+    expect(screen.getByText('Ws: focusfox, Team: FOC, Tab: all')).toBeInTheDocument();
   });
 
-  it('supports deep linking to team detail "/teams/:teamId"', () => {
-    render(<MockRoutingHarness initialEntries={['/teams/team1']} />);
-    expect(screen.getByTestId('route-team-tab')).toBeInTheDocument();
-    expect(screen.getByText('Team: team1, Tab: issues')).toBeInTheDocument();
+  it('navigates directly to Linear-style team active views "/focusfox/team/FOC/views/issues"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/team/FOC/views/issues']} />);
+    expect(screen.getByTestId('route-team-views')).toBeInTheDocument();
   });
 
-  it('supports deep linking to team detail subtabs "/teams/:teamId/:tab"', () => {
-    render(<MockRoutingHarness initialEntries={['/teams/team1/statuses']} />);
-    expect(screen.getByTestId('route-team-tab')).toBeInTheDocument();
-    expect(screen.getByText('Team: team1, Tab: statuses')).toBeInTheDocument();
+  it('navigates directly to Linear-style team projects "/focusfox/team/FOC/projects/all"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/team/FOC/projects/all']} />);
+    expect(screen.getByTestId('route-team-projects')).toBeInTheDocument();
   });
 
-  it('supports deep linking to settings subtabs "/settings/:tab"', () => {
-    render(<MockRoutingHarness initialEntries={['/settings/api-keys']} />);
+  it('navigates directly to Linear-style team overview "/focusfox/team/FOC/overview"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/team/FOC/overview']} />);
+    expect(screen.getByTestId('route-team-detail')).toBeInTheDocument();
+    expect(screen.getByText('Ws: focusfox, Team: FOC, Tab: overview')).toBeInTheDocument();
+  });
+
+  it('supports team issue deep linking "/focusfox/team/FOC/issue/FOC-12"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/team/FOC/issue/FOC-12']} />);
+    expect(screen.getByTestId('route-issue-detail')).toBeInTheDocument();
+    expect(screen.getByText('Ws: focusfox, Team: FOC, Issue: FOC-12')).toBeInTheDocument();
+  });
+
+  it('supports settings tab deep linking "/focusfox/settings/members"', () => {
+    render(<MockRoutingHarness initialEntries={['/focusfox/settings/members']} />);
     expect(screen.getByTestId('route-settings-tab')).toBeInTheDocument();
-    expect(screen.getByText('Settings Tab: api-keys')).toBeInTheDocument();
+    expect(screen.getByText('Ws: focusfox, Settings Tab: members')).toBeInTheDocument();
+  });
+
+  it('redirects legacy "/issues" to workspace issues "/focusfox/issues"', async () => {
+    render(<MockRoutingHarness initialEntries={['/issues']} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('route-issues')).toBeInTheDocument();
+    });
+  });
+
+  it('redirects legacy "/teams/:teamId" to Linear-style team path "/focusfox/team/FOC/all"', async () => {
+    render(<MockRoutingHarness initialEntries={['/teams/team1']} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('route-team-detail')).toBeInTheDocument();
+    });
   });
 
   it('supports path-based invitation routes "/invite/:token"', () => {
@@ -148,30 +212,7 @@ describe('React Router URL Routing & Deep Linking', () => {
     expect(screen.getByTestId('route-register')).toBeInTheDocument();
   });
 
-  it('supports deep linking to project detail "/projects/:projectId"', () => {
-    render(<MockRoutingHarness initialEntries={['/projects/proj-99']} />);
-    expect(screen.getByTestId('route-project-detail')).toBeInTheDocument();
-  });
-
-  it('supports direct issue deep linking "/issues/:issueIdentifier" with human key', () => {
-    render(<MockRoutingHarness initialEntries={['/issues/ENG-42']} />);
-    expect(screen.getByTestId('route-issue-detail')).toBeInTheDocument();
-    expect(screen.getByText('Issue: ENG-42')).toBeInTheDocument();
-  });
-
-  it('supports direct issue deep linking with MongoDB ObjectId', () => {
-    render(<MockRoutingHarness initialEntries={['/issues/507f1f77bcf86cd799439011']} />);
-    expect(screen.getByTestId('route-issue-detail')).toBeInTheDocument();
-    expect(screen.getByText('Issue: 507f1f77bcf86cd799439011')).toBeInTheDocument();
-  });
-
-  it('supports direct issue deep linking under "/my-issues/:issueIdentifier"', () => {
-    render(<MockRoutingHarness initialEntries={['/my-issues/ENG-108']} />);
-    expect(screen.getByTestId('route-issue-detail')).toBeInTheDocument();
-    expect(screen.getByText('Issue: ENG-108')).toBeInTheDocument();
-  });
-
-  it('redirects unknown route to root "/"', async () => {
+  it('redirects unknown route to workspace overview "/focusfox"', async () => {
     render(<MockRoutingHarness initialEntries={['/non-existent-random-route']} />);
     await waitFor(() => {
       expect(screen.getByTestId('route-overview')).toBeInTheDocument();
