@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
@@ -14,8 +15,11 @@ const DEFAULT_COLUMNS = [
 ];
 
 export function IssueBoardView() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { issues, loading, setActiveIssue, updateIssue, setCreateModalOpen } = useIssues();
   const { currentTeam } = useTeam();
+  const basePath = location.pathname.startsWith('/my-issues') ? '/my-issues' : '/issues';
 
   if (loading && issues.length === 0) {
     return (
@@ -106,7 +110,10 @@ export function IssueBoardView() {
                   return (
                     <div
                       key={issue.id || issue._id}
-                      onClick={() => setActiveIssue(issue)}
+                      onClick={() => {
+                        setActiveIssue(issue);
+                        navigate(`${basePath}/${issue.identifier || issue.id}`);
+                      }}
                       className="group bg-surface hover:bg-surface-hover border border-border hover:border-accent/40 rounded-md p-3 transition-all cursor-pointer shadow-sm relative"
                     >
                       {/* Top row: Identifier and Priority */}

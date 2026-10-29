@@ -57,6 +57,16 @@ export function NotificationInboxModal({
     }
   }, [isOpen, currentWorkspace?.id, unreadOnly, onUnreadCountChange]);
 
+  // Lock background scroll when open
+  useEffect(() => {
+    if (!isOpen) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
@@ -118,7 +128,12 @@ export function NotificationInboxModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+    >
       <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface/50">

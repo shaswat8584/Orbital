@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   List,
   LayoutGrid,
@@ -20,10 +21,12 @@ import { IssueDetailModal } from './IssueDetailModal.jsx';
 import { LabelManagerModal } from '../labels/LabelManagerModal.jsx';
 import { SavedViewSelector } from './SavedViewSelector.jsx';
 
-export function IssuesMainView({ scope = 'all' }) {
+export function IssuesMainView({ scope = 'all', teamId = null }) {
+  const { issueIdentifier } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
-  const { teams, currentTeam, setCurrentTeam } = useTeam();
+  const { teams, currentTeam } = useTeam();
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [workspaceLabels, setWorkspaceLabels] = useState([]);
 
@@ -37,6 +40,8 @@ export function IssuesMainView({ scope = 'all' }) {
     setCreateModalOpen,
     searchQuery,
     setSearchQuery,
+    teamFilter,
+    setTeamFilter,
     priorityFilter,
     setPriorityFilter,
     statusFilter,
@@ -61,17 +66,67 @@ export function IssuesMainView({ scope = 'all' }) {
     loadLabels();
   }, [loadLabels]);
 
-  // Handle "my-issues" scope
+  // Synchronize URL issueIdentifier with activeIssue
   useEffect(() => {
-    if (scope === 'my-issues' && user?.id) {
-      setAssigneeFilter(user.id);
-    } else if (scope === 'all' && assigneeFilter === user?.id) {
-      setAssigneeFilter('');
+    if (issueIdentifier) {
+      const idUpper = issueIdentifier.toUpperCase();
+      if (
+        activeIssue?.identifier?.toUpperCase() === idUpper ||
+        activeIssue?.id === issueIdentifier ||
+        activeIssue?._id === issueIdentifier
+      ) {
+        return;
+      }
+
+      const found = issues.find(
+        (i) =>
+          i.identifier?.toUpperCase() === idUpper ||
+          i.id === issueIdentifier ||
+          i._id === issueIdentifier
+      );
+
+      if (found) {
+        setActiveIssue(found);
+      } else {
+        let isMounted = true;
+        api
+          .get(`/issues/${issueIdentifier}`)
+          .then((res) => {
+            const issueData = res?.issue || res;
+            if (isMounted && issueData) {
+              setActiveIssue(issueData);
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to load issue by deep-link:', err);
+          });
+
+        return () => {
+          isMounted = false;
+        };
+      }
+    } else if (!issueIdentifier && activeIssue) {
+      setActiveIssue(null);
     }
-  }, [scope, user?.id, setAssigneeFilter, assigneeFilter]);
+  }, [issueIdentifier, issues, activeIssue, setActiveIssue]);
+
+  // Handle scope and team synchronization
+  useEffect(() => {
+    if (scope === 'my-issues') {
+      if (user?.id) {
+        setAssigneeFilter((prev) => (prev !== user.id ? user.id : prev));
+      }
+    } else if (scope === 'all') {
+      setAssigneeFilter((prev) => (prev ? '' : prev));
+      setTeamFilter((prev) => (prev ? '' : prev));
+    } else if (scope === 'team' && teamId) {
+      setTeamFilter((prev) => (prev !== teamId ? teamId : prev));
+    }
+  }, [scope, user?.id, teamId, setAssigneeFilter, setTeamFilter]);
 
   const hasActiveFilters =
     searchQuery ||
+    (scope !== 'team' && teamFilter) ||
     priorityFilter ||
     statusFilter ||
     labelFilter ||
@@ -82,6 +137,9 @@ export function IssuesMainView({ scope = 'all' }) {
     setPriorityFilter('');
     setStatusFilter('');
     setLabelFilter('');
+    if (scope !== 'team') {
+      setTeamFilter('');
+    }
     if (scope !== 'my-issues') {
       setAssigneeFilter('');
     }
@@ -89,8 +147,11 @@ export function IssuesMainView({ scope = 'all' }) {
 
   const getPageTitle = () => {
     if (scope === 'my-issues') return 'My Issues';
-    if (currentTeam) return `${currentTeam.name} Issues`;
-    return 'Issues';
+    if (scope === 'team' || teamFilter) {
+      const activeTeamObj = teams.find((t) => t.id === (teamId || teamFilter)) || currentTeam;
+      return activeTeamObj ? `${activeTeamObj.name} Issues` : 'Team Issues';
+    }
+    return 'All Issues';
   };
 
   return (
@@ -162,14 +223,11 @@ export function IssuesMainView({ scope = 'all' }) {
           </div>
 
           {/* Team Filter (when not scoped to a single team already) */}
-          {teams.length > 0 && (
+          {scope !== 'team' && teams.length > 0 && (
             <div className="flex items-center">
               <select
-                value={currentTeam?.id || ''}
-                onChange={(e) => {
-                  const selected = teams.find((t) => t.id === e.target.value);
-                  setCurrentTeam(selected || null);
-                }}
+                value={teamFilter || ''}
+                onChange={(e) => setTeamFilter(e.target.value)}
                 className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
               >
                 <option value="">All Teams</option>
@@ -245,17 +303,14 @@ export function IssuesMainView({ scope = 'all' }) {
               priority: priorityFilter || undefined,
               status: statusFilter || undefined,
               labelId: labelFilter || undefined,
-              teamId: currentTeam?.id || undefined,
+              teamId: teamFilter || undefined,
               q: searchQuery || undefined,
             }}
             onApplyView={({ filters }) => {
               if (filters.priority !== undefined) setPriorityFilter(filters.priority || '');
               if (filters.status !== undefined) setStatusFilter(filters.status || '');
               if (filters.labelId !== undefined) setLabelFilter(filters.labelId || '');
-              if (filters.teamId !== undefined) {
-                const matched = teams.find((t) => t.id === filters.teamId);
-                setCurrentTeam(matched || null);
-              }
+              if (filters.teamId !== undefined) setTeamFilter(filters.teamId || '');
               if (filters.q !== undefined) setSearchQuery(filters.q || '');
             }}
           />
@@ -296,13 +351,17 @@ export function IssuesMainView({ scope = 'all' }) {
       {/* Modals */}
       <IssueCreateModal
         isOpen={createModalOpen}
+        defaultTeamId={teamId || teamFilter || currentTeam?.id}
         onClose={() => setCreateModalOpen(false)}
       />
 
       {activeIssue && (
         <IssueDetailModal
           issue={activeIssue}
-          onClose={() => setActiveIssue(null)}
+          onClose={() => {
+            setActiveIssue(null);
+            navigate(scope === 'my-issues' ? '/my-issues' : '/issues');
+          }}
         />
       )}
 

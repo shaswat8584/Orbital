@@ -43,14 +43,14 @@ export function TeamProvider({ children }) {
     fetchTeams();
   }, [fetchTeams]);
 
-  const selectTeam = (team) => {
+  const selectTeam = useCallback((team) => {
     setCurrentTeam(team);
     if (team?.id && currentWorkspace?.id) {
       localStorage.setItem(`orbital_last_team_${currentWorkspace.id}`, team.id);
     }
-  };
+  }, [currentWorkspace?.id]);
 
-  const createTeam = async ({ name, key, description }) => {
+  const createTeam = useCallback(async ({ name, key, description }) => {
     const data = await api.post(`/workspaces/${currentWorkspace.id}/teams`, {
       name,
       key,
@@ -60,9 +60,9 @@ export function TeamProvider({ children }) {
     setTeams((prev) => [...prev, newTeam]);
     selectTeam(newTeam);
     return newTeam;
-  };
+  }, [currentWorkspace?.id, selectTeam]);
 
-  const refreshCurrentTeam = async () => {
+  const refreshCurrentTeam = useCallback(async () => {
     if (!currentTeam?.id) return;
     try {
       const data = await api.get(`/teams/${currentTeam.id}`);
@@ -71,16 +71,16 @@ export function TeamProvider({ children }) {
     } catch (err) {
       console.error('Failed to refresh current team:', err);
     }
-  };
+  }, [currentTeam?.id]);
 
-  const deleteTeam = async (teamId) => {
+  const deleteTeam = useCallback(async (teamId) => {
     await api.delete(`/teams/${teamId}`);
     setTeams((prev) => prev.filter((t) => t.id !== teamId));
     if (currentTeam?.id === teamId) {
       setCurrentTeam(null);
     }
     await fetchTeams();
-  };
+  }, [currentTeam?.id, fetchTeams]);
 
   return (
     <TeamContext.Provider

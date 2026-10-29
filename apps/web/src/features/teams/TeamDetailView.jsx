@@ -17,11 +17,14 @@ import { api } from '../../lib/apiClient.js';
 import { useTeam } from './TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { IssuesMainView } from '../issues/IssuesMainView.jsx';
+import { useParams, useNavigate } from 'react-router-dom';
 
 export function TeamDetailView() {
-  const { currentTeam, refreshCurrentTeam, deleteTeam } = useTeam();
+  const { teamId, tab } = useParams();
+  const navigate = useNavigate();
+  const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
-  const [activeTab, setActiveTab] = useState('issues'); // 'issues' | 'statuses' | 'members' | 'settings'
+  const activeTab = tab || 'issues'; // 'issues' | 'statuses' | 'members' | 'settings'
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -44,6 +47,18 @@ export function TeamDetailView() {
   const [settingsSuccess, setSettingsSuccess] = useState(false);
 
   const [error, setError] = useState(null);
+
+  // Auto-select team from URL parameter if not currently selected
+  useEffect(() => {
+    if (teamId && teams && teams.length > 0) {
+      if (currentTeam?.id !== teamId) {
+        const found = teams.find((t) => t.id === teamId);
+        if (found) {
+          selectTeam(found);
+        }
+      }
+    }
+  }, [teamId, teams, currentTeam?.id, selectTeam]);
 
   // Initialize data when team changes
   useEffect(() => {
@@ -195,7 +210,7 @@ export function TeamDetailView() {
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 mt-6 border-b border-border -mb-6 -mx-6 px-6">
           <button
-            onClick={() => setActiveTab('issues')}
+            onClick={() => navigate(`/teams/${teamId}`)}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'issues'
                 ? 'border-accent text-accent'
@@ -207,7 +222,7 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => setActiveTab('statuses')}
+            onClick={() => navigate(`/teams/${teamId}/statuses`)}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'statuses'
                 ? 'border-accent text-accent'
@@ -219,7 +234,7 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => setActiveTab('members')}
+            onClick={() => navigate(`/teams/${teamId}/members`)}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'members'
                 ? 'border-accent text-accent'
@@ -231,7 +246,7 @@ export function TeamDetailView() {
           </button>
 
           <button
-            onClick={() => setActiveTab('settings')}
+            onClick={() => navigate(`/teams/${teamId}/settings`)}
             className={`flex items-center gap-2 py-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
               activeTab === 'settings'
                 ? 'border-accent text-accent'
@@ -253,7 +268,7 @@ export function TeamDetailView() {
       {/* Tab 0: Team Issues */}
       {activeTab === 'issues' && (
         <div className="pt-2">
-          <IssuesMainView scope="team" />
+          <IssuesMainView scope="team" teamId={teamId} />
         </div>
       )}
 

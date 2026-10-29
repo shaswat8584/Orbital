@@ -16,6 +16,7 @@ export function IssueProvider({ children }) {
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   // Filters
+  const [teamFilter, setTeamFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -30,8 +31,8 @@ export function IssueProvider({ children }) {
 
     setLoading(true);
     try {
-      const endpoint = currentTeam?.id
-        ? `/teams/${currentTeam.id}/issues`
+      const endpoint = teamFilter
+        ? `/teams/${teamFilter}/issues`
         : `/workspaces/${currentWorkspace.id}/issues`;
 
       const params = new window.URLSearchParams();
@@ -43,21 +44,21 @@ export function IssueProvider({ children }) {
 
       const url = params.toString() ? `${endpoint}?${params.toString()}` : endpoint;
       const res = await api.get(url);
-      setIssues(res?.data || []);
+      setIssues(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to fetch issues:', err);
       setIssues([]);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id, currentTeam?.id, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter]);
+  }, [currentWorkspace?.id, teamFilter, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter]);
 
   useEffect(() => {
     fetchIssues();
   }, [fetchIssues]);
 
   const createIssue = async (issueData) => {
-    const targetTeamId = issueData.teamId || currentTeam?.id;
+    const targetTeamId = issueData.teamId || teamFilter || currentTeam?.id;
     if (!targetTeamId) throw new Error('A team must be selected to create an issue');
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
@@ -97,6 +98,8 @@ export function IssueProvider({ children }) {
         setCreateModalOpen,
         searchQuery,
         setSearchQuery,
+        teamFilter,
+        setTeamFilter,
         priorityFilter,
         setPriorityFilter,
         statusFilter,

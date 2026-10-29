@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useIssues } from './IssueContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { StatusPill } from './StatusPill.jsx';
@@ -23,7 +24,10 @@ function formatTimestamp(dateStr) {
 }
 
 export function IssueListView() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { issues, loading, setActiveIssue, setCreateModalOpen } = useIssues();
+  const basePath = location.pathname.startsWith('/my-issues') ? '/my-issues' : '/issues';
 
   if (loading && issues.length === 0) {
     return (
@@ -83,7 +87,10 @@ export function IssueListView() {
         return (
           <div
             key={issue.id || issue._id}
-            onClick={() => setActiveIssue(issue)}
+            onClick={() => {
+              setActiveIssue(issue);
+              navigate(`${basePath}/${issue.identifier || issue.id}`);
+            }}
             className="group grid grid-cols-12 gap-3 px-4 h-11 items-center hover:bg-surface transition-colors cursor-pointer text-xs"
           >
             {/* Identifier */}
