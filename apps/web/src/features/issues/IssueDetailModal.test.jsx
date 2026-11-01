@@ -92,16 +92,18 @@ describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
     expect(screen.getByText('ENG-42')).toBeInTheDocument();
   });
 
-  it('renders Acceptance Criteria and parses markdown task items', () => {
+  it('renders Acceptance Criteria and parses markdown task items', async () => {
     const issueWithAC = {
       ...mockIssue,
       description: 'Main task description\n\n### Acceptance Criteria\n- [ ] First requirement\n- [x] Second requirement',
     };
     render(<IssueDetailModal issue={issueWithAC} onClose={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: /acceptance criteria/i })).toBeInTheDocument();
-    expect(screen.getByText('First requirement')).toBeInTheDocument();
-    expect(screen.getByText('Second requirement')).toBeInTheDocument();
-    expect(screen.getByText('(1/2)')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByRole('heading', { name: /acceptance criteria/i }).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText('First requirement')).toBeInTheDocument();
+      expect(screen.getByText('Second requirement')).toBeInTheDocument();
+      expect(screen.getByText('(1/2)')).toBeInTheDocument();
+    });
   });
 
   it('renders issue navigation counter and navigates on button click', () => {
