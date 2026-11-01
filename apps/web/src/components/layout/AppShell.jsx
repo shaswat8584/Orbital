@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Orbit,
   ChevronDown,
@@ -43,6 +43,27 @@ export function AppShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const workspaceMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!workspaceMenuOpen) return;
+    const handleClickOutside = (e) => {
+      if (workspaceMenuRef.current && !workspaceMenuRef.current.contains(e.target)) {
+        setWorkspaceMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setWorkspaceMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [workspaceMenuOpen]);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [workspaceModalMode, setWorkspaceModalMode] = useState('create');
   const [teamModalOpen, setTeamModalOpen] = useState(false);
@@ -100,116 +121,119 @@ export function AppShell({
       >
         {/* Top: Brand & Workspace Selector */}
         <div>
-          <div className="h-14 border-b border-border px-3 flex items-center justify-between">
+          <div
+            className={`h-14 border-b border-border px-3 flex items-center ${
+              sidebarCollapsed && !mobileOpen ? 'justify-center' : 'justify-between'
+            }`}
+          >
             {!sidebarCollapsed || mobileOpen ? (
-              <div className="relative flex-1">
-                <button
-                  onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
-                  className="w-full flex items-center justify-between p-1.5 rounded-md hover:bg-surface-hover text-left transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 overflow-hidden">
-                    <div className="w-6 h-6 rounded bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
-                      <Orbit className="w-4 h-4" />
-                    </div>
-                    <div className="truncate">
-                      <div className="text-xs font-semibold text-text-primary truncate">
-                        {currentWorkspace?.name || 'Orbital'}
+              <>
+                <div ref={workspaceMenuRef} className="relative flex-1">
+                  <button
+                    onClick={() => setWorkspaceMenuOpen(!workspaceMenuOpen)}
+                    className="w-full flex items-center justify-between p-1.5 rounded-md hover:bg-surface-hover text-left transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      <div className="w-6 h-6 rounded bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
+                        <Orbit className="w-4 h-4" />
                       </div>
-                      <div className="text-[10px] text-text-muted capitalize">
-                        {currentWorkspace?.role || 'Member'}
+                      <div className="truncate">
+                        <div className="text-xs font-semibold text-text-primary truncate">
+                          {currentWorkspace?.name || 'Orbital'}
+                        </div>
+                        <div className="text-[10px] text-text-muted capitalize">
+                          {currentWorkspace?.role || 'Member'}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronDown className="w-3.5 h-3.5 text-text-muted shrink-0 ml-1" />
-                </button>
+                    <ChevronDown className="w-3.5 h-3.5 text-text-muted shrink-0 ml-1" />
+                  </button>
 
-                {/* Workspace Dropdown */}
-                {workspaceMenuOpen && (
-                  <div className="absolute top-12 left-0 w-56 bg-surface border border-border rounded-lg shadow-lg z-50 p-1 animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                      Workspaces
-                    </div>
-                    <div className="max-h-48 overflow-y-auto">
-                      {workspaces.map((ws) => (
+                  {/* Workspace Dropdown */}
+                  {workspaceMenuOpen && (
+                    <div className="absolute top-12 left-0 w-56 bg-surface border border-border rounded-lg shadow-lg z-50 p-1 animate-in fade-in zoom-in-95 duration-100">
+                      <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+                        Workspaces
+                      </div>
+                      <div className="max-h-48 overflow-y-auto">
+                        {workspaces.map((ws) => (
+                          <button
+                            key={ws.id}
+                            onClick={() => {
+                              selectWorkspace(ws);
+                              setWorkspaceMenuOpen(false);
+                              navigate(`/${ws.slug}`);
+                            }}
+                            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-primary transition-colors"
+                          >
+                            <div className="flex items-center gap-2 truncate">
+                              <Building className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                              <span className="truncate">{ws.name}</span>
+                            </div>
+                            {ws.id === currentWorkspace?.id && (
+                              <Check className="w-3.5 h-3.5 text-accent shrink-0" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="border-t border-border mt-1 pt-1 space-y-0.5">
                         <button
-                          key={ws.id}
                           onClick={() => {
-                            selectWorkspace(ws);
+                            setWorkspaceModalMode('create');
                             setWorkspaceMenuOpen(false);
-                            navigate(`/${ws.slug}`);
+                            setCreateModalOpen(true);
                           }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-primary transition-colors"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-accent transition-colors font-medium"
                         >
-                          <div className="flex items-center gap-2 truncate">
-                            <Building className="w-3.5 h-3.5 text-text-muted shrink-0" />
-                            <span className="truncate">{ws.name}</span>
-                          </div>
-                          {ws.id === currentWorkspace?.id && (
-                            <Check className="w-3.5 h-3.5 text-accent shrink-0" />
-                          )}
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Create new workspace</span>
                         </button>
-                      ))}
+                        <button
+                          onClick={() => {
+                            setWorkspaceModalMode('join');
+                            setWorkspaceMenuOpen(false);
+                            setCreateModalOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-secondary hover:text-text-primary transition-colors font-medium"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                          <span>Join with invite link</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="border-t border-border mt-1 pt-1 space-y-0.5">
-                      <button
-                        onClick={() => {
-                          setWorkspaceModalMode('create');
-                          setWorkspaceMenuOpen(false);
-                          setCreateModalOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-accent transition-colors font-medium"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Create new workspace</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setWorkspaceModalMode('join');
-                          setWorkspaceMenuOpen(false);
-                          setCreateModalOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-surface-hover text-xs text-text-secondary hover:text-text-primary transition-colors font-medium"
-                      >
-                        <Link2 className="w-3.5 h-3.5" />
-                        <span>Join with invite link</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="w-full flex items-center justify-center">
-                <button
-                  onClick={() => setSidebarCollapsed(false)}
-                  className="w-8 h-8 rounded-md bg-accent/15 border border-accent/30 flex items-center justify-center text-accent"
-                >
-                  <Orbit className="w-5 h-5" />
-                </button>
-              </div>
-            )}
+                  )}
+                </div>
 
-            <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setSidebarCollapsed(true)}
+                    className="hidden md:flex p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
+                    title="Collapse sidebar"
+                    aria-label="Collapse sidebar"
+                  >
+                    <PanelLeftClose className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setMobileOpen(false)}
+                    className="md:hidden p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
+                    title="Close sidebar"
+                    aria-label="Close sidebar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </>
+            ) : (
               <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="hidden md:flex p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
-                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setSidebarCollapsed(false)}
+                className="w-8 h-8 rounded-md bg-accent/15 border border-accent/30 flex items-center justify-center text-accent hover:bg-accent/25 hover:border-accent/50 transition-all group"
+                title="Expand sidebar"
+                aria-label="Expand sidebar"
               >
-                {sidebarCollapsed ? (
-                  <PanelLeftOpen className="w-4 h-4" />
-                ) : (
-                  <PanelLeftClose className="w-4 h-4" />
-                )}
+                <Orbit className="w-5 h-5 group-hover:hidden" />
+                <PanelLeftOpen className="w-4 h-4 hidden group-hover:block" />
               </button>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="md:hidden p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors ml-1"
-                title="Close sidebar"
-                aria-label="Close sidebar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            )}
           </div>
 
           {/* Search Button */}
@@ -414,18 +438,7 @@ export function AppShell({
             <span className="text-text-primary capitalize truncate">{activeSection.replace('-', ' ')}</span>
           </div>
 
-          <div className="flex items-center gap-3">
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('create-issue')}
-                className="hidden md:flex items-center gap-1.5 text-xs text-text-primary bg-surface hover:bg-surface-hover px-2.5 py-1 rounded border border-border transition-colors font-medium"
-              >
-                <Plus className="w-3.5 h-3.5 text-accent" />
-                <span>New Issue</span>
-              </button>
-            )}
-          </div>
+          <div className="flex items-center gap-3" />
         </header>
 
         {/* Dynamic Section Content */}

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Loader2, Plus } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
@@ -98,6 +99,18 @@ export function IssueCreateModal({
 
   if (!isOpen) return null;
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     setError(null);
@@ -144,12 +157,12 @@ export function IssueCreateModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-xl p-6 shadow-2xl relative animate-in zoom-in-95 duration-150">
         <button
@@ -349,7 +362,8 @@ export function IssueCreateModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

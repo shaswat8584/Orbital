@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect } from 'react';
 import { X, Loader2, Building, Link2, CheckCircle2, UserCheck, Shield } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext.jsx';
@@ -136,12 +137,12 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-md p-6 shadow-xl relative animate-in zoom-in-95 duration-150">
         <button
@@ -362,7 +363,8 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

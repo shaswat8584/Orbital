@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tag, Plus, Edit2, Trash2, X, Check, Loader2, Search } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
@@ -112,12 +113,12 @@ export function LabelManagerModal({ isOpen, onClose }) {
     l.name.toLowerCase().includes(search.toLowerCase())
   );
 
-  return (
+  return createPortal(
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
@@ -295,7 +296,8 @@ export function LabelManagerModal({ isOpen, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
