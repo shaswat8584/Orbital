@@ -252,7 +252,7 @@ export function IssueDetailModal({ issue, onClose }) {
                 onChange={(e) => setDescription(e.target.value)}
                 onBlur={handleDescBlur}
                 placeholder="Add a detailed description, reproduction steps, or context..."
-                className="w-full p-3 rounded-md bg-background/50 border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none font-sans transition-colors"
+                className="w-full p-3 rounded-md bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none font-sans transition-colors"
               />
             </div>
 

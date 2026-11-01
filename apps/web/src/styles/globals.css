@@ -47,6 +47,13 @@
     overflow-x: hidden;
   }
 
+  input,
+  textarea,
+  select {
+    background-color: var(--background);
+    color: var(--text-primary);
+  }
+
   /* Accessible focus defaults */
   :focus-visible {
     outline: 2px solid var(--accent);

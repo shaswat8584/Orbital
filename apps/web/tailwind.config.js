@@ -1,27 +1,36 @@
 /** @type {import('tailwindcss').Config} */
+function withOpacity(variableName) {
+  return ({ opacityValue }) => {
+    if (opacityValue !== undefined) {
+      return `color-mix(in srgb, var(${variableName}) calc(${opacityValue} * 100%), transparent)`;
+    }
+    return `var(${variableName})`;
+  };
+}
+
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        background: 'var(--background)',
+        background: withOpacity('--background'),
         surface: {
-          DEFAULT: 'var(--surface)',
-          hover: 'var(--surface-hover)',
-          active: 'var(--surface-active)',
+          DEFAULT: withOpacity('--surface'),
+          hover: withOpacity('--surface-hover'),
+          active: withOpacity('--surface-active'),
         },
-        border: 'var(--border)',
-        'text-primary': 'var(--text-primary)',
-        'text-secondary': 'var(--text-secondary)',
-        'text-muted': 'var(--text-muted)',
+        border: withOpacity('--border'),
+        'text-primary': withOpacity('--text-primary'),
+        'text-secondary': withOpacity('--text-secondary'),
+        'text-muted': withOpacity('--text-muted'),
         accent: {
-          DEFAULT: 'var(--accent)',
-          hover: 'var(--accent-hover)',
+          DEFAULT: withOpacity('--accent'),
+          hover: withOpacity('--accent-hover'),
         },
-        danger: 'var(--danger)',
-        success: 'var(--success)',
-        warning: 'var(--warning)',
+        danger: withOpacity('--danger'),
+        success: withOpacity('--success'),
+        warning: withOpacity('--warning'),
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
