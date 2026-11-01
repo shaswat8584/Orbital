@@ -16,6 +16,17 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom'],
+          tiptap: ['@tiptap/react', '@tiptap/starter-kit', '@tiptap/core', 'tiptap-markdown'],
+          lucide: ['lucide-react'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

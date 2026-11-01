@@ -22,6 +22,7 @@ import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
 import { AcceptanceCriteriaList } from './AcceptanceCriteriaList.jsx';
+import { RichDocumentEditor } from '../../components/common/RichDocumentEditor.jsx';
 
 export function IssueDetailModal({
   issue,
@@ -33,14 +34,26 @@ export function IssueDetailModal({
   const { teams = [] } = useTeam() || {};
   const { currentWorkspace } = useWorkspace() || {};
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [status, setStatus] = useState('');
-  const [priority, setPriority] = useState('none');
-  const [assigneeId, setAssigneeId] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [title, setTitle] = useState(issue?.title || '');
+  const [description, setDescription] = useState(issue?.description || '');
+  const [status, setStatus] = useState(issue?.status || '');
+  const [priority, setPriority] = useState(issue?.priority || 'none');
+  const [assigneeId, setAssigneeId] = useState(
+    issue?.assigneeId?.id ||
+    issue?.assigneeId?._id ||
+    (typeof issue?.assigneeId === 'string' ? issue?.assigneeId : '') ||
+    issue?.assignee?.id ||
+    ''
+  );
+  const [projectId, setProjectId] = useState(
+    issue?.projectId?.id ||
+    issue?.projectId?._id ||
+    (typeof issue?.projectId === 'string' ? issue?.projectId : '') ||
+    issue?.projectId ||
+    ''
+  );
   const [projects, setProjects] = useState([]);
-  const [labels, setLabels] = useState([]);
+  const [labels, setLabels] = useState(issue?.labelIds || []);
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -158,12 +171,6 @@ export function IssueDetailModal({
     }
   };
 
-  const handleDescBlur = () => {
-    if (description.trim() !== (issue.description || '')) {
-      handleFieldUpdate('description', description.trim());
-    }
-  };
-
   const handleToggleLabel = async (lblId) => {
     const currentIds = labels.map((l) => l.id || l._id || l);
     const nextIds = currentIds.includes(lblId)
@@ -197,124 +204,121 @@ export function IssueDetailModal({
 
   return createPortal(
     <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex flex-col bg-background text-text-primary overflow-hidden w-full h-full animate-in fade-in duration-150"
     >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-5xl h-[92vh] max-h-[92vh] flex flex-col shadow-2xl relative animate-in zoom-in-95 duration-150 overflow-hidden">
-        {/* Top Header */}
-        <div className="h-12 border-b border-border px-4 md:px-5 flex items-center justify-between shrink-0 bg-surface">
-          <div className="flex items-center gap-2 md:gap-3 min-w-0">
-            {/* Breadcrumb Hierarchy */}
-            <div className="flex items-center gap-1.5 text-xs text-text-muted truncate">
-              <span className="font-medium text-text-primary hover:text-text truncate max-w-[130px]">
-                {team?.name || 'Workspace'}
-              </span>
-              <span className="opacity-40">/</span>
-              <span>Issues</span>
-              <span className="opacity-40">/</span>
-            </div>
+      {/* Top Header Bar */}
+      <div className="h-14 border-b border-border px-4 md:px-6 flex items-center justify-between shrink-0 bg-surface/70 backdrop-blur-md">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0">
+          {/* Breadcrumb Hierarchy */}
+          <div className="flex items-center gap-1.5 text-xs text-text-muted truncate">
+            <span className="font-medium text-text-primary hover:text-text truncate max-w-[140px]">
+              {team?.name || 'Workspace'}
+            </span>
+            <span className="opacity-40">/</span>
+            <span>Issues</span>
+            <span className="opacity-40">/</span>
+          </div>
 
-            {/* Identifier Badge & Copy Link */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
-                {issue.identifier}
+          {/* Identifier Badge & Copy Link */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
+              {issue.identifier}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded text-text-muted hover:text-text-primary hover:bg-surface-hover border border-transparent hover:border-border transition-all"
+              title="Copy issue link"
+              aria-label="Copy issue link"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-3 h-3 text-success" />
+                  <span className="text-success text-[10px] font-medium">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-3 h-3 opacity-70" />
+                  <span className="text-[10px]">Copy link</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Saving / Saved Status */}
+          {saving && (
+            <span className="flex items-center gap-1 text-[11px] text-text-muted shrink-0">
+              <Loader2 className="w-3 h-3 animate-spin text-accent" />
+              <span>Saving...</span>
+            </span>
+          )}
+          {saveSuccess && (
+            <span className="flex items-center gap-1 text-[11px] text-success shrink-0">
+              <Check className="w-3 h-3" />
+              <span>Saved</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Issue Navigation (Linear layout: "4 / 47" with Up/Down buttons) */}
+          {hasNav && (
+            <div className="flex items-center gap-1 mr-2 border-r border-border pr-2 md:pr-3">
+              <span className="text-xs text-text-muted font-mono mr-1.5 select-none">
+                {currentIndex + 1} / {issueList.length}
               </span>
               <button
                 type="button"
-                onClick={handleCopyLink}
-                className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded text-text-muted hover:text-text-primary hover:bg-surface-hover border border-transparent hover:border-border transition-all"
-                title="Copy issue link"
-                aria-label="Copy issue link"
+                onClick={() => navigateTo(prevIssue)}
+                disabled={!prevIssue}
+                className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+                title="Previous issue"
+                aria-label="Previous issue"
               >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3 h-3 text-success" />
-                    <span className="text-success text-[10px] font-medium">Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="w-3 h-3 opacity-70" />
-                    <span className="text-[10px]">Copy link</span>
-                  </>
-                )}
+                <ChevronUp className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo(nextIssue)}
+                disabled={!nextIssue}
+                className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+                title="Next issue"
+                aria-label="Next issue"
+              >
+                <ChevronDown className="w-4 h-4" />
               </button>
             </div>
+          )}
 
-            {/* Saving / Saved Status */}
-            {saving && (
-              <span className="flex items-center gap-1 text-[11px] text-text-muted shrink-0">
-                <Loader2 className="w-3 h-3 animate-spin text-accent" />
-                <span>Saving...</span>
-              </span>
-            )}
-            {saveSuccess && (
-              <span className="flex items-center gap-1 text-[11px] text-success shrink-0">
-                <Check className="w-3 h-3" />
-                <span>Saved</span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Issue Navigation (Linear layout: "4 / 47" with Up/Down buttons) */}
-            {hasNav && (
-              <div className="flex items-center gap-1 mr-1.5 border-r border-border pr-2 md:pr-3">
-                <span className="text-xs text-text-muted font-mono mr-1 select-none">
-                  {currentIndex + 1} / {issueList.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigateTo(prevIssue)}
-                  disabled={!prevIssue}
-                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
-                  title="Previous issue"
-                  aria-label="Previous issue"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo(nextIssue)}
-                  disabled={!nextIssue}
-                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
-                  title="Next issue"
-                  aria-label="Next issue"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
-            <button
-              onClick={handleDelete}
-              disabled={deleting}
-              className="p-1.5 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
-              title="Delete issue"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
-              aria-label="Close modal"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="p-2 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+            title="Delete issue"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={onClose}
+            className="p-2 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+            aria-label="Close modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
+      </div>
 
-        {error && (
-          <div className="p-2.5 bg-danger/10 border-b border-danger/20 text-xs text-danger shrink-0">
-            {error}
-          </div>
-        )}
+      {error && (
+        <div className="p-2.5 bg-danger/10 border-b border-danger/20 text-xs text-danger shrink-0">
+          {error}
+        </div>
+      )}
 
-        {/* Content Body: Two Columns */}
-        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border">
-          {/* Main Column (Title, Description, Acceptance Criteria, Timeline) */}
-          <div className="md:col-span-8 p-6 md:p-8 space-y-6 md:overflow-y-auto md:h-full">
+      {/* Content Body: Two Full-Height Columns */}
+      <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border">
+        {/* Main Document Column (~75% on large screens) */}
+        <div className="md:col-span-8 lg:col-span-9 h-full overflow-y-auto">
+          <div className="max-w-4xl mx-auto w-full p-6 md:p-10 space-y-8">
             {/* Title Input */}
             <div>
               <input
@@ -323,22 +327,25 @@ export function IssueDetailModal({
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={handleTitleBlur}
                 placeholder="Issue title..."
-                className="w-full text-2xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
+                className="w-full text-3xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
               />
             </div>
 
-            {/* Description Section */}
+            {/* Description Section with TipTap Live Document Editor */}
             <div className="space-y-2">
               <label className="block text-[11px] font-semibold text-text-muted uppercase tracking-wider">
                 Description
               </label>
-              <textarea
-                rows={7}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                onBlur={handleDescBlur}
-                placeholder="Add a detailed description, reproduction steps, or context..."
-                className="w-full p-3.5 rounded-lg bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-y font-sans transition-colors min-h-[140px] leading-relaxed"
+              <RichDocumentEditor
+                content={description}
+                onChange={(newDesc) => {
+                  setDescription(newDesc);
+                }}
+                onBlur={(newDesc) => {
+                  setDescription(newDesc);
+                  handleFieldUpdate('description', newDesc);
+                }}
+                placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
               />
             </div>
 
@@ -352,158 +359,158 @@ export function IssueDetailModal({
             />
 
             {/* Activity & Comments Timeline */}
-            <div className="pt-4 border-t border-border">
+            <div className="pt-6 border-t border-border">
               <IssueActivityTimeline issueId={issue.id} />
             </div>
           </div>
+        </div>
 
-          {/* Properties Sidebar Column */}
-          <div className="md:col-span-4 p-6 space-y-6 bg-surface/30 text-xs md:overflow-y-auto md:h-full flex flex-col justify-between">
-            <div className="space-y-4">
-              <h3 className="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-3">
-                Properties
-              </h3>
+        {/* Properties Sidebar Column (~25%) */}
+        <div className="md:col-span-4 lg:col-span-3 p-6 space-y-6 bg-surface/30 text-xs overflow-y-auto h-full flex flex-col justify-between">
+          <div className="space-y-5">
+            <h3 className="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-3">
+              Properties
+            </h3>
 
-              {/* Status Picker */}
-              <div className="space-y-1.5">
-                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                  <CircleDot className="w-3.5 h-3.5 text-accent" />
-                  <span>Status</span>
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setStatus(val);
-                    handleFieldUpdate('status', val);
-                  }}
-                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
-                >
-                  {availableStatuses.map((s) => (
-                    <option key={s.name} value={s.name}>
-                      {s.name} ({s.category})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Priority Picker */}
-              <div className="space-y-1.5">
-                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                  <Flag className="w-3.5 h-3.5 text-accent" />
-                  <span>Priority</span>
-                </label>
-                <select
-                  value={priority}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setPriority(val);
-                    handleFieldUpdate('priority', val);
-                  }}
-                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
-                >
-                  <option value="none">No priority</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="urgent">Urgent</option>
-                </select>
-              </div>
-
-              {/* Assignee Picker */}
-              <div className="space-y-1.5">
-                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-accent" />
-                  <span>Assignee</span>
-                </label>
-                <select
-                  value={assigneeId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setAssigneeId(val);
-                    handleFieldUpdate('assigneeId', val || null);
-                  }}
-                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
-                >
-                  <option value="">Unassigned</option>
-                  {workspaceMembers.map((m) => (
-                    <option key={m.user?.id} value={m.user?.id}>
-                      {m.user?.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Project Picker */}
-              <div className="space-y-1.5">
-                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                  <Folder className="w-3.5 h-3.5 text-accent" />
-                  <span>Project</span>
-                </label>
-                <select
-                  value={projectId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setProjectId(val);
-                    handleFieldUpdate('projectId', val || null);
-                  }}
-                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
-                >
-                  <option value="">No Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id || p._id} value={p.id || p._id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Labels Picker */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-accent" />
-                    <span>Labels</span>
-                  </label>
-                  <LabelSelector
-                    selectedLabelIds={labels.map((l) => l.id || l._id || l)}
-                    teamId={issue.teamId?.id || issue.teamId?._id || issue.teamId}
-                    onToggleLabel={handleToggleLabel}
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1 min-h-[24px] pt-0.5">
-                  {labels.length === 0 ? (
-                    <span className="text-[11px] text-text-muted/60 italic">No labels</span>
-                  ) : (
-                    labels.map((lbl) => (
-                      <LabelBadge
-                        key={lbl.id || lbl._id}
-                        label={lbl}
-                        onRemove={() => handleToggleLabel(lbl.id || lbl._id)}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
+            {/* Status Picker */}
+            <div className="space-y-1.5">
+              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                <CircleDot className="w-3.5 h-3.5 text-accent" />
+                <span>Status</span>
+              </label>
+              <select
+                value={status}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStatus(val);
+                  handleFieldUpdate('status', val);
+                }}
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+              >
+                {availableStatuses.map((s) => (
+                  <option key={s.name} value={s.name}>
+                    {s.name} ({s.category})
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {/* Metadata Footer */}
-            <div className="border-t border-border pt-4 mt-6 space-y-2 text-[11px] text-text-muted">
-              <div className="flex items-center justify-between">
-                <span>Created:</span>
-                <span className="font-mono">{new Date(issue.createdAt).toLocaleDateString()}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Created by:</span>
-                <span className="text-text-secondary">{issue.creatorId?.name || 'User'}</span>
-              </div>
-              {issue.completedAt && (
-                <div className="flex items-center justify-between text-success">
-                  <span>Completed:</span>
-                  <span className="font-mono">{new Date(issue.completedAt).toLocaleDateString()}</span>
-                </div>
-              )}
+            {/* Priority Picker */}
+            <div className="space-y-1.5">
+              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                <Flag className="w-3.5 h-3.5 text-accent" />
+                <span>Priority</span>
+              </label>
+              <select
+                value={priority}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPriority(val);
+                  handleFieldUpdate('priority', val);
+                }}
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+              >
+                <option value="none">No priority</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
             </div>
+
+            {/* Assignee Picker */}
+            <div className="space-y-1.5">
+              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-accent" />
+                <span>Assignee</span>
+              </label>
+              <select
+                value={assigneeId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAssigneeId(val);
+                  handleFieldUpdate('assigneeId', val || null);
+                }}
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="">Unassigned</option>
+                {workspaceMembers.map((m) => (
+                  <option key={m.user?.id} value={m.user?.id}>
+                    {m.user?.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Project Picker */}
+            <div className="space-y-1.5">
+              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                <Folder className="w-3.5 h-3.5 text-accent" />
+                <span>Project</span>
+              </label>
+              <select
+                value={projectId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setProjectId(val);
+                  handleFieldUpdate('projectId', val || null);
+                }}
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="">No Project</option>
+                {projects.map((p) => (
+                  <option key={p.id || p._id} value={p.id || p._id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Labels Picker */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-accent" />
+                  <span>Labels</span>
+                </label>
+                <LabelSelector
+                  selectedLabelIds={labels.map((l) => l.id || l._id || l)}
+                  teamId={issue.teamId?.id || issue.teamId?._id || issue.teamId}
+                  onToggleLabel={handleToggleLabel}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1 min-h-[24px] pt-0.5">
+                {labels.length === 0 ? (
+                  <span className="text-[11px] text-text-muted/60 italic">No labels</span>
+                ) : (
+                  labels.map((lbl) => (
+                    <LabelBadge
+                      key={lbl.id || lbl._id}
+                      label={lbl}
+                      onRemove={() => handleToggleLabel(lbl.id || lbl._id)}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Metadata Footer */}
+          <div className="border-t border-border pt-4 mt-6 space-y-2 text-[11px] text-text-muted">
+            <div className="flex items-center justify-between">
+              <span>Created:</span>
+              <span className="font-mono">{new Date(issue.createdAt).toLocaleDateString()}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Created by:</span>
+              <span className="text-text-secondary">{issue.creatorId?.name || 'User'}</span>
+            </div>
+            {issue.completedAt && (
+              <div className="flex items-center justify-between text-success">
+                <span>Completed:</span>
+                <span className="font-mono">{new Date(issue.completedAt).toLocaleDateString()}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,24 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
 import { TeamProvider, useTeam } from '../features/teams/TeamContext.jsx';
 import { IssueProvider, useIssues } from '../features/issues/IssueContext.jsx';
-import { LoginView } from '../features/auth/LoginView.jsx';
-import { RegisterView } from '../features/auth/RegisterView.jsx';
-import { WorkspaceOnboarding } from '../features/workspace/WorkspaceOnboarding.jsx';
 import { AppShell } from '../components/layout/AppShell.jsx';
-import { WorkspaceOverviewView } from '../features/workspace/WorkspaceOverviewView.jsx';
 import { WorkspaceRouteSync } from '../features/workspace/WorkspaceRouteSync.jsx';
-import { SettingsMainView } from '../features/settings/SettingsMainView.jsx';
-import { TeamsListView } from '../features/teams/TeamsListView.jsx';
-import { TeamDetailView } from '../features/teams/TeamDetailView.jsx';
-import { IssuesMainView } from '../features/issues/IssuesMainView.jsx';
-import { ProjectsMainView } from '../features/projects/ProjectsMainView.jsx';
 import { CommandMenuOverlay } from '../features/search/CommandMenuOverlay.jsx';
 import { NotificationInboxModal } from '../features/notifications/NotificationInboxModal.jsx';
-import { AcceptInviteView } from '../features/workspace/AcceptInviteView.jsx';
+
+const LoginView = lazy(() => import('../features/auth/LoginView.jsx'));
+const RegisterView = lazy(() => import('../features/auth/RegisterView.jsx'));
+const WorkspaceOnboarding = lazy(() => import('../features/workspace/WorkspaceOnboarding.jsx'));
+const WorkspaceOverviewView = lazy(() => import('../features/workspace/WorkspaceOverviewView.jsx'));
+const SettingsMainView = lazy(() => import('../features/settings/SettingsMainView.jsx'));
+const TeamsListView = lazy(() => import('../features/teams/TeamsListView.jsx'));
+const TeamDetailView = lazy(() => import('../features/teams/TeamDetailView.jsx'));
+const IssuesMainView = lazy(() => import('../features/issues/IssuesMainView.jsx'));
+const ProjectsMainView = lazy(() => import('../features/projects/ProjectsMainView.jsx'));
+const AcceptInviteView = lazy(() => import('../features/workspace/AcceptInviteView.jsx'));
+
+function RouteLoadingSpinner() {
+  return (
+    <div className="flex-1 flex items-center justify-center min-h-[40vh] p-8">
+      <div className="flex items-center gap-2.5 text-xs text-text-muted">
+        <Loader2 className="w-4 h-4 animate-spin text-accent" />
+        <span>Loading...</span>
+      </div>
+    </div>
+  );
+}
 import { api } from '../lib/apiClient.js';
 
 function LegacyTeamRedirect() {
@@ -242,7 +254,8 @@ function MainApp() {
   // Unauthenticated screen
   if (!user) {
     return (
-      <Routes>
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <Routes>
         <Route
           path="/register"
           element={
@@ -279,7 +292,8 @@ function MainApp() {
             />
           }
         />
-      </Routes>
+        </Routes>
+      </Suspense>
     );
   }
 
@@ -421,8 +435,9 @@ function MainApp() {
           </div>
         )}
 
-        <Routes>
-          {/* Linear-Style Workspace & Team Nested Routes */}
+        <Suspense fallback={<RouteLoadingSpinner />}>
+          <Routes>
+            {/* Linear-Style Workspace & Team Nested Routes */}
           <Route path="/:workspaceSlug" element={<WorkspaceRouteSync />}>
             <Route index element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
             <Route path="overview" element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
@@ -518,8 +533,9 @@ function MainApp() {
           <Route
             path="*"
             element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
-          />
-        </Routes>
+            />
+          </Routes>
+        </Suspense>
       </AppShell>
 
       <CommandMenuOverlay

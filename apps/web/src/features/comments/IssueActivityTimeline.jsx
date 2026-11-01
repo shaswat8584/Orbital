@@ -16,6 +16,7 @@ import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { CommentComposer } from './CommentComposer.jsx';
+import { RichDocumentEditor } from '../../components/common/RichDocumentEditor.jsx';
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
@@ -239,11 +240,19 @@ export function IssueActivityTimeline({ issueId }) {
                     </div>
                   ) : (
                     <div
-                      className={`text-xs leading-relaxed whitespace-pre-wrap ${
+                      className={`text-xs leading-relaxed ${
                         item.isDeleted ? 'italic text-text-muted' : 'text-text'
                       }`}
                     >
-                      {item.body}
+                      {item.isDeleted ? (
+                        <span>{item.body}</span>
+                      ) : (
+                        <RichDocumentEditor
+                          content={item.body}
+                          editable={false}
+                          className="p-0 border-0 bg-transparent min-h-0 text-xs shadow-none focus-within:border-transparent cursor-default"
+                        />
+                      )}
                     </div>
                   )}
                 </div>
