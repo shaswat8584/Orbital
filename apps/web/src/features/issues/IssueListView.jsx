@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useIssues } from './IssueContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { StatusPill } from './StatusPill.jsx';
@@ -26,8 +26,12 @@ function formatTimestamp(dateStr) {
 export function IssueListView() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { issueIdentifier } = useParams();
   const { issues, loading, setActiveIssue, setCreateModalOpen } = useIssues();
-  const basePath = location.pathname.startsWith('/my-issues') ? '/my-issues' : '/issues';
+  const cleanPath = issueIdentifier
+    ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
+    : location.pathname.replace(/\/$/, '');
+  const basePath = cleanPath || '/issues';
 
   if (loading && issues.length === 0) {
     return (

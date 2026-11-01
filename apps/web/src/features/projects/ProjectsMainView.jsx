@@ -50,14 +50,20 @@ export function ProjectsMainView() {
   const [isIssueCreateModalOpen, setIsIssueCreateModalOpen] = useState(false);
   const [issueCreateDefaults, setIssueCreateDefaults] = useState(null);
 
+  const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+  const baseProjectPath = resolvedTeamParam
+    ? `/${wsSlug}/team/${resolvedTeamParam}/projects`
+    : `/${wsSlug}/projects`;
+
   const loadProjects = useCallback(async () => {
     if (!currentWorkspace?.id) return;
     setLoading(true);
     try {
       const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
-      setProjects(res?.data || []);
+      setProjects(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load projects:', err);
+      setProjects([]);
     } finally {
       setLoading(false);
     }
@@ -68,7 +74,7 @@ export function ProjectsMainView() {
   }, [loadProjects]);
 
   const handleOpenIssue = (issue) => {
-    navigate(`/issues/${issue.identifier || issue.id}`);
+    navigate(`/${wsSlug}/issues/${issue.identifier || issue.id}`);
   };
 
   const handleCreateIssueForProject = (defaults) => {
@@ -83,7 +89,7 @@ export function ProjectsMainView() {
           projectId={selectedProjectId}
           onBack={() => {
             setSelectedProjectId(null);
-            navigate('/projects');
+            navigate(baseProjectPath);
             loadProjects();
           }}
           onOpenIssue={handleOpenIssue}
@@ -102,7 +108,7 @@ export function ProjectsMainView() {
           onSearchChange={setSearchQuery}
           onOpenProject={(id) => {
             setSelectedProjectId(id);
-            navigate(`/projects/${id}`);
+            navigate(`${baseProjectPath}/${id}`);
           }}
           onNewProject={() => setIsCreateModalOpen(true)}
         />

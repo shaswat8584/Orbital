@@ -149,4 +149,41 @@ describe('SettingsMainView & Experience Settings', () => {
       );
     });
   });
+
+  it('renders members view when loaded at scoped settings/members route', async () => {
+    render(
+      <MemoryRouter initialEntries={['/core-platform/settings/members']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <SettingsMainView />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Workspace Members')).toBeInTheDocument();
+      expect(screen.getByText('Invite Member')).toBeInTheDocument();
+    });
+  });
+
+  it('renders members view when loaded at scoped /members route', async () => {
+    render(
+      <MemoryRouter initialEntries={['/core-platform/members']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <SettingsMainView />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Workspace Members')).toBeInTheDocument();
+    });
+  });
+
+  it('renders workspace settings view when loaded at scoped /settings route', () => {
+    render(
+      <MemoryRouter initialEntries={['/core-platform/settings']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <SettingsMainView />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Workspace Settings')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Workspace Name/i)).toHaveValue('Core Platform');
+    expect(screen.getByLabelText(/Workspace Slug/i)).toHaveValue('core-platform');
+  });
 });

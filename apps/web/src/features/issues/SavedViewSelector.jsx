@@ -24,7 +24,7 @@ export function SavedViewSelector({
     if (!currentWorkspace?.id) return;
     try {
       const res = await api.get(`/workspaces/${currentWorkspace.id}/saved-views?scope=issues`);
-      setViews(res?.data || []);
+      setViews(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load saved views:', err);
     }
@@ -74,7 +74,7 @@ export function SavedViewSelector({
         visibility: newViewVisibility,
       });
 
-      const created = res?.data?.view || res?.view;
+      const created = res?.view || res?.data?.view || res;
       setViews((prev) => [created, ...prev]);
       setActiveViewId(created.id);
       setIsSaving(false);

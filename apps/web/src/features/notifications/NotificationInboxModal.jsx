@@ -46,7 +46,7 @@ export function NotificationInboxModal({
         unreadOnly ? '?unreadOnly=true' : ''
       }`;
       const res = await api.get(url);
-      setNotifications(res?.data || []);
+      setNotifications(Array.isArray(res) ? res : res?.data || []);
       if (onUnreadCountChange && res?.unreadCount !== undefined) {
         onUnreadCountChange(res.unreadCount);
       }
@@ -115,8 +115,9 @@ export function NotificationInboxModal({
         // Fetch or pass issue
         try {
           const issueRes = await api.get(`/issues/${notification.resourceId}`);
-          if (issueRes?.data?.issue || issueRes?.issue) {
-            onOpenIssue(issueRes?.data?.issue || issueRes?.issue);
+          const issue = issueRes?.issue || issueRes?.data?.issue || (issueRes && !Array.isArray(issueRes) ? issueRes : null);
+          if (issue) {
+            onOpenIssue(issue);
             onClose();
           }
         } catch {

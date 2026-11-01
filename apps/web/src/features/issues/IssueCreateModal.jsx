@@ -54,12 +54,12 @@ export function IssueCreateModal({
     if (isOpen && currentWorkspace?.id) {
       api
         .get(`/workspaces/${currentWorkspace.id}/members`)
-        .then((members) => setWorkspaceMembers(members || []))
+        .then((members) => setWorkspaceMembers(Array.isArray(members) ? members : []))
         .catch((err) => console.error('Failed to load members:', err));
 
       api
         .get(`/workspaces/${currentWorkspace.id}/labels`)
-        .then((res) => setAllLabels(res?.data || []))
+        .then((res) => setAllLabels(Array.isArray(res) ? res : res?.data || []))
         .catch((err) => console.error('Failed to load labels:', err));
 
       const projUrl = selectedTeamId
@@ -67,7 +67,7 @@ export function IssueCreateModal({
         : `/workspaces/${currentWorkspace.id}/projects`;
       api
         .get(projUrl)
-        .then((res) => setProjects(res?.data || []))
+        .then((res) => setProjects(Array.isArray(res) ? res : res?.data || []))
         .catch((err) => console.error('Failed to load projects:', err));
     }
   }, [isOpen, currentWorkspace?.id, selectedTeamId]);

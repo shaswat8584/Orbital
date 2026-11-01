@@ -69,7 +69,39 @@ export async function apiRequest(endpoint, options = {}) {
       );
     }
 
-    return json?.data;
+    if (json && typeof json === 'object') {
+      const data = json.data !== undefined ? json.data : json;
+      if (data && typeof data === 'object') {
+        if (data.data === undefined) {
+          try {
+            Object.defineProperty(data, 'data', {
+              value: data,
+              enumerable: false,
+              configurable: true,
+            });
+          } catch {
+            // Ignore if sealed or non-extensible
+          }
+        }
+        if (json.unreadCount !== undefined && data.unreadCount === undefined) {
+          try {
+            data.unreadCount = json.unreadCount;
+          } catch {
+            // Ignore
+          }
+        }
+        if (json.pagination !== undefined && data.pagination === undefined) {
+          try {
+            data.pagination = json.pagination;
+          } catch {
+            // Ignore
+          }
+        }
+      }
+      return data;
+    }
+
+    return json;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;

@@ -17,7 +17,7 @@ import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function WorkspaceMembersView() {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, loading: wsLoading } = useWorkspace();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,24 +46,31 @@ export function WorkspaceMembersView() {
   const isOwner = currentWorkspace?.role === 'owner';
 
   const fetchMembers = useCallback(async () => {
-    if (!currentWorkspace?.id) return;
+    if (!currentWorkspace?.id) {
+      if (!wsLoading) {
+        setLoading(false);
+      }
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
       const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
-      setMembers(res || []);
+      setMembers(Array.isArray(res) ? res : []);
     } catch (err) {
       setError(err.message || 'Failed to load workspace members');
+      setMembers([]);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id]);
+  }, [currentWorkspace?.id, wsLoading]);
 
   useEffect(() => {
     fetchMembers();
   }, [fetchMembers]);
 
   const handleRoleChange = async (membershipId, newRole) => {
+    if (!currentWorkspace?.id) return;
     try {
       setError(null);
       await api.patch(
@@ -80,7 +87,7 @@ export function WorkspaceMembersView() {
 
   const handleInvite = async (e) => {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
+    if (!inviteEmail.trim() || !currentWorkspace?.id) return;
 
     setInviteSubmitting(true);
     setInviteError(null);
@@ -107,7 +114,7 @@ export function WorkspaceMembersView() {
   };
 
   const handleRemoveMember = async () => {
-    if (!memberToRemove) return;
+    if (!memberToRemove || !currentWorkspace?.id) return;
 
     setRemoving(true);
     setError(null);
@@ -151,6 +158,7 @@ export function WorkspaceMembersView() {
   };
 
   const handleResendInvite = async (membershipId) => {
+    if (!currentWorkspace?.id) return;
     setResendingId(membershipId);
     setError(null);
     try {
@@ -245,10 +253,14 @@ export function WorkspaceMembersView() {
         </div>
 
         {/* Member Table */}
-        {loading ? (
+        {loading || (wsLoading && !currentWorkspace) ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-text-muted">
             <Loader2 className="w-5 h-5 animate-spin text-accent" />
             <span className="text-xs">Loading members...</span>
+          </div>
+        ) : !currentWorkspace ? (
+          <div className="py-12 text-center text-xs text-text-muted">
+            No active workspace selected.
           </div>
         ) : filteredMembers.length === 0 ? (
           <div className="py-12 text-center text-xs text-text-muted">

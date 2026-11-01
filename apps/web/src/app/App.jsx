@@ -45,6 +45,12 @@ function LegacySettingsRedirect() {
   const { tab } = useParams();
   const { currentWorkspace } = useWorkspace();
   const slug = currentWorkspace?.slug || 'workspace';
+  if (tab === 'members') {
+    return <Navigate to={`/${slug}/members`} replace />;
+  }
+  if (tab === 'profile') {
+    return <Navigate to={`/${slug}/profile`} replace />;
+  }
   return <Navigate to={`/${slug}/settings/${tab || 'workspace'}`} replace />;
 }
 
@@ -107,7 +113,7 @@ function MainApp() {
     if (pathname.includes('/issues') || pathname.endsWith('/all')) return 'issues';
     if (pathname.includes('/teams')) return 'teams';
     if (pathname.includes('/projects')) return 'projects';
-    if (pathname.includes('/members')) return 'members';
+    if (pathname.includes('/settings/members') || pathname.includes('/members')) return 'members';
     if (pathname.includes('/settings')) return 'settings';
     if (pathname.includes('/profile')) return 'profile';
     return 'overview';
@@ -464,7 +470,7 @@ function MainApp() {
             <Route path="projects/:projectId" element={<ProjectsMainView />} />
             <Route path="members" element={<SettingsMainView initialTab="members" />} />
             <Route path="settings" element={<SettingsMainView initialTab="workspace" />} />
-            <Route path="settings/:tab" element={<SettingsMainView initialTab="workspace" />} />
+            <Route path="settings/:tab" element={<SettingsMainView />} />
             <Route path="profile" element={<SettingsMainView initialTab="profile" />} />
 
             {/* Linear-Style Team Routes */}

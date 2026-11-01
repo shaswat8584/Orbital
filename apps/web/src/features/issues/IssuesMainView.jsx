@@ -58,9 +58,10 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     if (!currentWorkspace?.id) return;
     try {
       const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
-      setWorkspaceLabels(res?.data || []);
+      setWorkspaceLabels(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load labels:', err);
+      setWorkspaceLabels([]);
     }
   }, [currentWorkspace?.id]);
 

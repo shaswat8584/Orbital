@@ -55,10 +55,9 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
       const res = await api.post('/workspaces/invitations/accept', { token });
       setSuccess(true);
       await fetchWorkspaces();
-      if (res?.workspace && selectWorkspace) {
-        selectWorkspace(res.workspace);
-      } else if (preview?.workspace && selectWorkspace) {
-        selectWorkspace(preview.workspace);
+      const acceptedWs = res?.membership?.workspace || res?.workspace || preview?.workspace;
+      if (acceptedWs && selectWorkspace) {
+        selectWorkspace(acceptedWs);
       }
       setTimeout(() => {
         if (onComplete) onComplete();

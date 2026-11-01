@@ -20,12 +20,13 @@ export function TeamProvider({ children }) {
     setLoading(true);
     try {
       const data = await api.get(`/workspaces/${currentWorkspace.id}/teams`);
-      setTeams(data || []);
+      const list = Array.isArray(data) ? data : data?.teams || data?.data || [];
+      setTeams(list);
 
       // Retain or select first team
-      if (data && data.length > 0) {
+      if (list && list.length > 0) {
         const lastTeamId = localStorage.getItem(`orbital_last_team_${currentWorkspace.id}`);
-        const matched = data.find((t) => t.id === lastTeamId) || data[0];
+        const matched = list.find((t) => t.id === lastTeamId) || list[0];
         setCurrentTeam(matched);
       } else {
         setCurrentTeam(null);
@@ -56,9 +57,11 @@ export function TeamProvider({ children }) {
       key,
       description,
     });
-    const newTeam = data.team;
-    setTeams((prev) => [...prev, newTeam]);
-    selectTeam(newTeam);
+    const newTeam = data?.team || data;
+    if (newTeam) {
+      setTeams((prev) => [...prev, newTeam]);
+      selectTeam(newTeam);
+    }
     return newTeam;
   }, [currentWorkspace?.id, selectTeam]);
 
@@ -66,8 +69,11 @@ export function TeamProvider({ children }) {
     if (!currentTeam?.id) return;
     try {
       const data = await api.get(`/teams/${currentTeam.id}`);
-      setCurrentTeam(data.team);
-      setTeams((prev) => prev.map((t) => (t.id === data.team.id ? data.team : t)));
+      const refreshed = data?.team || data;
+      if (refreshed?.id) {
+        setCurrentTeam(refreshed);
+        setTeams((prev) => prev.map((t) => (t.id === refreshed.id ? refreshed : t)));
+      }
     } catch (err) {
       console.error('Failed to refresh current team:', err);
     }

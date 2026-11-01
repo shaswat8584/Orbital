@@ -20,12 +20,13 @@ export function WorkspaceProvider({ children }) {
     setLoading(true);
     try {
       const data = await api.get('/workspaces');
-      setWorkspaces(data || []);
+      const list = Array.isArray(data) ? data : data?.workspaces || data?.data || [];
+      setWorkspaces(list);
 
       // If no current workspace is selected or current is not in list, select first
-      if (data && data.length > 0) {
+      if (list && list.length > 0) {
         const savedWorkspaceId = localStorage.getItem('orbital_last_workspace_id');
-        const matched = data.find((w) => w.id === savedWorkspaceId) || data[0];
+        const matched = list.find((w) => w.id === savedWorkspaceId) || list[0];
         setCurrentWorkspace(matched);
       } else {
         setCurrentWorkspace(null);
@@ -52,17 +53,20 @@ export function WorkspaceProvider({ children }) {
 
   const createWorkspace = async ({ name, slug }) => {
     const data = await api.post('/workspaces', { name, slug });
+    const ws = data?.workspace || data;
+    const membership = data?.membership || {};
+    const team = data?.team;
     const newWorkspace = {
-      ...data.workspace,
-      role: data.membership.role,
-      membershipId: data.membership.id,
+      ...ws,
+      role: membership.role || 'owner',
+      membershipId: membership.id || null,
     };
-    if (data.team?.id) {
-      localStorage.setItem(`orbital_last_team_${newWorkspace.id}`, data.team.id);
+    if (team?.id) {
+      localStorage.setItem(`orbital_last_team_${newWorkspace.id}`, team.id);
     }
     setWorkspaces((prev) => [newWorkspace, ...prev]);
     selectWorkspace(newWorkspace);
-    return { ...newWorkspace, team: data.team };
+    return { ...newWorkspace, team };
   };
 
   return (

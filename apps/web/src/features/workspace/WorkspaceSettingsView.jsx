@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Settings, Loader2, Check, AlertTriangle, Trash2, X } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function WorkspaceSettingsView() {
-  const { currentWorkspace, fetchWorkspaces } = useWorkspace();
+  const { currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
   const [name, setName] = useState(currentWorkspace?.name || '');
   const [slug, setSlug] = useState(currentWorkspace?.slug || '');
   const [saving, setSaving] = useState(false);
@@ -17,23 +17,35 @@ export function WorkspaceSettingsView() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
+  // Sync inputs whenever currentWorkspace loads or updates
+  useEffect(() => {
+    if (currentWorkspace) {
+      setName(currentWorkspace.name || '');
+      setSlug(currentWorkspace.slug || '');
+    }
+  }, [currentWorkspace?.id]);
+
   const isOwner = currentWorkspace?.role === 'owner';
   const isOwnerOrAdmin = isOwner || currentWorkspace?.role === 'admin';
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !currentWorkspace?.id) return;
 
     setSaving(true);
     setError(null);
     setSuccess(false);
     try {
-      await api.patch(`/workspaces/${currentWorkspace.id}`, {
+      const updated = await api.patch(`/workspaces/${currentWorkspace.id}`, {
         name: name.trim(),
         slug: slug.trim(),
       });
       setSuccess(true);
       await fetchWorkspaces();
+      const newSlug = updated?.workspace?.slug || updated?.slug;
+      if (newSlug && newSlug !== currentWorkspace.slug) {
+        window.location.href = `/${newSlug}/settings`;
+      }
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
       setError(err.message || 'Failed to update workspace');
@@ -44,7 +56,7 @@ export function WorkspaceSettingsView() {
 
   const handleDeleteWorkspace = async (e) => {
     e.preventDefault();
-    if (confirmSlugInput !== currentWorkspace?.slug) {
+    if (!currentWorkspace?.id || confirmSlugInput !== currentWorkspace?.slug) {
       setDeleteError(`Please type '${currentWorkspace?.slug}' exactly to confirm.`);
       return;
     }
@@ -61,6 +73,23 @@ export function WorkspaceSettingsView() {
       setDeleting(false);
     }
   };
+
+  if (!currentWorkspace && wsLoading) {
+    return (
+      <div className="py-12 flex flex-col items-center justify-center gap-2 text-text-muted">
+        <Loader2 className="w-5 h-5 animate-spin text-accent" />
+        <span className="text-xs">Loading workspace settings...</span>
+      </div>
+    );
+  }
+
+  if (!currentWorkspace) {
+    return (
+      <div className="p-4 rounded-md bg-surface border border-border text-xs text-text-muted">
+        No active workspace selected.
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl space-y-6">

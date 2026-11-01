@@ -62,14 +62,14 @@ export function IssueProvider({ children }) {
     if (!targetTeamId) throw new Error('A team must be selected to create an issue');
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
-    const newIssue = res.issue || res.data?.issue;
+    const newIssue = res?.issue || res?.data?.issue || res;
     setIssues((prev) => [newIssue, ...prev]);
     return newIssue;
   };
 
   const updateIssue = async (issueId, updates) => {
     const res = await api.patch(`/issues/${issueId}`, updates);
-    const updated = res.issue || res.data?.issue;
+    const updated = res?.issue || res?.data?.issue || res;
     setIssues((prev) => prev.map((i) => ((i.id || i._id) === issueId ? updated : i)));
     if ((activeIssue?.id || activeIssue?._id) === issueId) {
       setActiveIssue(updated);

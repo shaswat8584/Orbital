@@ -53,8 +53,8 @@ export function IssueActivityTimeline({ issueId }) {
         api.get(`/issues/${issueId}/comments`),
         api.get(`/issues/${issueId}/activities`),
       ]);
-      setComments(commentsRes?.data || []);
-      setActivities(activitiesRes?.data || []);
+      setComments(Array.isArray(commentsRes) ? commentsRes : commentsRes?.data || []);
+      setActivities(Array.isArray(activitiesRes) ? activitiesRes : activitiesRes?.data || []);
     } catch (err) {
       console.error('Failed to load timeline:', err);
     } finally {
@@ -71,7 +71,7 @@ export function IssueActivityTimeline({ issueId }) {
     // Refresh activities to include comment.created event
     api
       .get(`/issues/${issueId}/activities`)
-      .then((res) => setActivities(res?.data || []))
+      .then((res) => setActivities(Array.isArray(res) ? res : res?.data || []))
       .catch((err) => console.error(err));
   };
 

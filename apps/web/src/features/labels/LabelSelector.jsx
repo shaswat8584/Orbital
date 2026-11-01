@@ -51,7 +51,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
         ? `/workspaces/${currentWorkspace.id}/labels?teamId=${teamId}`
         : `/workspaces/${currentWorkspace.id}/labels`;
       const res = await api.get(url);
-      setLabels(res?.data || []);
+      setLabels(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load labels:', err);
     } finally {
@@ -76,9 +76,11 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
         color: newLabelColor,
         teamId: teamId || null,
       });
-      const created = res.label;
-      setLabels((prev) => [...prev, created]);
-      onToggleLabel(created.id || created._id);
+      const created = res?.label || res;
+      if (created) {
+        setLabels((prev) => [...prev, created]);
+        onToggleLabel(created.id || created._id);
+      }
       setNewLabelName('');
       setIsCreating(false);
     } catch (err) {

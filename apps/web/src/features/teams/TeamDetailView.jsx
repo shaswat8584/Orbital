@@ -22,7 +22,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 export function TeamDetailView() {
   const { workspaceSlug, teamKey, teamId, tab } = useParams();
   const navigate = useNavigate();
-  const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam } = useTeam();
+  const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam, loading: teamLoading } = useTeam();
   const { currentWorkspace } = useWorkspace();
   const resolvedTeamParam = teamKey || teamId;
   const activeTab = tab === 'all' ? 'issues' : (tab || 'issues'); // 'issues' | 'overview' | 'statuses' | 'members' | 'settings'
@@ -174,9 +174,30 @@ export function TeamDetailView() {
   };
 
   if (!currentTeam) {
+    if (teamLoading || (resolvedTeamParam && (!teams || teams.length === 0))) {
+      return (
+        <div className="flex items-center justify-center py-20 text-text-muted">
+          <Loader2 className="w-5 h-5 animate-spin mr-2 text-accent" />
+          <span className="text-xs">Loading team...</span>
+        </div>
+      );
+    }
+    const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
     return (
-      <div className="p-8 text-center text-xs text-text-muted">
-        No team selected.
+      <div className="p-8 text-center text-xs text-text-muted space-y-3">
+        <p>Team not found or no team selected.</p>
+        <button
+          onClick={() => {
+            if (teams && teams.length > 0) {
+              navigate(`/${wsSlug}/team/${teams[0].key}/all`);
+            } else {
+              navigate(`/${wsSlug}/issues`);
+            }
+          }}
+          className="px-3 py-1.5 rounded-md bg-accent text-white text-xs hover:bg-accent-hover transition-colors inline-block"
+        >
+          View all issues
+        </button>
       </div>
     );
   }
@@ -661,10 +682,17 @@ export function TeamDetailView() {
                 onClick={async () => {
                   setDeleting(true);
                   try {
+                    const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+                    const remaining = teams.filter((t) => t.id !== currentTeam.id);
                     await deleteTeam(currentTeam.id);
                     setIsDeleteOpen(false);
+                    if (remaining.length > 0) {
+                      navigate(`/${wsSlug}/team/${remaining[0].key}/all`);
+                    } else {
+                      navigate(`/${wsSlug}/issues`);
+                    }
                   } catch (err) {
-                    console.error('Failed to delete team:', err);
+                    setError(err.message || 'Failed to delete team');
                   } finally {
                     setDeleting(false);
                   }

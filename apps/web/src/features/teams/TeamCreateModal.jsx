@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, Loader2, Users } from 'lucide-react';
 import { useTeam } from './TeamContext.jsx';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 
 export function TeamCreateModal({ isOpen, onClose }) {
+  const navigate = useNavigate();
   const { createTeam } = useTeam();
+  const { currentWorkspace } = useWorkspace();
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
   const [description, setDescription] = useState('');
@@ -50,7 +54,7 @@ export function TeamCreateModal({ isOpen, onClose }) {
 
     setLoading(true);
     try {
-      await createTeam({
+      const newTeam = await createTeam({
         name: name.trim(),
         key: key.trim().toUpperCase(),
         description: description.trim(),
@@ -59,6 +63,10 @@ export function TeamCreateModal({ isOpen, onClose }) {
       setKey('');
       setDescription('');
       onClose();
+      if (newTeam?.key) {
+        const slug = currentWorkspace?.slug || 'workspace';
+        navigate(`/${slug}/team/${newTeam.key}/all`);
+      }
     } catch (err) {
       setError(err.message || 'Failed to create team');
     } finally {

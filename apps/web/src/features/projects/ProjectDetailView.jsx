@@ -30,7 +30,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
     setError(null);
     try {
       const res = await api.get(`/projects/${projectId}`);
-      setProject(res?.data?.project || res?.project);
+      setProject(res?.project || res?.data?.project || (res && !Array.isArray(res) ? res : null));
     } catch (err) {
       setError(err.message || 'Failed to load project');
     } finally {
@@ -42,9 +42,10 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
     setIssuesLoading(true);
     try {
       const res = await api.get(`/projects/${projectId}/issues`);
-      setIssues(res?.data || []);
+      setIssues(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load project issues:', err);
+      setIssues([]);
     } finally {
       setIssuesLoading(false);
     }
@@ -60,7 +61,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
     try {
       const pId = project.id || project._id;
       const res = await api.patch(`/projects/${pId}`, { status: newStatus });
-      setProject(res?.data?.project || res?.project);
+      setProject(res?.project || res?.data?.project || (res && !Array.isArray(res) ? res : null));
     } catch (err) {
       console.error('Failed to update status:', err);
     }

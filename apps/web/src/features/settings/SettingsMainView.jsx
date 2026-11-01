@@ -1,21 +1,33 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { User, Settings, Users, Bot } from 'lucide-react';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { UserProfileSettingsView } from '../profile/UserProfileSettingsView.jsx';
 import { WorkspaceSettingsView } from '../workspace/WorkspaceSettingsView.jsx';
 import { WorkspaceMembersView } from '../workspace/WorkspaceMembersView.jsx';
 import { ApiKeysSettingsView } from './ApiKeysSettingsView.jsx';
 
-export function SettingsMainView({ initialTab = 'profile' }) {
+export function SettingsMainView({ initialTab }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { tab: routeTab, workspaceSlug } = useParams();
+  const { currentWorkspace } = useWorkspace();
   const [activeTabOverride, setActiveTabOverride] = useState(null);
 
+  const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
+
   const getTabFromPath = () => {
-    if (location.pathname.startsWith('/settings/members') || location.pathname.startsWith('/members')) return 'members';
-    if (location.pathname.startsWith('/settings/api-keys')) return 'api-keys';
-    if (location.pathname.startsWith('/settings/profile') || location.pathname.startsWith('/profile')) return 'profile';
-    if (location.pathname === '/settings' || location.pathname.startsWith('/settings/workspace')) return 'workspace';
+    // 1. Direct param from route like /:workspaceSlug/settings/:tab or /settings/:tab
+    if (routeTab && ['profile', 'workspace', 'members', 'api-keys'].includes(routeTab)) {
+      return routeTab;
+    }
+    // 2. Check path segments (supporting both scoped /:slug/settings/... and flat legacy /settings/...)
+    const p = location.pathname;
+    if (p.endsWith('/members') || p.includes('/members')) return 'members';
+    if (p.endsWith('/api-keys') || p.includes('/api-keys')) return 'api-keys';
+    if (p.endsWith('/profile') || p.includes('/profile')) return 'profile';
+    if (p.endsWith('/settings/workspace') || p.includes('/workspace')) return 'workspace';
+    if (p.endsWith('/settings')) return 'workspace';
     return initialTab || 'workspace';
   };
 
@@ -23,14 +35,18 @@ export function SettingsMainView({ initialTab = 'profile' }) {
 
   useEffect(() => {
     setActiveTabOverride(null);
-  }, [location.pathname, initialTab]);
+  }, [location.pathname, initialTab, routeTab]);
 
   const handleTabClick = (tabId) => {
     setActiveTabOverride(tabId);
     if (tabId === 'workspace') {
-      navigate('/settings');
+      navigate(`/${wsSlug}/settings`);
+    } else if (tabId === 'members') {
+      navigate(`/${wsSlug}/members`);
+    } else if (tabId === 'profile') {
+      navigate(`/${wsSlug}/profile`);
     } else {
-      navigate(`/settings/${tabId}`);
+      navigate(`/${wsSlug}/settings/${tabId}`);
     }
   };
 

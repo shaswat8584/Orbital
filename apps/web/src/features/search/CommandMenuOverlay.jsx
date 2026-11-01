@@ -78,7 +78,10 @@ export function CommandMenuOverlay({
         const res = await api.get(
           `/workspaces/${currentWorkspace.id}/search?q=${encodeURIComponent(query.trim())}`
         );
-        setSearchResults(res?.data || { issues: [], projects: [] });
+        setSearchResults({
+          issues: res?.issues || res?.data?.issues || [],
+          projects: res?.projects || res?.data?.projects || [],
+        });
       } catch (err) {
         console.error('Search failed:', err);
       } finally {
@@ -156,7 +159,7 @@ export function CommandMenuOverlay({
     c.label.toLowerCase().includes(query.toLowerCase())
   );
 
-  const issueItems = searchResults.issues.map((i) => ({
+  const issueItems = (searchResults.issues || []).map((i) => ({
     type: 'issue',
     item: i,
     id: `issue-${i.id}`,
@@ -166,7 +169,7 @@ export function CommandMenuOverlay({
     },
   }));
 
-  const projectItems = searchResults.projects.map((p) => ({
+  const projectItems = (searchResults.projects || []).map((p) => ({
     type: 'project',
     item: p,
     id: `project-${p.id}`,

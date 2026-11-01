@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User, Moon, Sun, Monitor, Loader2, Check, AlertCircle } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -10,6 +10,15 @@ export function UserProfileSettingsView() {
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(null);
+
+  // Sync state whenever user profile loads or changes user
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setAvatarUrl(user.avatarUrl || '');
+      setTheme(user.preferences?.theme || 'dark');
+    }
+  }, [user?.id]);
 
   const handleSave = async (e) => {
     e.preventDefault();

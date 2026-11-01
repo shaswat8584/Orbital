@@ -34,8 +34,20 @@ export function IssueDetailModal({ issue, onClose }) {
       setDescription(issue.description || '');
       setStatus(issue.status);
       setPriority(issue.priority);
-      setAssigneeId(issue.assigneeId?.id || issue.assigneeId?._id || '');
-      setProjectId(issue.projectId?.id || issue.projectId?._id || issue.projectId || '');
+      const rawAssignee =
+        issue.assigneeId?.id ||
+        issue.assigneeId?._id ||
+        (typeof issue.assigneeId === 'string' ? issue.assigneeId : '') ||
+        issue.assignee?.id ||
+        '';
+      setAssigneeId(rawAssignee);
+      const rawProject =
+        issue.projectId?.id ||
+        issue.projectId?._id ||
+        (typeof issue.projectId === 'string' ? issue.projectId : '') ||
+        issue.projectId ||
+        '';
+      setProjectId(rawProject);
       setLabels(issue.labelIds || []);
     }
   }, [issue]);
@@ -65,7 +77,7 @@ export function IssueDetailModal({ issue, onClose }) {
     if (currentWorkspace?.id) {
       api
         .get(`/workspaces/${currentWorkspace.id}/members`)
-        .then((members) => setWorkspaceMembers(members || []))
+        .then((members) => setWorkspaceMembers(Array.isArray(members) ? members : []))
         .catch((err) => console.error('Failed to load members:', err));
     }
   }, [currentWorkspace?.id]);
@@ -76,7 +88,7 @@ export function IssueDetailModal({ issue, onClose }) {
     if (currentWorkspace?.id && issueTeamId) {
       api
         .get(`/workspaces/${currentWorkspace.id}/projects?teamId=${issueTeamId}`)
-        .then((res) => setProjects(res?.data || []))
+        .then((res) => setProjects(Array.isArray(res) ? res : res?.data || []))
         .catch((err) => console.error('Failed to load team projects:', err));
     }
   }, [currentWorkspace?.id, issueTeamId]);

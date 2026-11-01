@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
@@ -17,9 +17,13 @@ const DEFAULT_COLUMNS = [
 export function IssueBoardView() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { issueIdentifier } = useParams();
   const { issues, loading, setActiveIssue, updateIssue, setCreateModalOpen } = useIssues();
   const { currentTeam } = useTeam();
-  const basePath = location.pathname.startsWith('/my-issues') ? '/my-issues' : '/issues';
+  const cleanPath = issueIdentifier
+    ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
+    : location.pathname.replace(/\/$/, '');
+  const basePath = cleanPath || '/issues';
 
   if (loading && issues.length === 0) {
     return (

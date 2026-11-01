@@ -37,9 +37,10 @@ export function LabelManagerModal({ isOpen, onClose }) {
     setLoading(true);
     try {
       const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
-      setLabels(res?.data || []);
+      setLabels(Array.isArray(res) ? res : res?.data || []);
     } catch (err) {
       console.error('Failed to load labels:', err);
+      setLabels([]);
     } finally {
       setLoading(false);
     }

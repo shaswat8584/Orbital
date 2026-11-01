@@ -63,7 +63,7 @@ export function AppShell({
     if (p.includes('/team/')) return 'team-detail';
     if (p.includes('/issues') || p.endsWith('/all')) return 'issues';
     if (p.includes('/projects')) return 'projects';
-    if (p.includes('/members')) return 'members';
+    if (p.includes('/settings/members') || p.includes('/members')) return 'members';
     if (p.includes('/settings')) return 'settings';
     if (p.includes('/profile')) return 'profile';
     return 'overview';
