@@ -121,7 +121,7 @@ export function WorkspaceSettingsView() {
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="settings-ws-name">
-              Workspace Name
+              Workspace name
             </label>
             <input
               id="settings-ws-name"
@@ -136,7 +136,7 @@ export function WorkspaceSettingsView() {
 
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="settings-ws-slug">
-              Workspace Slug
+              Workspace slug
             </label>
             <div className="flex items-center">
               <span className="h-9 px-3 flex items-center text-xs text-text-muted bg-surface-hover border border-r-0 border-border rounded-l-md font-mono select-none">
@@ -159,7 +159,7 @@ export function WorkspaceSettingsView() {
 
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Your Role in Workspace
+              Your role in workspace
             </label>
             <div className="text-xs text-text-primary capitalize bg-surface-hover px-3 py-2 rounded-md border border-border inline-block">
               {currentWorkspace?.role || 'Member'}
@@ -197,7 +197,7 @@ export function WorkspaceSettingsView() {
         <div className="bg-surface border border-danger/30 rounded-lg p-6">
           <div className="flex items-center gap-2 mb-2">
             <AlertTriangle className="w-4 h-4 text-danger" />
-            <h2 className="text-sm font-semibold text-danger">Danger Zone</h2>
+            <h2 className="text-sm font-medium text-danger">Danger Zone</h2>
           </div>
           <p className="text-xs text-text-secondary leading-relaxed mb-4">
             Deleting this workspace is permanent. All teams, projects, issues, comments, labels, and member associations will be erased immediately.
@@ -213,7 +213,7 @@ export function WorkspaceSettingsView() {
             className="h-9 px-4 rounded-md bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger text-xs font-medium flex items-center gap-2 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
-            <span>Delete Workspace</span>
+            <span>Delete workspace</span>
           </button>
         </div>
       )}
@@ -225,12 +225,12 @@ export function WorkspaceSettingsView() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         >
-          <div className="bg-surface border border-danger/40 rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4">
+          <div className="bg-surface border border-danger/40 rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2 text-danger">
                 <AlertTriangle className="w-5 h-5 shrink-0" />
-                <h3 className="text-sm font-semibold text-text-primary">
-                  Delete Workspace Permanently
+                <h3 className="text-sm font-medium text-text-primary">
+                  Delete workspace permanently
                 </h3>
               </div>
               <button
@@ -283,7 +283,7 @@ export function WorkspaceSettingsView() {
                       <span>Deleting...</span>
                     </>
                   ) : (
-                    <span>Permanently Delete</span>
+                    <span>Permanently delete</span>
                   )}
                 </button>
               </div>

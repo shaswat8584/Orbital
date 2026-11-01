@@ -48,7 +48,7 @@ export function IssueListView() {
         <div className="w-12 h-12 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted mb-3 shadow-inner">
           <Inbox className="w-6 h-6" />
         </div>
-        <h3 className="text-sm font-semibold text-text mb-1">No issues found</h3>
+        <h3 className="text-sm font-medium text-text mb-1">No issues found</h3>
         <p className="text-xs text-text-muted max-w-sm mb-4">
           There are no issues matching your current filters or team selection.
         </p>
@@ -57,7 +57,7 @@ export function IssueListView() {
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>New Issue</span>
+          <span>New issue</span>
         </button>
       </div>
     );
@@ -66,9 +66,9 @@ export function IssueListView() {
   return (
     <div className="border border-border rounded-lg bg-surface/40 overflow-hidden divide-y divide-border">
       {/* Header bar */}
-      <div className="grid grid-cols-12 gap-3 px-4 py-2.5 bg-surface/90 text-[11px] font-semibold text-text-muted uppercase tracking-wider select-none">
-        <div className="col-span-2 sm:col-span-1">ID</div>
-        <div className="col-span-1 flex items-center justify-center">Pri</div>
+      <div className="grid grid-cols-12 gap-3 px-4 py-2.5 bg-surface/90 text-xs font-medium text-text-muted select-none border-b border-border">
+        <div className="col-span-2 sm:col-span-1">Id</div>
+        <div className="col-span-1 flex items-center justify-center">Priority</div>
         <div className="col-span-2">Status</div>
         <div className="col-span-5 sm:col-span-6">Title</div>
         <div className="col-span-1 hidden sm:flex items-center">Assignee</div>
@@ -94,10 +94,10 @@ export function IssueListView() {
               setActiveIssue(issue);
               navigate(`${basePath}/${issue.identifier || issue.id}`);
             }}
-            className="group grid grid-cols-12 gap-3 px-4 h-11 items-center hover:bg-surface transition-colors cursor-pointer text-xs"
+            className="group grid grid-cols-12 gap-3 px-4 h-10 items-center hover:bg-surface transition-colors cursor-pointer text-xs"
           >
             {/* Identifier */}
-            <div className="col-span-2 sm:col-span-1 font-mono text-[11px] font-semibold text-text-muted group-hover:text-accent transition-colors truncate">
+            <div className="col-span-2 sm:col-span-1 font-mono text-[11px] font-medium text-text-muted group-hover:text-accent transition-colors truncate tabular-nums">
               {issue.identifier || 'ISSUE'}
             </div>
 
@@ -129,7 +129,7 @@ export function IssueListView() {
                     <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
                   ))}
                   {issue.labelIds.length > 2 && (
-                    <span className="text-[10px] text-text-muted font-mono">
+                    <span className="text-[10px] text-text-muted font-mono tabular-nums">
                       +{issue.labelIds.length - 2}
                     </span>
                   )}
@@ -142,7 +142,7 @@ export function IssueListView() {
               {assigneeName ? (
                 <div
                   title={`Assigned to ${assigneeName}`}
-                  className="w-5 h-5 rounded-full bg-accent/20 text-accent border border-accent/30 flex items-center justify-center text-[10px] font-bold shrink-0"
+                  className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 tabular-nums"
                 >
                   {assigneeInitials}
                 </div>
@@ -154,7 +154,7 @@ export function IssueListView() {
             </div>
 
             {/* Updated Date */}
-            <div className="col-span-1 hidden sm:flex items-center justify-end text-[11px] text-text-muted font-mono">
+            <div className="col-span-1 hidden sm:flex items-center justify-end text-[11px] text-text-muted font-mono tabular-nums">
               {formatTimestamp(issue.updatedAt || issue.createdAt)}
             </div>
           </div>

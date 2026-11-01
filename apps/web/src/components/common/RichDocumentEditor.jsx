@@ -29,7 +29,7 @@ export function RichDocumentEditor({
         },
         blockquote: {
           HTMLAttributes: {
-            class: 'border-l-2 border-accent/60 pl-3 my-2 text-text-muted italic',
+            class: 'border-l-2 border-accent/60 pl-3 my-2 text-text-muted',
           },
         },
         bulletList: {

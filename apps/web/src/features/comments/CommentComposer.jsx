@@ -48,24 +48,24 @@ export function CommentComposer({ issueId, onCommentAdded }) {
       )}
 
       <div className="flex gap-2.5 items-start">
-        <div className="w-6 h-6 rounded-full bg-accent/20 border border-accent/40 text-accent flex items-center justify-center text-[10px] font-bold shrink-0 mt-1 select-none">
+        <div className="w-6 h-6 rounded-md bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 mt-1 select-none tabular-nums">
           {userInitials}
         </div>
 
-        <div className="flex-1 bg-surface border border-border focus-within:border-accent rounded-lg overflow-hidden transition-colors shadow-sm">
+        <div className="flex-1 bg-surface border border-border focus-within:border-accent rounded-lg overflow-hidden transition-colors">
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
             placeholder="Leave a comment..."
-            className="w-full p-2.5 bg-transparent text-xs text-text placeholder-text-muted focus:outline-none resize-none leading-relaxed"
+            className="w-full p-2.5 bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none resize-none leading-relaxed"
           />
 
-          <div className="flex items-center justify-end px-2.5 py-1.5 border-t border-border/50 bg-surface/50 text-xs">
+          <div className="flex items-center justify-end px-2.5 py-1.5 border-t border-border bg-surface/50 text-xs">
             <button
               type="submit"
               disabled={loading || !body.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs transition-colors"
             >
               {loading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -142,7 +142,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-opacity"
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-md p-6 shadow-xl relative animate-in zoom-in-95 duration-150">
         <button
@@ -157,26 +157,26 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
           <button
             type="button"
             onClick={() => setMode('create')}
-            className={`flex items-center gap-2 pb-2 text-xs font-semibold border-b-2 transition-colors ${
+            className={`flex items-center gap-2 pb-2 text-xs font-medium border-b-2 transition-colors ${
               mode === 'create'
                 ? 'border-accent text-accent'
                 : 'border-transparent text-text-muted hover:text-text-primary'
             }`}
           >
             <Building className="w-4 h-4" />
-            <span>Create Workspace</span>
+            <span>New workspace</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('join')}
-            className={`flex items-center gap-2 pb-2 text-xs font-semibold border-b-2 transition-colors ${
+            className={`flex items-center gap-2 pb-2 text-xs font-medium border-b-2 transition-colors ${
               mode === 'join'
                 ? 'border-accent text-accent'
                 : 'border-transparent text-text-muted hover:text-text-primary'
             }`}
           >
             <Link2 className="w-4 h-4" />
-            <span>Join with Invite</span>
+            <span>Join with invite</span>
           </button>
         </div>
 
@@ -277,7 +277,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
             {joinSuccess && (
               <div className="mb-4 p-3 rounded-md bg-success/10 border border-success/20 text-xs text-success flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Joined workspace successfully! Switching...</span>
+                <span>Joined workspace successfully. Switching...</span>
               </div>
             )}
 

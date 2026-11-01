@@ -5,7 +5,6 @@ import {
   ListTodo,
   Shield,
   ArrowRight,
-  Sparkles,
   Orbit,
   Building2,
   Link,
@@ -13,6 +12,7 @@ import {
   Loader2,
   AlertCircle,
   Check,
+  X,
 } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -39,7 +39,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
     setJoinError(null);
     try {
       await api.post('/workspaces/invitations/accept', { token });
-      setJoinSuccess('Joined workspace successfully!');
+      setJoinSuccess('Joined workspace successfully');
       await fetchWorkspaces();
       setTimeout(() => {
         setJoinModalOpen(false);
@@ -59,15 +59,15 @@ export function WorkspaceOverviewView({ onNavigate }) {
       <div className="max-w-3xl mx-auto space-y-6 pt-6">
         <div className="bg-surface border border-border rounded-xl p-8 text-center shadow-lg relative overflow-hidden">
           <div className="w-12 h-12 rounded-xl bg-accent/15 border border-accent/30 text-accent flex items-center justify-center mx-auto mb-4">
-            <Orbit className="w-6 h-6 animate-[spin_12s_linear_infinite]" />
+            <Orbit className="w-6 h-6" />
           </div>
 
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/20">
-            Account Ready
+          <span className="text-xs font-medium text-accent px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/20">
+            Account ready
           </span>
 
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary mt-2">
-            Welcome to Orbital, {user?.name}
+          <h1 className="text-2xl font-medium tracking-tight text-text-primary mt-2">
+            Get started with Orbital
           </h1>
           <p className="text-xs text-text-muted max-w-md mx-auto mt-1 leading-relaxed">
             You are logged in as <span className="text-text-primary font-medium">{user?.email}</span>. You can create your own workspace or join a teammate&apos;s existing team workspace using an invite link.
@@ -130,18 +130,20 @@ export function WorkspaceOverviewView({ onNavigate }) {
         />
 
         {joinModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-            <div className="bg-surface border border-border rounded-xl w-full max-w-md p-6 shadow-2xl relative space-y-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity">
+            <div className="bg-surface border border-border rounded-xl w-full max-w-md p-6 shadow-xl relative space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-border">
                 <div className="flex items-center gap-2">
-                  <Link className="w-4 h-4 text-accent" />
-                  <h3 className="text-sm font-semibold text-text-primary">Join a Workspace</h3>
+                  <Link className="w-4 h-4 text-text-secondary" />
+                  <h3 className="text-sm font-medium text-text-primary">Join a workspace</h3>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setJoinModalOpen(false)}
-                  className="text-text-muted hover:text-text-primary text-xs"
+                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+                  aria-label="Close"
                 >
-                  ✕
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
@@ -207,13 +209,13 @@ export function WorkspaceOverviewView({ onNavigate }) {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-accent flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Workspace Active
+              <span className="text-xs font-medium text-text-primary flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-success"></span> Workspace active
               </span>
               <span className="text-border">•</span>
               <span className="text-xs text-text-muted capitalize">Role: {currentWorkspace?.role}</span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary">
+            <h1 className="text-2xl font-medium tracking-tight text-text-primary">
               {currentWorkspace?.name}
             </h1>
             <p className="text-xs text-text-secondary">
@@ -250,14 +252,14 @@ export function WorkspaceOverviewView({ onNavigate }) {
               <ListTodo className="w-4 h-4" />
             </div>
             <h3 className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">
-              Issue Tracking
+              Issue tracking
             </h3>
             <p className="text-xs text-text-muted mt-1">
               Linear-style fast issue creation, customizable statuses, and structured workflows.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">
-            <span>Core Workflow</span>
+            <span>Core workflow</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
@@ -292,14 +294,14 @@ export function WorkspaceOverviewView({ onNavigate }) {
               <Shield className="w-4 h-4" />
             </div>
             <h3 className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">
-              Access & Roles
+              Access & roles
             </h3>
             <p className="text-xs text-text-muted mt-1">
               Multi-tenant security boundaries isolating workspace members and permissions.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">
-            <span>Members & Permissions</span>
+            <span>Members & permissions</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
@@ -307,27 +309,27 @@ export function WorkspaceOverviewView({ onNavigate }) {
 
       {/* Workspace Details Card */}
       <div className="bg-surface border border-border rounded-lg p-5">
-        <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-3">
-          Workspace Details
+        <h3 className="text-xs font-medium text-text-muted mb-3">
+          Workspace details
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div className="bg-background/50 border border-border rounded p-3">
-            <div className="text-text-muted">Slug Identifier</div>
+            <div className="text-text-muted">Slug identifier</div>
             <div className="font-mono text-text-primary font-medium mt-1">
               {currentWorkspace?.slug}
             </div>
           </div>
           <div className="bg-background/50 border border-border rounded p-3">
-            <div className="text-text-muted">Membership Role</div>
+            <div className="text-text-muted">Membership role</div>
             <div className="text-text-primary capitalize font-medium mt-1">
               {currentWorkspace?.role}
             </div>
           </div>
           <div className="bg-background/50 border border-border rounded p-3">
-            <div className="text-text-muted">Data Isolation</div>
+            <div className="text-text-muted">Data isolation</div>
             <div className="text-success font-medium mt-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-              Enforced by Server
+              Enforced by server
             </div>
           </div>
         </div>

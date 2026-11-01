@@ -99,14 +99,14 @@ export function UserProfileSettingsView() {
                   }}
                 />
               ) : (
-                <div className="w-14 h-14 rounded-full bg-accent/20 border border-accent/40 flex items-center justify-center text-accent text-sm font-semibold">
+                <div className="w-14 h-14 rounded-xl bg-surface border border-border flex items-center justify-center text-text-primary font-mono text-base font-medium tabular-nums">
                   {initials}
                 </div>
               )}
             </div>
             <div className="flex-1">
               <label htmlFor="profile-avatar" className="block text-xs font-medium text-text-secondary mb-1">
-                Avatar Image URL
+                Avatar image URL
               </label>
               <input
                 id="profile-avatar"
@@ -125,7 +125,7 @@ export function UserProfileSettingsView() {
           {/* Full Name */}
           <div>
             <label htmlFor="profile-name" className="block text-xs font-medium text-text-secondary mb-1.5">
-              Full Name
+              Full name
             </label>
             <input
               id="profile-name"
@@ -140,7 +140,7 @@ export function UserProfileSettingsView() {
           {/* Email Address (read-only) */}
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Email Address
+              Email address
             </label>
             <input
               type="email"
@@ -156,15 +156,15 @@ export function UserProfileSettingsView() {
           {/* Theme Preferences */}
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-2">
-              Interface Theme
+              Interface theme
             </label>
             <div className="grid grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => handleSelectTheme('dark')}
-                className={`p-3.5 rounded-lg border text-left transition-all flex flex-col gap-2 ${
+                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'dark'
-                    ? 'border-accent bg-accent/10 text-text-primary'
+                    ? 'border-accent bg-surface-active text-text-primary'
                     : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
                 }`}
               >
@@ -181,9 +181,9 @@ export function UserProfileSettingsView() {
               <button
                 type="button"
                 onClick={() => handleSelectTheme('light')}
-                className={`p-3.5 rounded-lg border text-left transition-all flex flex-col gap-2 ${
+                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'light'
-                    ? 'border-accent bg-accent/10 text-text-primary'
+                    ? 'border-accent bg-surface-active text-text-primary'
                     : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
                 }`}
               >
@@ -200,9 +200,9 @@ export function UserProfileSettingsView() {
               <button
                 type="button"
                 onClick={() => handleSelectTheme('system')}
-                className={`p-3.5 rounded-lg border text-left transition-all flex flex-col gap-2 ${
+                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'system'
-                    ? 'border-accent bg-accent/10 text-text-primary'
+                    ? 'border-accent bg-surface-active text-text-primary'
                     : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
                 }`}
               >

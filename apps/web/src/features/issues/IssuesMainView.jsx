@@ -172,8 +172,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-text tracking-tight">{getPageTitle()}</h1>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
+              <h1 className="text-lg font-medium text-text-primary tracking-tight">{getPageTitle()}</h1>
+              <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
                 {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
               </span>
             </div>
@@ -200,7 +200,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New Issue</span>
+            <span>New issue</span>
           </button>
         </div>
       </div>
@@ -237,7 +237,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
                 onChange={(e) => setTeamFilter(e.target.value)}
                 className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
               >
-                <option value="">All Teams</option>
+                <option value="">All teams</option>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} ({t.key})
@@ -253,12 +253,12 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             onChange={(e) => setPriorityFilter(e.target.value)}
             className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
           >
-            <option value="">All Priorities</option>
+            <option value="">All priorities</option>
             <option value="urgent">Urgent</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
-            <option value="none">No Priority</option>
+            <option value="none">No priority</option>
           </select>
 
           {/* Status Filter */}
@@ -267,7 +267,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
           >
-            <option value="">All Statuses</option>
+            <option value="">All statuses</option>
             <option value="Backlog">Backlog</option>
             <option value="Todo">Todo</option>
             <option value="In Progress">In Progress</option>
@@ -282,7 +282,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               onChange={(e) => setLabelFilter(e.target.value)}
               className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
             >
-              <option value="">All Labels</option>
+              <option value="">All labels</option>
               {workspaceLabels.map((lbl) => (
                 <option key={lbl.id || lbl._id} value={lbl.id || lbl._id}>
                   {lbl.name}
@@ -328,8 +328,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             onClick={() => setViewMode('list')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
               viewMode === 'list'
-                ? 'bg-accent/20 text-accent font-semibold'
-                : 'text-text-muted hover:text-text'
+                ? 'bg-surface-active text-text-primary border border-border/60 shadow-sm'
+                : 'text-text-muted hover:text-text-primary'
             }`}
           >
             <List className="w-3.5 h-3.5" />
@@ -339,8 +339,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             onClick={() => setViewMode('board')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
               viewMode === 'board'
-                ? 'bg-accent/20 text-accent font-semibold'
-                : 'text-text-muted hover:text-text'
+                ? 'bg-surface-active text-text-primary border border-border/60 shadow-sm'
+                : 'text-text-muted hover:text-text-primary'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />

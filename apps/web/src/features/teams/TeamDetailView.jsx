@@ -214,10 +214,10 @@ export function TeamDetailView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <span className="px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 font-mono text-xs font-semibold">
+              <span className="px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 font-mono text-xs font-semibold tabular-nums">
                 {currentTeam.key}
               </span>
-              <h1 className="text-xl font-bold tracking-tight text-text-primary">
+              <h1 className="text-xl font-semibold tracking-tight text-text-primary">
                 {currentTeam.name}
               </h1>
             </div>
@@ -228,7 +228,7 @@ export function TeamDetailView() {
 
           <div className="flex items-center gap-2 text-xs text-text-muted bg-surface-hover px-3 py-1.5 rounded-md border border-border">
             <Users className="w-3.5 h-3.5 text-accent" />
-            <span>{currentTeam.memberCount || members.length} team members</span>
+            <span><span className="font-mono tabular-nums">{currentTeam.memberCount || members.length}</span> team members</span>
           </div>
         </div>
 
@@ -279,7 +279,7 @@ export function TeamDetailView() {
             }`}
           >
             <Workflow className="w-3.5 h-3.5" />
-            <span>Workflow Statuses</span>
+            <span>Workflow statuses</span>
           </button>
 
           <button
@@ -295,7 +295,7 @@ export function TeamDetailView() {
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Team Members</span>
+            <span>Team members</span>
           </button>
 
           <button
@@ -311,7 +311,7 @@ export function TeamDetailView() {
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Team Settings</span>
+            <span>Team settings</span>
           </button>
         </div>
       </div>
@@ -333,7 +333,7 @@ export function TeamDetailView() {
       {activeTab === 'overview' && (
         <div className="bg-surface border border-border rounded-lg p-6 space-y-6">
           <div>
-            <h2 className="text-sm font-semibold text-text-primary">Team Overview</h2>
+            <h2 className="text-sm font-medium text-text-primary">Team overview</h2>
             <p className="text-xs text-text-muted mt-1">
               {currentTeam?.description || 'No description provided for this team.'}
             </p>
@@ -341,16 +341,16 @@ export function TeamDetailView() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
-              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Team Key</span>
-              <p className="text-lg font-mono font-bold text-accent">{currentTeam?.key || '---'}</p>
+              <span className="text-xs font-medium text-text-muted">Team key</span>
+              <p className="text-lg font-mono font-medium text-accent tabular-nums">{currentTeam?.key || '---'}</p>
             </div>
             <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
-              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Members</span>
-              <p className="text-lg font-bold text-text-primary">{members.length || currentTeam?.memberCount || 0}</p>
+              <span className="text-xs font-medium text-text-muted">Members</span>
+              <p className="text-lg font-medium font-mono tabular-nums text-text-primary">{members.length || currentTeam?.memberCount || 0}</p>
             </div>
             <div className="p-4 rounded-lg bg-background/50 border border-border space-y-1">
-              <span className="text-[11px] font-medium text-text-muted uppercase tracking-wider">Workflow Phases</span>
-              <p className="text-lg font-bold text-text-primary">{statuses.length || 5}</p>
+              <span className="text-xs font-medium text-text-muted">Workflow phases</span>
+              <p className="text-lg font-medium font-mono tabular-nums text-text-primary">{statuses.length || 5}</p>
             </div>
           </div>
 
@@ -364,7 +364,7 @@ export function TeamDetailView() {
               className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors"
             >
               <ListTodo className="w-3.5 h-3.5" />
-              <span>View Team Issues</span>
+              <span>View team issues</span>
             </button>
             <button
               onClick={() => {
@@ -375,7 +375,7 @@ export function TeamDetailView() {
               className="h-8 px-3 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center gap-2 transition-colors"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Manage Members</span>
+              <span>Manage members</span>
             </button>
           </div>
         </div>
@@ -385,7 +385,7 @@ export function TeamDetailView() {
       {activeTab === 'statuses' && (
         <div className="bg-surface border border-border rounded-lg p-6 space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-text-primary">Workflow Status Configuration</h2>
+            <h2 className="text-sm font-medium text-text-primary">Workflow status configuration</h2>
             <p className="text-xs text-text-muted mt-0.5">
               Customize the status names for each lifecycle phase. All 5 standard categories are preserved for issue tracking.
             </p>
@@ -405,7 +405,7 @@ export function TeamDetailView() {
                   <div className="flex items-center gap-3">
                     <span className="w-2.5 h-2.5 rounded-full bg-accent"></span>
                     <div>
-                      <span className="text-[10px] uppercase font-mono tracking-wider text-text-muted">
+                      <span className="text-xs font-mono text-text-muted">
                         Category: {status.category}
                       </span>
                     </div>
@@ -456,7 +456,7 @@ export function TeamDetailView() {
           <div className="bg-surface border border-border rounded-lg p-5">
             <div className="flex items-center gap-2 mb-3">
               <UserPlus className="w-4 h-4 text-accent" />
-              <h2 className="text-sm font-semibold text-text-primary">Add Member to Team</h2>
+              <h2 className="text-sm font-medium text-text-primary">Add member to team</h2>
             </div>
 
             <form onSubmit={handleAddMember} className="flex flex-col sm:flex-row gap-2.5">
@@ -478,8 +478,8 @@ export function TeamDetailView() {
                 onChange={(e) => setSelectedRole(e.target.value)}
                 className="h-9 px-3 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
-                <option value="member">Team Member</option>
-                <option value="lead">Team Lead</option>
+                <option value="member">Team member</option>
+                <option value="lead">Team lead</option>
               </select>
 
               <button
@@ -495,8 +495,8 @@ export function TeamDetailView() {
 
           {/* Members list */}
           <div className="bg-surface border border-border rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-border text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Assigned Team Members ({members.length})
+            <div className="px-5 py-3 border-b border-border text-xs font-medium text-text-secondary">
+              Assigned team members (<span className="font-mono tabular-nums">{members.length}</span>)
             </div>
 
             {membersLoading ? (
@@ -514,7 +514,7 @@ export function TeamDetailView() {
                     className="px-5 py-3 flex items-center justify-between hover:bg-surface-hover/50 transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center text-accent text-xs font-semibold">
+                      <div className="w-8 h-8 rounded-md bg-surface border border-border flex items-center justify-center text-text-primary text-xs font-mono font-medium shrink-0 tabular-nums">
                         {member.user?.name ? member.user.name.slice(0, 2).toUpperCase() : 'U'}
                       </div>
                       <div>
@@ -551,7 +551,7 @@ export function TeamDetailView() {
       {activeTab === 'settings' && (
         <div className="bg-surface border border-border rounded-lg p-6 space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-text-primary">Team Settings</h2>
+            <h2 className="text-sm font-medium text-text-primary">Team settings</h2>
             <p className="text-xs text-text-muted mt-0.5">
               Update team title and description.
             </p>
@@ -567,7 +567,7 @@ export function TeamDetailView() {
           <form onSubmit={handleSaveSettings} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-text-secondary mb-1.5">
-                Team Identifier Key
+                Team identifier key
               </label>
               <input
                 type="text"
@@ -582,7 +582,7 @@ export function TeamDetailView() {
 
             <div>
               <label className="block text-xs font-medium text-text-secondary mb-1.5">
-                Team Name
+                Team name
               </label>
               <input
                 type="text"
@@ -627,7 +627,7 @@ export function TeamDetailView() {
           <div className="pt-6 mt-6 border-t border-border">
             <div className="flex items-center gap-2 mb-2 text-danger">
               <AlertTriangle className="w-4 h-4" />
-              <h3 className="text-xs font-semibold">Danger Zone</h3>
+              <h3 className="text-xs font-medium">Danger zone</h3>
             </div>
             <p className="text-[11px] text-text-muted mb-3">
               Deleting this team will remove all member assignments and team issues.
@@ -638,7 +638,7 @@ export function TeamDetailView() {
               className="h-8 px-3 rounded-md bg-danger/10 hover:bg-danger/20 border border-danger/20 text-danger text-xs font-medium flex items-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Team</span>
+              <span>Delete team</span>
             </button>
           </div>
         </div>
@@ -651,11 +651,11 @@ export function TeamDetailView() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         >
-          <div className="bg-surface border border-danger/30 rounded-xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+          <div className="bg-surface border border-danger/30 rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <div className="flex items-center gap-2 text-danger">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <h3 className="text-sm font-semibold text-text-primary">Delete Team</h3>
+                <h3 className="text-sm font-medium text-text-primary">Delete team</h3>
               </div>
               <button
                 type="button"
@@ -666,7 +666,7 @@ export function TeamDetailView() {
               </button>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed">
-              Are you sure you want to delete <strong className="text-text-primary">{currentTeam?.name}</strong> ({currentTeam?.key})? This action is permanent and cannot be undone.
+              Are you sure you want to delete <strong className="text-text-primary">{currentTeam?.name}</strong> <span className="font-mono tabular-nums">({currentTeam?.key})</span>? This action is permanent and cannot be undone.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
               <button
@@ -705,7 +705,7 @@ export function TeamDetailView() {
                     <span>Deleting...</span>
                   </>
                 ) : (
-                  <span>Delete Team</span>
+                  <span>Delete team</span>
                 )}
               </button>
             </div>

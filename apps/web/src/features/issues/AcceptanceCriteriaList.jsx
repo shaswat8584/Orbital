@@ -84,11 +84,11 @@ export function AcceptanceCriteriaList({ description = '', onChange }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ListChecks className="w-4 h-4 text-accent" />
-          <h4 className="text-xs font-semibold text-text-primary uppercase tracking-wider">
-            Acceptance Criteria
+          <h4 className="text-xs font-medium text-text-primary">
+            Acceptance criteria
           </h4>
           {criteriaItems.length > 0 && (
-            <span className="text-[11px] text-text-muted font-mono">
+            <span className="text-[11px] text-text-muted font-mono tabular-nums">
               ({criteriaItems.filter((i) => i.checked).length}/{criteriaItems.length})
             </span>
           )}
@@ -117,9 +117,9 @@ export function AcceptanceCriteriaList({ description = '', onChange }) {
               <button
                 type="button"
                 onClick={() => handleToggle(item)}
-                className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 transition-all ${
+                className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
                   item.checked
-                    ? 'bg-accent text-white border border-accent shadow-sm'
+                    ? 'bg-accent text-white border border-accent'
                     : 'border border-border bg-background hover:border-accent/70'
                 }`}
                 title={item.checked ? 'Mark uncompleted' : 'Mark completed'}
@@ -142,7 +142,7 @@ export function AcceptanceCriteriaList({ description = '', onChange }) {
               <button
                 type="button"
                 onClick={() => handleDelete(item)}
-                className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-danger p-1 rounded hover:bg-danger/10 transition-all"
+                className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-danger p-1 rounded hover:bg-danger/10 transition-opacity"
                 title="Remove criterion"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export function AcceptanceCriteriaList({ description = '', onChange }) {
         </div>
       ) : (
         !isAdding && (
-          <p className="text-xs text-text-muted italic py-1">
+          <p className="text-xs text-text-muted py-1">
             No acceptance criteria defined yet. Click &quot;Add criteria&quot; to specify testable requirements.
           </p>
         )

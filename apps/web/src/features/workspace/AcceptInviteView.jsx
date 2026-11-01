@@ -82,11 +82,11 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent px-2 py-0.5 rounded-full bg-accent/10 border border-accent/20 mb-2">
-            Workspace Invitation
+          <span className="text-xs font-medium text-accent px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/20 mb-2">
+            Workspace invitation
           </span>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary text-center">
-            {preview?.workspace?.name ? `Join ${preview.workspace.name}` : "You've Been Invited!"}
+          <h1 className="text-xl font-medium tracking-tight text-text-primary text-center">
+            {preview?.workspace?.name ? `Join ${preview.workspace.name}` : "Workspace invitation"}
           </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
             {preview?.inviter?.name || preview?.inviter?.email
@@ -96,7 +96,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
         </div>
 
         {/* Card */}
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-xl space-y-5">
+        <div className="bg-surface border border-border rounded-xl p-6 shadow-md space-y-5">
           {previewLoading ? (
             <div className="py-8 flex flex-col items-center justify-center gap-2 text-text-muted">
               <Loader2 className="w-5 h-5 animate-spin text-accent" />
@@ -117,7 +117,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
               {success ? (
                 <div className="p-4 rounded-lg bg-success/10 border border-success/20 text-xs text-success flex items-center justify-center gap-2">
                   <Check className="w-4 h-4" />
-                  <span className="font-semibold">Invitation accepted! Redirecting to workspace...</span>
+                  <span className="font-medium">Invitation accepted! Redirecting to workspace...</span>
                 </div>
               ) : (
                 <>

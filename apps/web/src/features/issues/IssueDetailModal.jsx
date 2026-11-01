@@ -221,13 +221,13 @@ export function IssueDetailModal({
 
           {/* Identifier Badge & Copy Link */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
+            <span className="font-mono text-xs font-medium px-2 py-0.5 rounded border border-border bg-surface text-text-primary tabular-nums">
               {issue.identifier}
             </span>
             <button
               type="button"
               onClick={handleCopyLink}
-              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded text-text-muted hover:text-text-primary hover:bg-surface-hover border border-transparent hover:border-border transition-all"
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded text-text-muted hover:text-text-primary hover:bg-surface-hover border border-transparent hover:border-border transition-colors"
               title="Copy issue link"
               aria-label="Copy issue link"
             >
@@ -264,7 +264,7 @@ export function IssueDetailModal({
           {/* Issue Navigation (Linear layout: "4 / 47" with Up/Down buttons) */}
           {hasNav && (
             <div className="flex items-center gap-1 mr-2 border-r border-border pr-2 md:pr-3">
-              <span className="text-xs text-text-muted font-mono mr-1.5 select-none">
+              <span className="text-xs text-text-muted font-mono tabular-nums mr-1.5 select-none">
                 {currentIndex + 1} / {issueList.length}
               </span>
               <button
@@ -327,13 +327,13 @@ export function IssueDetailModal({
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={handleTitleBlur}
                 placeholder="Issue title..."
-                className="w-full text-3xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
+                className="w-full text-2xl font-medium bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
               />
             </div>
 
             {/* Description Section with TipTap Live Document Editor */}
             <div className="space-y-2">
-              <label className="block text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+              <label className="block text-xs font-medium text-text-muted">
                 Description
               </label>
               <RichDocumentEditor
@@ -368,7 +368,7 @@ export function IssueDetailModal({
         {/* Properties Sidebar Column (~25%) */}
         <div className="md:col-span-4 lg:col-span-3 p-6 space-y-6 bg-surface/30 text-xs overflow-y-auto h-full flex flex-col justify-between">
           <div className="space-y-5">
-            <h3 className="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-3">
+            <h3 className="text-xs font-medium text-text-muted mb-3">
               Properties
             </h3>
 
@@ -457,7 +457,7 @@ export function IssueDetailModal({
                 }}
                 className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
-                <option value="">No Project</option>
+                <option value="">No project</option>
                 {projects.map((p) => (
                   <option key={p.id || p._id} value={p.id || p._id}>
                     {p.name}
@@ -481,7 +481,7 @@ export function IssueDetailModal({
               </div>
               <div className="flex flex-wrap gap-1 min-h-[24px] pt-0.5">
                 {labels.length === 0 ? (
-                  <span className="text-[11px] text-text-muted/60 italic">No labels</span>
+                  <span className="text-[11px] text-text-muted/60">No labels</span>
                 ) : (
                   labels.map((lbl) => (
                     <LabelBadge
@@ -499,7 +499,7 @@ export function IssueDetailModal({
           <div className="border-t border-border pt-4 mt-6 space-y-2 text-[11px] text-text-muted">
             <div className="flex items-center justify-between">
               <span>Created:</span>
-              <span className="font-mono">{new Date(issue.createdAt).toLocaleDateString()}</span>
+              <span className="font-mono tabular-nums">{new Date(issue.createdAt).toLocaleDateString()}</span>
             </div>
             <div className="flex items-center justify-between">
               <span>Created by:</span>
@@ -508,7 +508,7 @@ export function IssueDetailModal({
             {issue.completedAt && (
               <div className="flex items-center justify-between text-success">
                 <span>Completed:</span>
-                <span className="font-mono">{new Date(issue.completedAt).toLocaleDateString()}</span>
+                <span className="font-mono tabular-nums">{new Date(issue.completedAt).toLocaleDateString()}</span>
               </div>
             )}
           </div>

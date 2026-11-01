@@ -117,11 +117,11 @@ export function SavedViewSelector({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 sm:left-0 top-full mt-1.5 w-64 bg-surface border border-border rounded-lg shadow-xl z-30 p-2 animate-fade-in text-xs space-y-2">
+        <div className="absolute right-0 sm:left-0 top-full mt-1.5 w-64 bg-surface border border-border rounded-lg shadow-md z-30 p-2 animate-fade-in text-xs space-y-2">
           {!isSaving ? (
             <>
-              <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-text-muted uppercase tracking-wider border-b border-border/50">
-                <span>Saved Views</span>
+              <div className="flex items-center justify-between px-2 py-1 text-xs font-medium text-text-muted border-b border-border/50">
+                <span>Saved views</span>
                 <button
                   type="button"
                   onClick={() => setIsSaving(true)}
@@ -135,7 +135,7 @@ export function SavedViewSelector({
               <div className="max-h-52 overflow-y-auto space-y-0.5">
                 {views.length === 0 ? (
                   <div className="p-4 text-center text-text-muted text-[11px]">
-                    No saved views yet. Customize filters and click &ldquo;Save active&rdquo;!
+                    No saved views yet. Customize filters and click &ldquo;Save active&rdquo;.
                   </div>
                 ) : (
                   views.map((v) => {
@@ -176,8 +176,8 @@ export function SavedViewSelector({
           ) : (
             /* Save active view form */
             <form onSubmit={handleSaveView} className="space-y-2.5 p-1">
-              <div className="text-xs font-semibold text-text-primary pb-1 border-b border-border">
-                Save Current Filters
+              <div className="text-xs font-medium text-text-primary pb-1 border-b border-border">
+                Save current filters
               </div>
 
               {error && (

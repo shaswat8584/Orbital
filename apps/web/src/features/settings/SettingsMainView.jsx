@@ -66,9 +66,9 @@ export function SettingsMainView({ initialTab }) {
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabClick(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
+                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'border-accent text-text-primary bg-accent/5'
+                    ? 'border-accent text-text-primary bg-surface/60'
                     : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
               >

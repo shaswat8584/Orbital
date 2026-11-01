@@ -9,7 +9,7 @@ export function LabelBadge({ label, onRemove, size = 'sm' }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded-full border transition-colors ${
+      className={`inline-flex items-center gap-1.5 font-medium rounded border transition-colors ${
         isSmall ? 'text-[11px] px-2 py-0.5' : 'text-xs px-2.5 py-1'
       }`}
       style={{

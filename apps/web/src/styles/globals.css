@@ -108,7 +108,7 @@
 
   .ProseMirror h1 {
     font-size: 1.35rem;
-    font-weight: 700;
+    font-weight: 600;
     margin-top: 1.25rem;
     margin-bottom: 0.5rem;
     color: var(--text-primary);
@@ -116,7 +116,7 @@
 
   .ProseMirror h2 {
     font-size: 1.15rem;
-    font-weight: 600;
+    font-weight: 500;
     margin-top: 1rem;
     margin-bottom: 0.4rem;
     color: var(--text-primary);
@@ -124,7 +124,7 @@
 
   .ProseMirror h3 {
     font-size: 0.95rem;
-    font-weight: 600;
+    font-weight: 500;
     margin-top: 0.85rem;
     margin-bottom: 0.35rem;
     color: var(--text-primary);
@@ -176,16 +176,21 @@
   }
 
   .ProseMirror blockquote {
-    border-left: 3px solid var(--accent);
+    border-left: 2px solid var(--accent);
     padding-left: 0.75rem;
     margin: 0.5rem 0;
     color: var(--text-muted);
-    font-style: italic;
   }
 
   .ProseMirror hr {
     border-color: var(--border);
     margin: 1.25rem 0;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 

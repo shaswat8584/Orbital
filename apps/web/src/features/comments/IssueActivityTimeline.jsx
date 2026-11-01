@@ -10,7 +10,7 @@ import {
   Trash2,
   Check,
   Loader2,
-  Sparkles,
+  PlusCircle,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -130,10 +130,10 @@ export function IssueActivityTimeline({ issueId }) {
   return (
     <div className="space-y-4 pt-4 border-t border-border">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold text-text uppercase tracking-wider flex items-center gap-2">
-          <MessageSquare className="w-3.5 h-3.5 text-accent" />
-          <span>Activity & Comments</span>
-          <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-full bg-surface border border-border text-text-muted">
+        <h3 className="text-xs font-medium text-text-primary flex items-center gap-2">
+          <MessageSquare className="w-3.5 h-3.5 text-text-secondary" />
+          <span>Activity & comments</span>
+          <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-surface border border-border text-text-muted tabular-nums">
             {comments.filter((c) => !c.isDeleted).length}
           </span>
         </h3>
@@ -171,16 +171,16 @@ export function IssueActivityTimeline({ issueId }) {
                   className={`group p-3 rounded-lg border text-xs transition-colors ${
                     item.isDeleted
                       ? 'bg-surface/30 border-border/50 opacity-60'
-                      : 'bg-surface border-border hover:border-accent/40'
+                      : 'bg-surface border-border hover:border-border/80'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded-full bg-accent/20 border border-accent/40 text-accent flex items-center justify-center text-[10px] font-bold shrink-0">
+                      <div className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[10px] font-mono font-medium shrink-0 tabular-nums">
                         {initials}
                       </div>
-                      <span className="font-semibold text-text">{authorName}</span>
-                      <span className="text-[10px] text-text-muted font-mono">
+                      <span className="font-medium text-text-primary">{authorName}</span>
+                      <span className="text-[10px] text-text-muted font-mono tabular-nums">
                         {formatTimestamp(item.createdAt)}
                       </span>
                     </div>
@@ -190,7 +190,7 @@ export function IssueActivityTimeline({ issueId }) {
                         <button
                           type="button"
                           onClick={() => handleStartEdit(item)}
-                          className="p-1 rounded text-text-muted hover:text-text hover:bg-surface-hover"
+                          className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover"
                           title="Edit comment"
                         >
                           <Edit2 className="w-3 h-3" />
@@ -213,13 +213,13 @@ export function IssueActivityTimeline({ issueId }) {
                         value={editBody}
                         onChange={(e) => setEditBody(e.target.value)}
                         rows={2}
-                        className="w-full p-2 bg-surface-hover border border-border rounded text-xs text-text focus:outline-none focus:border-accent resize-none"
+                        className="w-full p-2 bg-surface-hover border border-border rounded text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
                       />
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => setEditingCommentId(null)}
-                          className="px-2 py-0.5 rounded text-text-muted hover:text-text text-[11px]"
+                          className="px-2 py-0.5 rounded text-text-muted hover:text-text-primary text-[11px]"
                         >
                           Cancel
                         </button>
@@ -241,7 +241,7 @@ export function IssueActivityTimeline({ issueId }) {
                   ) : (
                     <div
                       className={`text-xs leading-relaxed ${
-                        item.isDeleted ? 'italic text-text-muted' : 'text-text'
+                        item.isDeleted ? 'italic text-text-muted' : 'text-text-primary'
                       }`}
                     >
                       {item.isDeleted ? (
@@ -268,15 +268,15 @@ export function IssueActivityTimeline({ issueId }) {
             switch (item.action) {
               case 'issue.created':
                 description = 'created this issue';
-                Icon = Sparkles;
-                iconColor = 'text-accent';
+                Icon = PlusCircle;
+                iconColor = 'text-text-secondary';
                 break;
               case 'issue.status_changed':
                 description = (
                   <span>
                     changed status from{' '}
-                    <span className="font-semibold text-text">{item.changes?.before}</span> to{' '}
-                    <span className="font-semibold text-accent">{item.changes?.after}</span>
+                    <span className="font-medium text-text-primary">{item.changes?.before}</span> to{' '}
+                    <span className="font-medium text-accent">{item.changes?.after}</span>
                   </span>
                 );
                 Icon = CheckCircle2;
@@ -286,7 +286,7 @@ export function IssueActivityTimeline({ issueId }) {
                 description = (
                   <span>
                     set priority to{' '}
-                    <span className="font-semibold uppercase text-text">
+                    <span className="font-medium capitalize text-text-primary">
                       {item.changes?.after}
                     </span>
                   </span>
@@ -299,18 +299,18 @@ export function IssueActivityTimeline({ issueId }) {
                   ? 'assigned this issue'
                   : 'unassigned this issue';
                 Icon = UserIcon;
-                iconColor = 'text-accent';
+                iconColor = 'text-text-secondary';
                 break;
               case 'issue.labels_changed':
                 description = 'updated labels';
                 Icon = Tag;
-                iconColor = 'text-accent';
+                iconColor = 'text-text-secondary';
                 break;
               case 'issue.title_changed':
                 description = (
                   <span>
                     renamed issue to{' '}
-                    <span className="font-semibold text-text">{`"${item.changes?.after}"`}</span>
+                    <span className="font-medium text-text-primary">{`"${item.changes?.after}"`}</span>
                   </span>
                 );
                 Icon = Edit2;
@@ -326,10 +326,10 @@ export function IssueActivityTimeline({ issueId }) {
               >
                 <Icon className={`w-3.5 h-3.5 shrink-0 ${iconColor}`} />
                 <div className="flex-1 truncate">
-                  <span className="font-medium text-text">{actorName}</span>{' '}
+                  <span className="font-medium text-text-primary">{actorName}</span>{' '}
                   <span className="text-text-muted">{description}</span>
                 </div>
-                <span className="text-[10px] font-mono text-text-muted/60 shrink-0">
+                <span className="text-[10px] font-mono text-text-muted shrink-0 tabular-nums">
                   {formatTimestamp(item.createdAt)}
                 </span>
               </div>

@@ -160,7 +160,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
       {/* Main Project Header Card */}
       <div className="p-6 rounded-xl bg-surface border border-border shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h1 className="text-xl font-bold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             {project.name}
           </h1>
 
@@ -198,7 +198,8 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
             <Users className="w-3.5 h-3.5 text-text-muted" />
             <span>Team:</span>
             <span className="font-medium text-text-primary">
-              {project.teamId?.name || 'Assigned Team'} ({project.teamId?.key})
+              {project.teamId?.name || 'Assigned Team'}{' '}
+              <span className="font-mono tabular-nums">({project.teamId?.key})</span>
             </span>
           </div>
 
@@ -216,7 +217,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
             <div className="flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-accent" />
               <span>Target:</span>
-              <span className="font-medium text-text-primary">
+              <span className="font-medium font-mono tabular-nums text-text-primary">
                 {new Date(project.targetDate).toLocaleDateString(undefined, {
                   year: 'numeric',
                   month: 'short',
@@ -230,7 +231,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
           {project.completedAt && (
             <div className="flex items-center gap-1.5 text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Completed on {new Date(project.completedAt).toLocaleDateString()}</span>
+              <span>Completed on <span className="font-mono tabular-nums">{new Date(project.completedAt).toLocaleDateString()}</span></span>
             </div>
           )}
         </div>
@@ -240,12 +241,12 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
       <div className="p-5 rounded-xl bg-surface border border-border shadow-sm space-y-3">
         <div className="flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2 text-text-primary">
-            <span>Overall Progress</span>
+            <span>Overall progress</span>
             <span className="text-[11px] font-normal text-text-muted">
-              ({stats.completedIssues} of {stats.totalIssues} issues completed)
+              (<span className="font-mono tabular-nums">{stats.completedIssues}</span> of <span className="font-mono tabular-nums">{stats.totalIssues}</span> issues completed)
             </span>
           </div>
-          <span className="text-sm font-bold text-accent">{stats.progressPercentage}%</span>
+          <span className="text-sm font-semibold font-mono tabular-nums text-accent">{stats.progressPercentage}%</span>
         </div>
 
         {/* Segmented Progress Bar */}
@@ -255,28 +256,28 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
               {stats.completedIssues > 0 && (
                 <div
                   style={{ width: `${(stats.completedIssues / stats.totalIssues) * 100}%` }}
-                  className="bg-[#3FB950] transition-all duration-300"
+                  className="bg-[#3FB950] transition-[width] duration-300 ease-out"
                   title={`Completed: ${stats.completedIssues}`}
                 />
               )}
               {stats.startedIssues > 0 && (
                 <div
                   style={{ width: `${(stats.startedIssues / stats.totalIssues) * 100}%` }}
-                  className="bg-[#58A6FF] transition-all duration-300"
-                  title={`In Progress: ${stats.startedIssues}`}
+                  className="bg-[#58A6FF] transition-[width] duration-300 ease-out"
+                  title={`In progress: ${stats.startedIssues}`}
                 />
               )}
               {stats.unstartedIssues > 0 && (
                 <div
                   style={{ width: `${(stats.unstartedIssues / stats.totalIssues) * 100}%` }}
-                  className="bg-[#8B949E] transition-all duration-300"
+                  className="bg-[#8B949E] transition-[width] duration-300 ease-out"
                   title={`Todo: ${stats.unstartedIssues}`}
                 />
               )}
               {stats.backlogIssues > 0 && (
                 <div
                   style={{ width: `${(stats.backlogIssues / stats.totalIssues) * 100}%` }}
-                  className="bg-[#6E7681] transition-all duration-300"
+                  className="bg-[#6E7681] transition-[width] duration-300 ease-out"
                   title={`Backlog: ${stats.backlogIssues}`}
                 />
               )}
@@ -289,20 +290,20 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
         {/* Breakdown counters */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
           <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 text-center">
-            <span className="block text-[10px] uppercase font-semibold text-text-muted">Completed</span>
-            <span className="text-sm font-bold text-[#3FB950]">{stats.completedIssues}</span>
+            <span className="block text-xs font-medium text-text-muted">Completed</span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-[#3FB950]">{stats.completedIssues}</span>
           </div>
           <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 text-center">
-            <span className="block text-[10px] uppercase font-semibold text-text-muted">In Progress</span>
-            <span className="text-sm font-bold text-[#58A6FF]">{stats.startedIssues}</span>
+            <span className="block text-xs font-medium text-text-muted">In progress</span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-[#58A6FF]">{stats.startedIssues}</span>
           </div>
           <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 text-center">
-            <span className="block text-[10px] uppercase font-semibold text-text-muted">Todo</span>
-            <span className="text-sm font-bold text-text-primary">{stats.unstartedIssues}</span>
+            <span className="block text-xs font-medium text-text-muted">Todo</span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-text-primary">{stats.unstartedIssues}</span>
           </div>
           <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 text-center">
-            <span className="block text-[10px] uppercase font-semibold text-text-muted">Backlog</span>
-            <span className="text-sm font-bold text-text-muted">{stats.backlogIssues}</span>
+            <span className="block text-xs font-medium text-text-muted">Backlog</span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-text-muted">{stats.backlogIssues}</span>
           </div>
         </div>
       </div>
@@ -312,7 +313,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-text-primary">
-              Associated Issues ({issues.length})
+              Associated issues (<span className="font-mono tabular-nums">{issues.length}</span>)
             </h2>
             <p className="text-[11px] text-text-muted">
               Issues assigned to this project contributing toward progress
@@ -331,7 +332,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Issue</span>
+            <span>Add issue</span>
           </button>
         </div>
 
@@ -394,7 +395,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
                     {issue.status}
                   </span>
                   {issue.assigneeId ? (
-                    <div className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center font-bold text-[9px]">
+                    <div className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 tabular-nums">
                       {issue.assigneeId.name?.[0] || 'U'}
                     </div>
                   ) : (

@@ -106,7 +106,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-64 bg-surface border border-border rounded-lg shadow-xl z-50 p-2 animate-in fade-in zoom-in-95 duration-100 text-xs">
+        <div className="absolute left-0 mt-1.5 w-64 bg-surface border border-border rounded-lg shadow-md z-50 p-2 text-xs">
           {!isCreating ? (
             <>
               {/* Search bar */}
@@ -118,12 +118,12 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Filter or add label..."
-                  className="w-full pl-7 pr-6 py-1 bg-surface-hover border border-border rounded text-xs text-text placeholder-text-muted focus:outline-none focus:border-accent"
+                  className="w-full pl-7 pr-6 py-1 bg-surface-hover border border-border rounded text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                 />
                 {search && (
                   <button
                     onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -134,7 +134,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
               <div className="max-h-44 overflow-y-auto space-y-0.5">
                 {loading && labels.length === 0 ? (
                   <div className="py-4 text-center text-text-muted">
-                    <Loader2 className="w-4 h-4 animate-spin mx-auto mb-1 text-accent" />
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto mb-1 text-text-muted" />
                     <span>Loading labels...</span>
                   </div>
                 ) : filteredLabels.length === 0 ? (
@@ -157,7 +157,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: lbl.color }}
                           />
-                          <span className="truncate text-text font-medium">{lbl.name}</span>
+                          <span className="truncate text-text-primary font-medium">{lbl.name}</span>
                           {lbl.teamId && (
                             <span className="text-[10px] text-text-muted font-mono">(Team)</span>
                           )}
@@ -187,12 +187,12 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
           ) : (
             /* Inline create form */
             <form onSubmit={handleCreateLabel} className="space-y-2.5 p-1">
-              <div className="flex items-center justify-between font-semibold text-text pb-1 border-b border-border">
-                <span>New Label</span>
+              <div className="flex items-center justify-between font-medium text-text-primary pb-1 border-b border-border">
+                <span>New label</span>
                 <button
                   type="button"
                   onClick={() => setIsCreating(false)}
-                  className="text-text-muted hover:text-text"
+                  className="text-text-muted hover:text-text-primary"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -207,21 +207,21 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
                   value={newLabelName}
                   onChange={(e) => setNewLabelName(e.target.value)}
                   placeholder="Label title..."
-                  className="w-full px-2.5 py-1.5 bg-surface-hover border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
+                  className="w-full px-2.5 py-1.5 bg-surface-hover border border-border rounded text-xs text-text-primary focus:outline-none focus:border-accent"
                 />
               </div>
 
               {/* Color Presets */}
               <div>
-                <div className="text-[10px] text-text-muted mb-1 uppercase font-semibold">Color</div>
+                <div className="text-xs font-medium text-text-muted mb-1.5">Color</div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {PRESET_COLORS.map((c) => (
                     <button
                       key={c}
                       type="button"
                       onClick={() => setNewLabelColor(c)}
-                      className={`w-5 h-5 rounded-full flex items-center justify-center transition-transform ${
-                        newLabelColor === c ? 'scale-110 ring-2 ring-accent' : 'hover:scale-105'
+                      className={`w-5 h-5 rounded-full flex items-center justify-center transition-[opacity,box-shadow] ${
+                        newLabelColor === c ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : 'opacity-85 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: c }}
                     >

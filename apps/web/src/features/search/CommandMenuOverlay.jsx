@@ -216,10 +216,10 @@ export function CommandMenuOverlay({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-opacity"
       onKeyDown={handleKeyDown}
     >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">
+      <div className="bg-surface border border-border rounded-xl w-full max-w-xl shadow-xl overflow-hidden flex flex-col max-h-[75vh]">
         {/* Search Input Bar */}
         <div className="flex items-center px-4 border-b border-border bg-surface/50">
           {searching ? (
@@ -258,8 +258,8 @@ export function CommandMenuOverlay({
               {/* Issues Category */}
               {issueItems.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                    Issues ({issueItems.length})
+                  <div className="px-2 py-1 text-xs font-medium text-text-muted">
+                    Issues (<span className="font-mono tabular-nums">{issueItems.length}</span>)
                   </div>
                   {issueItems.map((entry, idx) => {
                     const isSelected = selectedIndex === idx;
@@ -274,13 +274,13 @@ export function CommandMenuOverlay({
                         onMouseEnter={() => setSelectedIndex(idx)}
                         className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
                           isSelected
-                            ? 'bg-accent/15 text-accent font-medium'
+                            ? 'bg-surface-active text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-surface-hover'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <PriorityBadge priority={issue.priority} showLabel={false} />
-                          <span className="font-mono text-[11px] text-text-muted shrink-0">
+                          <span className="font-mono text-[11px] text-text-muted shrink-0 tabular-nums">
                             {issue.identifier}
                           </span>
                           <span className="text-text-primary truncate">{issue.title}</span>
@@ -297,8 +297,8 @@ export function CommandMenuOverlay({
               {/* Projects Category */}
               {projectItems.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                    Projects ({projectItems.length})
+                  <div className="px-2 py-1 text-xs font-medium text-text-muted">
+                    Projects (<span className="font-mono tabular-nums">{projectItems.length}</span>)
                   </div>
                   {projectItems.map((entry, idx) => {
                     const globalIdx = issueItems.length + idx;
@@ -314,7 +314,7 @@ export function CommandMenuOverlay({
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
                           isSelected
-                            ? 'bg-accent/15 text-accent font-medium'
+                            ? 'bg-surface-active text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-surface-hover'
                         }`}
                       >
@@ -336,7 +336,7 @@ export function CommandMenuOverlay({
               {/* Commands Category */}
               {commandItems.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+                  <div className="px-2 py-1 text-xs font-medium text-text-muted">
                     Commands
                   </div>
                   {commandItems.map((entry, idx) => {
@@ -355,7 +355,7 @@ export function CommandMenuOverlay({
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
                           isSelected
-                            ? 'bg-accent/15 text-accent font-medium'
+                            ? 'bg-surface-active text-text-primary font-medium'
                             : 'text-text-secondary hover:bg-surface-hover'
                         }`}
                       >

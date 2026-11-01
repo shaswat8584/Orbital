@@ -57,7 +57,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
+          <h1 className="text-lg font-medium tracking-tight text-text-primary">
             Create your Orbital account
           </h1>
           <p className="text-xs text-text-muted mt-1 text-center">

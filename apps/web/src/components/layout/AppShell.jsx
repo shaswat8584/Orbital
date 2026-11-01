@@ -103,7 +103,7 @@ export function AppShell({
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-sm z-40 md:hidden transition-all"
+          className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-sm z-40 md:hidden transition-opacity"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -111,11 +111,11 @@ export function AppShell({
 
       {/* Navigation Sidebar (Desktop + Mobile Drawer) */}
       <aside
-        className={`bg-surface border-r border-border flex flex-col justify-between transition-all duration-200 select-none ${
+        className={`bg-surface border-r border-border flex flex-col justify-between transition-[width] duration-200 select-none ${
           sidebarCollapsed ? 'md:w-16' : 'md:w-60'
         } ${
           mobileOpen
-            ? 'fixed inset-y-0 left-0 z-50 w-64 shadow-2xl flex'
+            ? 'fixed inset-y-0 left-0 z-50 w-64 shadow-xl flex'
             : 'hidden md:flex'
         } shrink-0`}
       >
@@ -151,8 +151,8 @@ export function AppShell({
 
                   {/* Workspace Dropdown */}
                   {workspaceMenuOpen && (
-                    <div className="absolute top-12 left-0 w-56 bg-surface border border-border rounded-lg shadow-lg z-50 p-1 animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-2 py-1 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+                    <div className="absolute top-12 left-0 w-56 bg-surface border border-border rounded-lg shadow-md z-50 p-1 animate-in fade-in zoom-in-95 duration-100">
+                      <div className="px-2.5 py-1 text-xs font-medium text-text-muted">
                         Workspaces
                       </div>
                       <div className="max-h-48 overflow-y-auto">
@@ -226,7 +226,7 @@ export function AppShell({
             ) : (
               <button
                 onClick={() => setSidebarCollapsed(false)}
-                className="w-8 h-8 rounded-md bg-accent/15 border border-accent/30 flex items-center justify-center text-accent hover:bg-accent/25 hover:border-accent/50 transition-all group"
+                className="w-8 h-8 rounded-md bg-accent/15 border border-accent/30 flex items-center justify-center text-accent hover:bg-accent/25 hover:border-accent/50 transition-colors group"
                 title="Expand sidebar"
                 aria-label="Expand sidebar"
               >
@@ -251,6 +251,11 @@ export function AppShell({
                 <Search className="w-3.5 h-3.5 text-text-muted" />
                 {!sidebarCollapsed && <span>Search</span>}
               </div>
+              {!sidebarCollapsed && (
+                <kbd className="text-[10px] font-mono text-text-muted px-1.5 py-0.5 rounded border border-border bg-surface">
+                  ⌘K
+                </kbd>
+              )}
             </button>
           </div>
 
@@ -284,7 +289,7 @@ export function AppShell({
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </div>
                   {!sidebarCollapsed && item.count !== undefined && item.count > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-surface-active text-text-muted font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-active text-text-muted font-mono tabular-nums">
                       {item.count}
                     </span>
                   )}
@@ -294,7 +299,7 @@ export function AppShell({
           </nav>
 
           {/* Teams Navigation Section */}
-          <div className="mt-4 px-3 py-1 flex items-center justify-between text-[10px] font-semibold text-text-muted uppercase tracking-wider">
+          <div className="mt-6 mb-2 px-3 flex items-center justify-between text-xs font-medium text-text-muted">
             {!sidebarCollapsed ? (
               <>
                 <span>Teams</span>
@@ -342,7 +347,7 @@ export function AppShell({
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
               >
-                <span className="w-5 text-[10px] font-mono text-accent font-semibold text-center shrink-0">
+                <span className="w-5 text-[10px] font-mono text-text-secondary group-hover:text-text-primary px-0.5 py-0.5 rounded border border-border/50 bg-background/50 font-medium text-center shrink-0 tabular-nums">
                   {team.key}
                 </span>
                 {!sidebarCollapsed && <span className="truncate">{team.name}</span>}
@@ -370,7 +375,7 @@ export function AppShell({
                 tabIndex={0}
                 className="flex items-center gap-2 truncate cursor-pointer hover:opacity-80 transition-opacity flex-1"
               >
-                <div className="w-7 h-7 rounded-full bg-accent/20 border border-accent/40 flex items-center justify-center text-accent text-xs font-semibold shrink-0">
+                <div className="w-7 h-7 rounded-md bg-surface border border-border flex items-center justify-center text-text-primary text-xs font-mono font-medium shrink-0 tabular-nums">
                   {user?.name ? user.name.slice(0, 2).toUpperCase() : <UserIcon className="w-3.5 h-3.5" />}
                 </div>
                 <div className="truncate text-left">

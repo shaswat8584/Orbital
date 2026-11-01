@@ -80,7 +80,7 @@ export function TeamCreateModal({ isOpen, onClose }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-opacity"
     >
       <div className="bg-surface border border-border rounded-xl w-full max-w-md p-6 shadow-xl relative animate-in zoom-in-95 duration-150">
         <button
@@ -95,7 +95,7 @@ export function TeamCreateModal({ isOpen, onClose }) {
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-text-primary">Create Team</h2>
+            <h2 className="text-base font-medium text-text-primary">Create team</h2>
             <p className="text-xs text-text-muted">Teams manage their own issues, members, and workflow statuses.</p>
           </div>
         </div>
@@ -137,7 +137,7 @@ export function TeamCreateModal({ isOpen, onClose }) {
               className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors font-mono"
             />
             <p className="text-[11px] text-text-muted mt-1">
-              Issues will be numbered using this key, like <code className="text-text-secondary">{key || 'ENG'}-101</code>.
+              Issues will be numbered using this key, like <code className="text-text-secondary font-mono tabular-nums">{key || 'ENG'}-101</code>.
             </p>
           </div>
 

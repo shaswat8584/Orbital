@@ -161,7 +161,7 @@ export function ApiKeysSettingsView() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold text-success">
               <Shield className="w-4 h-4" />
-              <span>Personal API Key Created</span>
+              <span>Personal API key created</span>
             </div>
             <button
               type="button"
@@ -187,7 +187,7 @@ export function ApiKeysSettingsView() {
               {copiedKey ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>Copied!</span>
+                  <span>Copied</span>
                 </>
               ) : (
                 <>
@@ -203,8 +203,8 @@ export function ApiKeysSettingsView() {
       {/* Keys List */}
       <div className="bg-surface border border-border rounded-xl shadow-sm overflow-hidden">
         <div className="p-4 border-b border-border flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-text-primary uppercase tracking-wider">Active API Keys</h3>
-          <span className="text-xs text-text-muted">{Array.isArray(keys) ? keys.length : 0} key{Array.isArray(keys) && keys.length === 1 ? '' : 's'}</span>
+          <h3 className="text-xs font-medium text-text-primary">Active API keys</h3>
+          <span className="text-xs text-text-muted font-mono tabular-nums">{Array.isArray(keys) ? keys.length : 0} key{Array.isArray(keys) && keys.length === 1 ? '' : 's'}</span>
         </div>
 
         {loading ? (
@@ -282,7 +282,7 @@ export function ApiKeysSettingsView() {
       <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-2">
           <Terminal className="w-4 h-4 text-accent" />
-          <h3 className="text-xs font-semibold text-text-primary uppercase tracking-wider">AI Client Configuration</h3>
+          <h3 className="text-xs font-medium text-text-primary">AI client configuration</h3>
         </div>
 
         {/* Tab switcher */}
@@ -412,7 +412,7 @@ export function ApiKeysSettingsView() {
                 <Key className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-text-primary">Create Personal API Key</h2>
+                <h2 className="text-base font-semibold text-text-primary">Create personal API key</h2>
                 <p className="text-xs text-text-muted">Use this key to authenticate MCP servers and scripts.</p>
               </div>
             </div>
@@ -427,7 +427,7 @@ export function ApiKeysSettingsView() {
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-text-secondary mb-1.5" htmlFor="api-key-name">
-                  Key Name
+                  Key name
                 </label>
                 <input
                   id="api-key-name"

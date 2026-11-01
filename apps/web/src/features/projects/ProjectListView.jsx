@@ -45,7 +45,7 @@ export function ProjectListView({
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-text-primary">Projects</h1>
+          <h1 className="text-xl font-medium tracking-tight text-text-primary">Projects</h1>
           <p className="text-xs text-text-secondary mt-1">
             Track multi-issue initiatives, milestones, and real-time team progress.
           </p>
@@ -56,7 +56,7 @@ export function ProjectListView({
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>New Project</span>
+          <span>New project</span>
         </button>
       </div>
 
@@ -81,7 +81,7 @@ export function ProjectListView({
             onChange={(e) => onSelectTeamId(e.target.value)}
             className="h-8 px-2.5 rounded bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
           >
-            <option value="">All Teams</option>
+            <option value="">All teams</option>
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name} ({t.key})
@@ -95,7 +95,7 @@ export function ProjectListView({
             onChange={(e) => onSelectStatus(e.target.value)}
             className="h-8 px-2.5 rounded bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
           >
-            <option value="">All Statuses</option>
+            <option value="">All statuses</option>
             {PROJECT_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
@@ -157,12 +157,12 @@ export function ProjectListView({
               <div
                 key={pId}
                 onClick={() => onOpenProject(pId)}
-                className="group relative p-5 rounded-xl bg-surface border border-border hover:border-accent/50 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md flex flex-col justify-between space-y-4"
+                className="group relative p-5 rounded-xl bg-surface border border-border hover:border-accent/50 transition-colors cursor-pointer flex flex-col justify-between space-y-4"
               >
                 <div>
                   {/* Card Header: Title & Status */}
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors line-clamp-1">
+                    <h3 className="text-sm font-medium text-text-primary group-hover:text-accent transition-colors line-clamp-1">
                       {project.name}
                     </h3>
                     <span
@@ -183,7 +183,7 @@ export function ProjectListView({
                       {project.description}
                     </p>
                   ) : (
-                    <p className="text-xs text-text-muted/60 mt-1.5 italic">
+                    <p className="text-xs text-text-muted/60 mt-1.5">
                       No description provided
                     </p>
                   )}
@@ -194,16 +194,16 @@ export function ProjectListView({
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-text-muted flex items-center gap-1">
                       <TrendingUp className="w-3 h-3 text-accent" />
-                      <span>{stats.completedIssues} of {stats.totalIssues} issues</span>
+                      <span className="font-mono tabular-nums">{stats.completedIssues} of {stats.totalIssues} issues</span>
                     </span>
-                    <span className="font-semibold text-text-primary">
+                    <span className="font-medium font-mono tabular-nums text-text-primary">
                       {stats.progressPercentage}%
                     </span>
                   </div>
 
                   <div className="h-1.5 w-full bg-background rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-accent rounded-full transition-all duration-300"
+                      className="h-full bg-accent rounded-full transition-[width] duration-300 ease-out"
                       style={{ width: `${stats.progressPercentage}%` }}
                     />
                   </div>
@@ -229,7 +229,7 @@ export function ProjectListView({
                     {project.targetDate && (
                       <span className="flex items-center gap-1 text-text-secondary">
                         <Calendar className="w-3 h-3 text-text-muted" />
-                        <span>
+                        <span className="font-mono tabular-nums">
                           {new Date(project.targetDate).toLocaleDateString(undefined, {
                             month: 'short',
                             day: 'numeric',
@@ -239,7 +239,7 @@ export function ProjectListView({
                     )}
                   </div>
 
-                  <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent group-hover:translate-x-0.5 transition-all" />
+                  <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent group-hover:translate-x-0.5 transition-[color,transform]" />
                 </div>
               </div>
             );

@@ -133,14 +133,14 @@ export function NotificationInboxModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-opacity"
     >
-      <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+      <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-xl overflow-hidden flex flex-col max-h-[80vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface/50">
           <div className="flex items-center gap-2">
-            <Inbox className="w-4 h-4 text-accent" />
-            <h2 className="text-sm font-semibold text-text-primary">Inbox</h2>
+            <Inbox className="w-4 h-4 text-text-secondary" />
+            <h2 className="text-sm font-medium text-text-primary">Inbox</h2>
           </div>
 
           <div className="flex items-center gap-2">
@@ -157,7 +157,6 @@ export function NotificationInboxModal({
               )}
               <span>Mark all read</span>
             </button>
-
             <button
               onClick={onClose}
               className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
@@ -168,12 +167,12 @@ export function NotificationInboxModal({
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-2 px-4 py-2 border-b border-border/50 bg-background/30 text-xs">
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border bg-background/30 text-xs">
           <button
             onClick={() => setUnreadOnly(false)}
             className={`px-2.5 py-1 rounded font-medium transition-colors ${
               !unreadOnly
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-surface-active text-text-primary border border-border'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -183,7 +182,7 @@ export function NotificationInboxModal({
             onClick={() => setUnreadOnly(true)}
             className={`px-2.5 py-1 rounded font-medium transition-colors ${
               unreadOnly
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-surface-active text-text-primary border border-border'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -195,13 +194,13 @@ export function NotificationInboxModal({
         <div className="flex-1 overflow-y-auto divide-y divide-border/50">
           {loading ? (
             <div className="p-8 text-center text-text-muted text-xs">
-              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-accent" />
+              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-text-muted" />
               <span>Loading notifications...</span>
             </div>
           ) : notifications.length === 0 ? (
             <div className="p-10 text-center text-text-muted space-y-2">
               <Inbox className="w-7 h-7 mx-auto text-text-muted/60" />
-              <p className="text-xs font-medium text-text-primary">All caught up!</p>
+              <p className="text-xs font-medium text-text-primary">All caught up</p>
               <p className="text-[11px]">No notifications to review right now.</p>
             </div>
           ) : (
@@ -216,19 +215,11 @@ export function NotificationInboxModal({
                   className={`p-3.5 flex items-start gap-3 cursor-pointer transition-colors ${
                     item.isRead
                       ? 'hover:bg-surface-hover/70 opacity-80'
-                      : 'bg-accent/5 hover:bg-accent/10'
+                      : 'bg-surface/60 hover:bg-surface-hover'
                   }`}
                 >
                   {/* Icon */}
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                      isComment
-                        ? 'bg-blue-500/15 text-blue-400'
-                        : isAssign
-                        ? 'bg-purple-500/15 text-purple-400'
-                        : 'bg-emerald-500/15 text-emerald-400'
-                    }`}
-                  >
+                  <div className="w-7 h-7 rounded-md border border-border bg-surface text-text-secondary flex items-center justify-center shrink-0 mt-0.5">
                     {isComment ? (
                       <MessageSquare className="w-3.5 h-3.5" />
                     ) : isAssign ? (
@@ -241,10 +232,10 @@ export function NotificationInboxModal({
                   {/* Text Details */}
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-text-primary truncate">
+                      <p className="text-xs font-medium text-text-primary truncate">
                         {item.title}
                       </p>
-                      <span className="text-[10px] text-text-muted shrink-0 font-mono">
+                      <span className="text-[10px] text-text-muted shrink-0 font-mono tabular-nums">
                         {formatTimestamp(item.createdAt)}
                       </span>
                     </div>
@@ -268,7 +259,7 @@ export function NotificationInboxModal({
                       type="button"
                       onClick={(e) => handleMarkAsRead(item, e)}
                       title="Mark as read"
-                      className="w-2.5 h-2.5 rounded-full bg-accent shrink-0 mt-1 hover:scale-125 transition-transform"
+                      className="w-2 h-2 rounded-full bg-accent shrink-0 mt-1.5 transition-colors"
                     />
                   )}
                 </div>

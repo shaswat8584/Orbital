@@ -43,7 +43,7 @@ export function WorkspaceOnboarding({ onSkip }) {
     setError(null);
     try {
       await api.post('/workspaces/invitations/accept', { token });
-      setSuccess('Joined workspace successfully! Loading...');
+      setSuccess('Joined workspace successfully. Loading...');
       await fetchWorkspaces();
     } catch (err) {
       setError(err.message || 'Invalid or expired invitation token');
@@ -60,8 +60,8 @@ export function WorkspaceOnboarding({ onSkip }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
-            Welcome to Orbital, {user?.name || 'Developer'}
+          <h1 className="text-lg font-medium tracking-tight text-text-primary">
+            Workspace setup
           </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
             Set up your workspace now or join an existing team.
@@ -69,7 +69,7 @@ export function WorkspaceOnboarding({ onSkip }) {
         </div>
 
         {/* Card */}
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-xl space-y-4">
+        <div className="bg-surface border border-border rounded-xl p-6 shadow-md space-y-4">
           {/* Mode Switcher Tabs */}
           <div className="grid grid-cols-2 gap-1 p-1 bg-background rounded-lg border border-border text-xs font-medium">
             <button
@@ -78,14 +78,14 @@ export function WorkspaceOnboarding({ onSkip }) {
                 setMode('create');
                 setError(null);
               }}
-              className={`py-1.5 rounded-md transition-all flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 rounded-md transition-colors flex items-center justify-center gap-1.5 ${
                 mode === 'create'
                   ? 'bg-surface text-text-primary shadow-sm border border-border'
                   : 'text-text-muted hover:text-text-secondary'
               }`}
             >
               <Building2 className="w-3.5 h-3.5" />
-              <span>Create Workspace</span>
+              <span>Create workspace</span>
             </button>
             <button
               type="button"
@@ -93,14 +93,14 @@ export function WorkspaceOnboarding({ onSkip }) {
                 setMode('join');
                 setError(null);
               }}
-              className={`py-1.5 rounded-md transition-all flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 rounded-md transition-colors flex items-center justify-center gap-1.5 ${
                 mode === 'join'
                   ? 'bg-surface text-text-primary shadow-sm border border-border'
                   : 'text-text-muted hover:text-text-secondary'
               }`}
             >
               <Link className="w-3.5 h-3.5" />
-              <span>Join with Invite</span>
+              <span>Join with invite</span>
             </button>
           </div>
 
@@ -200,7 +200,7 @@ export function WorkspaceOnboarding({ onSkip }) {
                   </>
                 ) : (
                   <>
-                    <span>Join Workspace</span>
+                    <span>Join workspace</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 )}

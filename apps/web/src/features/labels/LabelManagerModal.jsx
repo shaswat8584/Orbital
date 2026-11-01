@@ -118,23 +118,23 @@ export function LabelManagerModal({ isOpen, onClose }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-opacity"
     >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-surface border border-border rounded-xl w-full max-w-lg shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="p-4 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-accent/15 border border-accent/30 text-accent flex items-center justify-center">
-              <Tag className="w-4 h-4" />
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-surface border border-border text-text-secondary flex items-center justify-center">
+              <Tag className="w-3.5 h-3.5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-text">Workspace Labels</h2>
+              <h2 className="text-sm font-medium text-text-primary">Workspace labels</h2>
               <p className="text-[11px] text-text-muted">
                 Create and manage labels across {currentWorkspace?.name}
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded text-text-muted hover:text-text">
+          <button onClick={onClose} className="p-1 rounded text-text-muted hover:text-text-primary">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -153,28 +153,28 @@ export function LabelManagerModal({ isOpen, onClose }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="New label name..."
-              className="flex-1 px-3 py-1.5 bg-surface-hover border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+              className="flex-1 px-3 py-1.5 bg-surface-hover border border-border rounded-md text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
             />
             <button
               type="submit"
               disabled={creating || !name.trim()}
-              className="px-3.5 py-1.5 rounded-md bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs flex items-center gap-1.5 shrink-0"
+              className="px-3.5 py-1.5 rounded-md bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>Add Label</span>
+              <span>Add label</span>
             </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-muted">Color:</span>
+            <span className="text-xs text-text-muted">Color:</span>
             <div className="flex items-center gap-1.5">
               {PRESET_COLORS.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setColor(c)}
-                  className={`w-4 h-4 rounded-full flex items-center justify-center transition-transform ${
-                    color === c ? 'scale-125 ring-2 ring-accent' : 'hover:scale-110'
+                  className={`w-4 h-4 rounded-full flex items-center justify-center transition-[opacity,box-shadow] ${
+                    color === c ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : 'opacity-85 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: c }}
                 >
@@ -231,8 +231,8 @@ export function LabelManagerModal({ isOpen, onClose }) {
                           key={c}
                           type="button"
                           onClick={() => setEditColor(c)}
-                          className={`w-3.5 h-3.5 rounded-full ${
-                            editColor === c ? 'ring-2 ring-accent scale-110' : ''
+                          className={`w-3.5 h-3.5 rounded-full transition-[opacity,box-shadow] ${
+                            editColor === c ? 'ring-2 ring-accent ring-offset-1 ring-offset-surface' : 'opacity-85 hover:opacity-100'
                           }`}
                           style={{ backgroundColor: c }}
                         />
@@ -241,13 +241,13 @@ export function LabelManagerModal({ isOpen, onClose }) {
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => handleSaveEdit(lblId)}
-                        className="p-1 text-accent hover:bg-accent/10 rounded"
+                        className="p-1 text-accent hover:bg-surface-hover rounded transition-colors"
                       >
                         <Check className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => setEditingId(null)}
-                        className="p-1 text-text-muted hover:text-text rounded"
+                        className="p-1 text-text-muted hover:text-text-primary rounded transition-colors"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -264,7 +264,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
                   <div className="flex items-center gap-2">
                     <LabelBadge label={lbl} size="sm" />
                     {lbl.teamId && (
-                      <span className="text-[10px] text-text-muted font-mono">(Team Scoped)</span>
+                      <span className="text-[10px] text-text-muted font-mono">(Team scoped)</span>
                     )}
                   </div>
 

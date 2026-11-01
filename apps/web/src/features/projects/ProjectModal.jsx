@@ -153,9 +153,9 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-opacity"
     >
-      <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-lg bg-surface border border-border rounded-xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-surface/50">
           <div className="flex items-center gap-2.5">
@@ -163,8 +163,8 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
               <FolderKanban className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-text-primary">
-                {isEditing ? "Edit Project" : "Create New Project"}
+              <h2 className="text-sm font-medium text-text-primary">
+                {isEditing ? "Edit project" : "Create project"}
               </h2>
               <p className="text-[11px] text-text-muted">
                 {isEditing
@@ -196,7 +196,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
           {/* Project Name */}
           <div className="space-y-1">
             <label className="block text-xs font-medium text-text-secondary">
-              Project Name <span className="text-danger">*</span>
+              Project name <span className="text-danger">*</span>
             </label>
             <input
               type="text"
@@ -265,7 +265,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
             {/* Owner */}
             <div className="space-y-1">
               <label className="block text-xs font-medium text-text-secondary">
-                Project Owner
+                Project owner
               </label>
               <select
                 value={ownerId}
@@ -285,7 +285,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
             <div className="space-y-1">
               <label className="block text-xs font-medium text-text-secondary items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-text-muted" />
-                <span>Target Date</span>
+                <span>Target date</span>
               </label>
               <input
                 type="date"
@@ -312,7 +312,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-sm"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{isEditing ? "Save Changes" : "Create Project"}</span>
+              <span>{isEditing ? "Save changes" : "Create project"}</span>
             </button>
           </div>
         </form>

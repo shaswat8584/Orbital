@@ -162,9 +162,9 @@ export function IssueCreateModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-opacity"
     >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-xl p-6 shadow-2xl relative animate-in zoom-in-95 duration-150">
+      <div className="bg-surface border border-border rounded-xl w-full max-w-xl p-6 shadow-xl relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-text-muted hover:text-text-primary p-1 rounded-md hover:bg-surface-hover transition-colors"
@@ -173,11 +173,11 @@ export function IssueCreateModal({
         </button>
 
         <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
-          <div className="w-7 h-7 rounded bg-accent/15 border border-accent/30 flex items-center justify-center text-accent text-xs font-semibold">
+          <div className="w-7 h-7 rounded-md bg-surface border border-border flex items-center justify-center text-accent text-xs font-medium">
             <Plus className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-text-primary">New Issue</h2>
+            <h2 className="text-sm font-medium text-text-primary">New issue</h2>
             <p className="text-[11px] text-text-muted">Create a tracked issue for your team.</p>
           </div>
         </div>
@@ -217,7 +217,7 @@ export function IssueCreateModal({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             {/* Team Picker */}
             <div>
-              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+              <label className="block text-xs font-medium text-text-muted mb-1">
                 Team
               </label>
               <select
@@ -235,7 +235,7 @@ export function IssueCreateModal({
 
             {/* Status Picker */}
             <div>
-              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+              <label className="block text-xs font-medium text-text-muted mb-1">
                 Status
               </label>
               <select
@@ -253,7 +253,7 @@ export function IssueCreateModal({
 
             {/* Priority Picker */}
             <div>
-              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+              <label className="block text-xs font-medium text-text-muted mb-1">
                 Priority
               </label>
               <select
@@ -271,7 +271,7 @@ export function IssueCreateModal({
 
             {/* Assignee Picker */}
             <div>
-              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+              <label className="block text-xs font-medium text-text-muted mb-1">
                 Assignee
               </label>
               <select
@@ -290,7 +290,7 @@ export function IssueCreateModal({
 
             {/* Project Picker */}
             <div>
-              <label className="block text-[10px] font-semibold text-text-muted uppercase mb-1">
+              <label className="block text-xs font-medium text-text-muted mb-1">
                 Project
               </label>
               <select
@@ -298,7 +298,7 @@ export function IssueCreateModal({
                 onChange={(e) => setProjectId(e.target.value)}
                 className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
-                <option value="">No Project</option>
+                <option value="">No project</option>
                 {projects.map((p) => (
                   <option key={p.id || p._id} value={p.id || p._id}>
                     {p.name}

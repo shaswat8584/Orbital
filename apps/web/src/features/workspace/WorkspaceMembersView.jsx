@@ -173,7 +173,7 @@ export function WorkspaceMembersView() {
         setCopiedId(membershipId);
         setTimeout(() => setCopiedId(null), 2000);
       }
-      setSuccess('Invitation resent! Link copied to clipboard.');
+      setSuccess('Invitation resent. Link copied to clipboard.');
       setTimeout(() => setSuccess(null), 3000);
       await fetchMembers();
     } catch (err) {
@@ -298,13 +298,13 @@ export function WorkspaceMembersView() {
                               className="w-7 h-7 rounded-full object-cover border border-border bg-surface-hover"
                             />
                           ) : (
-                            <div className="w-7 h-7 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-[11px] font-semibold text-accent">
+                            <div className="w-7 h-7 rounded-md bg-surface border border-border flex items-center justify-center text-xs font-mono font-medium text-text-primary shrink-0 tabular-nums">
                               {initials}
                             </div>
                           )}
                           <div className="min-w-0">
                             <div className="font-medium text-text-primary truncate">
-                              {u.name || 'Invited User'}
+                              {u.name || 'Invited user'}
                             </div>
                             <div className="text-[11px] text-text-muted truncate">
                               {u.email}
@@ -317,8 +317,8 @@ export function WorkspaceMembersView() {
                       <td className="py-3 px-4">
                         {m.status === 'invited' ? (
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                            <span>Pending Invite</span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span>Pending invite</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-success/15 text-success border border-success/30">
@@ -348,7 +348,7 @@ export function WorkspaceMembersView() {
                       </td>
 
                       {/* Joined Date */}
-                      <td className="py-3 px-4 text-text-muted text-[11px]">
+                      <td className="py-3 px-4 text-text-muted text-[11px] font-mono tabular-nums">
                         {m.createdAt
                           ? new Date(m.createdAt).toLocaleDateString(undefined, {
                               year: 'numeric',
@@ -366,7 +366,7 @@ export function WorkspaceMembersView() {
                               <button
                                 type="button"
                                 onClick={() => handleCopyInviteLink(m)}
-                                title={copiedId === m.id ? 'Copied!' : 'Copy invite link'}
+                                title={copiedId === m.id ? 'Copied' : 'Copy invite link'}
                                 aria-label={`Copy invite link for ${u.email || 'user'}`}
                                 className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors"
                               >
@@ -434,12 +434,12 @@ export function WorkspaceMembersView() {
           aria-labelledby="invite-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         >
-          <div className="bg-surface border border-border rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4">
+          <div className="bg-surface border border-border rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-accent" />
-                <h3 id="invite-modal-title" className="text-sm font-semibold text-text-primary">
-                  Invite Member to Workspace
+                <UserPlus className="w-4 h-4 text-text-secondary" />
+                <h3 id="invite-modal-title" className="text-sm font-medium text-text-primary">
+                  Invite member to workspace
                 </h3>
               </div>
               <button
@@ -462,11 +462,11 @@ export function WorkspaceMembersView() {
               <div className="space-y-3">
                 <div className="p-3 rounded-md bg-success/10 border border-success/20 text-xs text-success flex items-center gap-2">
                   <Check className="w-4 h-4 shrink-0" />
-                  <span>Invitation created! Share the link or token below with the member.</span>
+                  <span>Invitation created. Share the link or token below with the member.</span>
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-text-secondary mb-1">
-                    Invitation Link
+                    Invitation link
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -502,7 +502,7 @@ export function WorkspaceMembersView() {
               <form onSubmit={handleInvite} className="space-y-4">
                 <div>
                   <label htmlFor="invite-email" className="block text-xs font-medium text-text-secondary mb-1">
-                    Email Address
+                    Email address
                   </label>
                   <div className="relative">
                     <Mail className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
@@ -520,7 +520,7 @@ export function WorkspaceMembersView() {
 
                 <div>
                   <label htmlFor="invite-role" className="block text-xs font-medium text-text-secondary mb-1">
-                    Workspace Role
+                    Workspace role
                   </label>
                   <select
                     id="invite-role"
@@ -528,8 +528,8 @@ export function WorkspaceMembersView() {
                     onChange={(e) => setInviteRole(e.target.value)}
                     className="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
                   >
-                    <option value="member">Member — Standard access to issues, teams, projects</option>
-                    <option value="admin">Admin — Can manage settings, teams, and members</option>
+                    <option value="member">Member — standard access to issues, teams, projects</option>
+                    <option value="admin">Admin — can manage settings, teams, and members</option>
                   </select>
                 </div>
 
@@ -569,11 +569,11 @@ export function WorkspaceMembersView() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         >
-          <div className="bg-surface border border-border rounded-xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+          <div className="bg-surface border border-border rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertCircle className="w-5 h-5 shrink-0" />
-              <h3 className="text-sm font-semibold text-text-primary">
-                {memberToRemove.status === 'invited' ? 'Revoke Workspace Invitation' : 'Remove Workspace Member'}
+              <h3 className="text-sm font-medium text-text-primary">
+                {memberToRemove.status === 'invited' ? 'Revoke workspace invitation' : 'Remove workspace member'}
               </h3>
             </div>
             <p className="text-xs text-text-secondary leading-relaxed">

@@ -79,8 +79,8 @@ export function IssueBoardView() {
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: col.color || '#8B7CFF' }}
                 />
-                <span className="text-xs font-semibold text-text">{col.name}</span>
-                <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-surface-hover text-text-muted border border-border">
+                <span className="text-xs font-medium text-text-primary">{col.name}</span>
+                <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-surface-hover text-text-muted border border-border tabular-nums">
                   {columnIssues.length}
                 </span>
               </div>
@@ -118,18 +118,18 @@ export function IssueBoardView() {
                         setActiveIssue(issue);
                         navigate(`${basePath}/${issue.identifier || issue.id}`);
                       }}
-                      className="group bg-surface hover:bg-surface-hover border border-border hover:border-accent/40 rounded-md p-3 transition-all cursor-pointer shadow-sm relative"
+                      className="group bg-surface hover:bg-surface-hover border border-border hover:border-accent/40 rounded-md p-3 transition-colors cursor-pointer relative"
                     >
                       {/* Top row: Identifier and Priority */}
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-mono text-[10px] font-semibold text-text-muted group-hover:text-accent transition-colors">
+                        <span className="font-mono text-[10px] font-medium text-text-muted group-hover:text-accent transition-colors tabular-nums">
                           {issue.identifier || 'ISSUE'}
                         </span>
                         <PriorityBadge priority={issue.priority} showLabel={false} />
                       </div>
 
                       {/* Title */}
-                      <h4 className="text-xs font-medium text-text group-hover:text-white line-clamp-2 mb-1.5 leading-relaxed">
+                      <h4 className="text-xs font-medium text-text-primary line-clamp-2 mb-1.5 leading-relaxed">
                         {issue.title}
                       </h4>
 
@@ -168,7 +168,7 @@ export function IssueBoardView() {
                         {assigneeName ? (
                           <div
                             title={`Assigned to ${assigneeName}`}
-                            className="w-5 h-5 rounded-full bg-accent/20 text-accent border border-accent/30 flex items-center justify-center text-[10px] font-bold shrink-0"
+                            className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 tabular-nums"
                           >
                             {assigneeInitials}
                           </div>

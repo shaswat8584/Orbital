@@ -340,15 +340,15 @@ function MainApp() {
                 <Building className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="text-base font-semibold text-text-primary">Workspace Invitation</h1>
+                <h1 className="text-base font-medium text-text-primary">Workspace invitation</h1>
                 <p className="text-xs text-text-muted">You&apos;ve been invited to join {inv.workspace?.name}.</p>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-accent/5 border border-accent/20 text-xs space-y-1">
+            <div className="p-3.5 rounded-lg bg-surface-hover border border-border text-xs space-y-1">
               <div className="flex justify-between">
                 <span className="text-text-secondary">Workspace:</span>
-                <span className="font-semibold text-text-primary">{inv.workspace?.name}</span>
+                <span className="font-medium text-text-primary">{inv.workspace?.name}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-text-secondary">Role:</span>
@@ -397,14 +397,14 @@ function MainApp() {
             {pendingInvites.map((inv) => (
               <div
                 key={inv.id}
-                className="p-4 rounded-xl bg-accent/10 border border-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-in fade-in"
+                className="p-4 rounded-lg bg-surface border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-in fade-in"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center text-accent shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-surface-hover border border-border flex items-center justify-center text-text-secondary shrink-0">
                     <Building className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-text-primary">
+                    <p className="text-xs font-medium text-text-primary">
                       You&apos;ve been invited to join <span className="text-accent">{inv.workspace?.name}</span>
                     </p>
                     <p className="text-[11px] text-text-muted">
