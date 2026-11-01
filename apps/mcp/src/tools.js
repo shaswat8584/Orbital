@@ -260,7 +260,12 @@ export function registerOrbitalTools(server, client) {
       workspaceId: z.string().describe('The workspace ID'),
       teamId: z.string().describe('The team ID where the issue belongs'),
       title: z.string().describe('Issue title (concise summary)'),
-      description: z.string().optional().describe('Markdown description of the issue'),
+      description: z
+        .string()
+        .optional()
+        .describe(
+          'Markdown description of the issue. Supports headings, bold/italics, code blocks, lists, and interactive acceptance criteria checklists ("### Acceptance Criteria\\n- [ ] Requirement")'
+        ),
       status: z.string().optional().describe('Status name (must match a valid team status, defaults to team default)'),
       priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional().describe('Priority level'),
       assigneeId: z.string().optional().describe('User ID to assign the issue to'),
@@ -290,7 +295,12 @@ export function registerOrbitalTools(server, client) {
     {
       issueId: z.string().describe('The issue ID or human identifier (e.g. ENG-42) to update'),
       title: z.string().optional(),
-      description: z.string().optional(),
+      description: z
+        .string()
+        .optional()
+        .describe(
+          'Updated markdown description of the issue. Supports rich formatting and "### Acceptance Criteria\\n- [ ] Task" checklist items'
+        ),
       status: z.string().optional().describe('New status name (e.g. "In Progress", "Done")'),
       priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional(),
       assigneeId: z.string().optional().nullable().describe('New assignee user ID or null to unassign'),
@@ -356,7 +366,11 @@ export function registerOrbitalTools(server, client) {
     'Add a new comment or update to an issue discussion',
     {
       issueId: z.string().describe('The issue ID'),
-      body: z.string().describe('Markdown content of the comment'),
+      body: z
+        .string()
+        .describe(
+          'Markdown content of the comment. Supports rich formatting (headings, code blocks, lists, quotes) rendered directly in the issue activity timeline'
+        ),
     },
     async ({ issueId, body }) => {
       try {
@@ -473,9 +487,12 @@ export function registerOrbitalTools(server, client) {
           role: 'user',
           content: {
             type: 'text',
-            text: `Given the following feature or bug description:\n\n"${featureRequest}"\n\nPlease formulate a concise, actionable issue title, a markdown description containing:
+            text: `Given the following feature or bug description:\n\n"${featureRequest}"\n\nPlease formulate a concise, actionable issue title, and a markdown description tailored for Orbital's rich document editor containing:
 1. Problem Statement
-2. Proposed Solution / Acceptance Criteria
+2. Acceptance Criteria checklist using standard markdown task syntax:
+### Acceptance Criteria
+- [ ] Task requirement 1
+- [ ] Task requirement 2
 3. Suggested priority (urgent, high, medium, low)
 4. Recommended labels.
 Ask the user to confirm before creating the issue via orbital_create_issue.`,
