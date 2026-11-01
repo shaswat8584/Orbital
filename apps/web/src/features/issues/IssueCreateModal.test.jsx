@@ -16,10 +16,20 @@ vi.mock('../teams/TeamContext.jsx', () => ({
   }),
 }));
 
+import { api } from '../../lib/apiClient.js';
+
+let mockWorkspaceContextValue = {
+  currentWorkspace: { id: 'ws-1', name: 'Orbital Workspace' },
+  workspaceMembers: [],
+  workspaceLabels: [],
+  workspaceProjects: [],
+  fetchWorkspaceMembers: vi.fn(),
+  fetchWorkspaceLabels: vi.fn(),
+  fetchWorkspaceProjects: vi.fn(),
+};
+
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
-  useWorkspace: () => ({
-    currentWorkspace: { id: 'ws-1', name: 'Orbital Workspace' },
-  }),
+  useWorkspace: () => mockWorkspaceContextValue,
 }));
 
 vi.mock('../../lib/apiClient.js', () => ({
@@ -32,6 +42,22 @@ vi.mock('../../lib/apiClient.js', () => ({
 describe('IssueCreateModal Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockWorkspaceContextValue = {
+      currentWorkspace: { id: 'ws-1', name: 'Orbital Workspace' },
+      workspaceMembers: [
+        { id: 'm-1', user: { id: 'u-1', name: 'Alice Smith' }, role: 'owner' },
+      ],
+      workspaceLabels: [
+        { id: 'lbl-1', name: 'Bug', color: '#ff0000' },
+      ],
+      workspaceProjects: [
+        { id: 'proj-1', name: 'Orbital Web', teamId: 'team-1' },
+        { id: 'proj-2', name: 'Orbital Mobile', teamId: 'team-2' },
+      ],
+      fetchWorkspaceMembers: vi.fn(),
+      fetchWorkspaceLabels: vi.fn(),
+      fetchWorkspaceProjects: vi.fn(),
+    };
   });
 
   it('renders into document.body with backdrop-blur-sm overlay', () => {
@@ -71,6 +97,22 @@ describe('IssueCreateModal Component', () => {
 
     expect(screen.queryByText(/Ctrl\+Enter/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Tip: Press/i)).not.toBeInTheDocument();
+  });
+
+  it('consumes cached members and filtered projects from WorkspaceContext with 0 api.get calls', () => {
+    render(<IssueCreateModal isOpen={true} onClose={vi.fn()} />);
+
+    // Cached member Alice Smith should be present in Assignee options
+    expect(screen.getByText('Alice Smith')).toBeInTheDocument();
+
+    // Project Orbital Web (team-1) should be present in Project options
+    expect(screen.getByText('Orbital Web')).toBeInTheDocument();
+
+    // Project Orbital Mobile (team-2) should NOT be present since selectedTeamId is team-1
+    expect(screen.queryByText('Orbital Mobile')).not.toBeInTheDocument();
+
+    // ZERO un-cached api.get calls should have been made
+    expect(api.get).not.toHaveBeenCalled();
   });
 });
 

@@ -17,7 +17,7 @@ import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function WorkspaceMembersView() {
-  const { currentWorkspace, loading: wsLoading } = useWorkspace();
+  const { currentWorkspace, loading: wsLoading, fetchWorkspaceMembers } = useWorkspace();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,7 +45,7 @@ export function WorkspaceMembersView() {
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
   const isOwner = currentWorkspace?.role === 'owner';
 
-  const fetchMembers = useCallback(async () => {
+  const fetchMembers = useCallback(async (options) => {
     if (!currentWorkspace?.id) {
       if (!wsLoading) {
         setLoading(false);
@@ -55,15 +55,20 @@ export function WorkspaceMembersView() {
     try {
       setLoading(true);
       setError(null);
-      const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
-      setMembers(Array.isArray(res) ? res : []);
+      if (fetchWorkspaceMembers) {
+        const res = await fetchWorkspaceMembers(options);
+        setMembers(Array.isArray(res) ? res : []);
+      } else {
+        const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
+        setMembers(Array.isArray(res) ? res : []);
+      }
     } catch (err) {
       setError(err.message || 'Failed to load workspace members');
       setMembers([]);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id, wsLoading]);
+  }, [currentWorkspace?.id, wsLoading, fetchWorkspaceMembers]);
 
   useEffect(() => {
     fetchMembers();
@@ -79,7 +84,7 @@ export function WorkspaceMembersView() {
       );
       setSuccess('Member role updated successfully');
       setTimeout(() => setSuccess(null), 3000);
-      await fetchMembers();
+      await fetchMembers({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to update member role');
     }
@@ -105,7 +110,7 @@ export function WorkspaceMembersView() {
       setInviteEmail('');
       setSuccess('Invitation created successfully');
       setTimeout(() => setSuccess(null), 3000);
-      await fetchMembers();
+      await fetchMembers({ forceRefresh: true });
     } catch (err) {
       setInviteError(err.message || 'Failed to send invitation');
     } finally {
@@ -125,7 +130,7 @@ export function WorkspaceMembersView() {
       setSuccess('Member removed from workspace');
       setTimeout(() => setSuccess(null), 3000);
       setMemberToRemove(null);
-      await fetchMembers();
+      await fetchMembers({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to remove member');
     } finally {
@@ -175,7 +180,7 @@ export function WorkspaceMembersView() {
       }
       setSuccess('Invitation resent. Link copied to clipboard.');
       setTimeout(() => setSuccess(null), 3000);
-      await fetchMembers();
+      await fetchMembers({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to resend invitation');
     } finally {

@@ -5,12 +5,12 @@ import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 const TeamContext = createContext(null);
 
 export function TeamProvider({ children }) {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, fetchWorkspaceTeams, invalidateWorkspaceTeams } = useWorkspace() || {};
   const [teams, setTeams] = useState([]);
   const [currentTeam, setCurrentTeam] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const fetchTeams = useCallback(async () => {
+  const fetchTeams = useCallback(async (options) => {
     if (!currentWorkspace?.id) {
       setTeams([]);
       setCurrentTeam(null);
@@ -19,13 +19,25 @@ export function TeamProvider({ children }) {
 
     setLoading(true);
     try {
-      const data = await api.get(`/workspaces/${currentWorkspace.id}/teams`);
-      const list = Array.isArray(data) ? data : data?.teams || data?.data || [];
-      setTeams(list);
+      let list;
+      if (fetchWorkspaceTeams) {
+        list = await fetchWorkspaceTeams(options);
+      } else {
+        const data = await api.get(`/workspaces/${currentWorkspace.id}/teams`);
+        list = Array.isArray(data) ? data : data?.teams || data?.data || [];
+      }
+      setTeams(Array.isArray(list) ? list : []);
 
       // Retain or select first team
       if (list && list.length > 0) {
-        const lastTeamId = localStorage.getItem(`orbital_last_team_${currentWorkspace.id}`);
+        let lastTeamId = null;
+        try {
+          lastTeamId = typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem(`orbital_last_team_${currentWorkspace.id}`)
+            : null;
+        } catch {
+          // Ignore
+        }
         const matched = list.find((t) => t.id === lastTeamId) || list[0];
         setCurrentTeam(matched);
       } else {
@@ -38,7 +50,7 @@ export function TeamProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id]);
+  }, [currentWorkspace?.id, fetchWorkspaceTeams]);
 
   useEffect(() => {
     fetchTeams();
@@ -47,7 +59,13 @@ export function TeamProvider({ children }) {
   const selectTeam = useCallback((team) => {
     setCurrentTeam(team);
     if (team?.id && currentWorkspace?.id) {
-      localStorage.setItem(`orbital_last_team_${currentWorkspace.id}`, team.id);
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.setItem(`orbital_last_team_${currentWorkspace.id}`, team.id);
+        }
+      } catch {
+        // Ignore
+      }
     }
   }, [currentWorkspace?.id]);
 
@@ -60,10 +78,11 @@ export function TeamProvider({ children }) {
     const newTeam = data?.team || data;
     if (newTeam) {
       setTeams((prev) => [...prev, newTeam]);
+      invalidateWorkspaceTeams?.();
       selectTeam(newTeam);
     }
     return newTeam;
-  }, [currentWorkspace?.id, selectTeam]);
+  }, [currentWorkspace?.id, selectTeam, invalidateWorkspaceTeams]);
 
   const refreshCurrentTeam = useCallback(async () => {
     if (!currentTeam?.id) return;
@@ -85,8 +104,9 @@ export function TeamProvider({ children }) {
     if (currentTeam?.id === teamId) {
       setCurrentTeam(null);
     }
-    await fetchTeams();
-  }, [currentTeam?.id, fetchTeams]);
+    invalidateWorkspaceTeams?.();
+    await fetchTeams({ forceRefresh: true });
+  }, [currentTeam?.id, fetchTeams, invalidateWorkspaceTeams]);
 
   return (
     <TeamContext.Provider

@@ -17,7 +17,7 @@ const PRESET_COLORS = [
 ];
 
 export function LabelManagerModal({ isOpen, onClose }) {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, fetchWorkspaceLabels } = useWorkspace() || {};
   const [labels, setLabels] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -37,15 +37,20 @@ export function LabelManagerModal({ isOpen, onClose }) {
     if (!currentWorkspace?.id) return;
     setLoading(true);
     try {
-      const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
-      setLabels(Array.isArray(res) ? res : res?.data || []);
+      if (fetchWorkspaceLabels) {
+        const res = await fetchWorkspaceLabels();
+        setLabels(Array.isArray(res) ? res : []);
+      } else {
+        const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
+        setLabels(Array.isArray(res) ? res : res?.data || []);
+      }
     } catch (err) {
       console.error('Failed to load labels:', err);
       setLabels([]);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id]);
+  }, [currentWorkspace?.id, fetchWorkspaceLabels]);
 
   useEffect(() => {
     if (isOpen) {
@@ -76,6 +81,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
       });
       setLabels((prev) => [...prev, res.label]);
       setName('');
+      fetchWorkspaceLabels?.({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to create label');
     } finally {
@@ -94,6 +100,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
         prev.map((l) => ((l.id || l._id) === id ? res.label : l))
       );
       setEditingId(null);
+      fetchWorkspaceLabels?.({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to update label');
     }
@@ -104,6 +111,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
     try {
       await api.delete(`/labels/${id}`);
       setLabels((prev) => prev.filter((l) => (l.id || l._id) !== id));
+      fetchWorkspaceLabels?.({ forceRefresh: true });
     } catch (err) {
       setError(err.message || 'Failed to delete label');
     }

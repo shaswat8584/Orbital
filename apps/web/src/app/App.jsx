@@ -241,7 +241,7 @@ function MainApp() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm">
-          <Orbit className="w-5 h-5 animate-[spin_8s_linear_infinite]" />
+          <Orbit className="w-5 h-5" />
         </div>
         <div className="flex items-center gap-2 text-xs text-text-muted">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />

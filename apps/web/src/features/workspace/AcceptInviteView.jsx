@@ -151,12 +151,12 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                   )}
 
                   <div className="p-3.5 rounded-lg bg-background/50 border border-border flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shrink-0">
                       <Users className="w-4 h-4" />
                     </div>
                     <div className="truncate text-xs">
                       <p className="text-text-muted text-[11px]">Accepting as</p>
-                      <p className="font-semibold text-text-primary truncate">
+                      <p className="font-medium text-text-primary truncate">
                         {user?.name} <span className="text-text-muted font-normal">({user?.email})</span>
                       </p>
                     </div>
@@ -178,7 +178,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                       {loading ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Accepting Invitation...</span>
+                          <span>Accepting invitation...</span>
                         </>
                       ) : (
                         <>

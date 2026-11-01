@@ -12,7 +12,12 @@ export const PROJECT_STATUS_OPTIONS = [
 ];
 
 export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
-  const { currentWorkspace } = useWorkspace();
+  const {
+    currentWorkspace,
+    workspaceMembers = [],
+    fetchWorkspaceMembers,
+    fetchWorkspaceProjects,
+  } = useWorkspace() || {};
   const { teams, currentTeam } = useTeam();
 
   const [name, setName] = useState("");
@@ -84,19 +89,20 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
     };
   }, [isOpen]);
 
-  // Load workspace members for owner assignment
+  // Load workspace members for owner assignment (cached in context)
   useEffect(() => {
     if (!isOpen || !currentWorkspace?.id) return;
-    async function loadMembers() {
-      try {
-        const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
-        setMembers(Array.isArray(res) ? res : res?.data || []);
-      } catch (err) {
-        console.error("Failed to load workspace members:", err);
-      }
+    if (fetchWorkspaceMembers) {
+      fetchWorkspaceMembers()
+        .then((res) => setMembers(Array.isArray(res) ? res : []))
+        .catch((err) => console.error("Failed to load workspace members:", err));
+    } else {
+      api
+        .get(`/workspaces/${currentWorkspace.id}/members`)
+        .then((res) => setMembers(Array.isArray(res) ? res : res?.data || []))
+        .catch((err) => console.error("Failed to load workspace members:", err));
     }
-    loadMembers();
-  }, [isOpen, currentWorkspace?.id]);
+  }, [isOpen, currentWorkspace?.id, fetchWorkspaceMembers]);
 
   if (!isOpen) return null;
 
@@ -136,6 +142,8 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         );
         savedProject = res?.data?.project || res?.project;
       }
+
+      fetchWorkspaceProjects?.({ forceRefresh: true });
 
       if (onSaved) {
         onSaved(savedProject);
@@ -273,9 +281,9 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
                 className="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">No owner assigned</option>
-                {members.map((m) => (
-                  <option key={m.user?.id} value={m.user?.id}>
-                    {m.user?.name}
+                {(workspaceMembers.length > 0 ? workspaceMembers : members).map((m) => (
+                  <option key={m.user?.id || m.id} value={m.user?.id || m.id}>
+                    {m.user?.name || m.name || m.user?.email || 'Member'}
                   </option>
                 ))}
               </select>

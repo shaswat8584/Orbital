@@ -4,7 +4,6 @@ import { X, Loader2, Plus } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
-import { api } from '../../lib/apiClient.js';
 import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 
@@ -16,20 +15,25 @@ export function IssueCreateModal({
   onCreated = null,
 }) {
   const { createIssue } = useIssues();
-  const { teams, currentTeam } = useTeam();
-  const { currentWorkspace } = useWorkspace();
+  const { teams = [], currentTeam } = useTeam() || {};
+  const {
+    currentWorkspace,
+    workspaceMembers = [],
+    workspaceLabels = [],
+    workspaceProjects = [],
+    fetchWorkspaceMembers,
+    fetchWorkspaceLabels,
+    fetchWorkspaceProjects,
+  } = useWorkspace() || {};
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [projects, setProjects] = useState([]);
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('none');
   const [assigneeId, setAssigneeId] = useState('');
   const [selectedLabelIds, setSelectedLabelIds] = useState([]);
-  const [allLabels, setAllLabels] = useState([]);
-  const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -50,28 +54,25 @@ export function IssueCreateModal({
     }
   }, [defaultProjectId]);
 
-  // Load workspace members, labels, and projects
+  // Ensure workspace members, labels, and projects are loaded (cached in context)
   useEffect(() => {
     if (isOpen && currentWorkspace?.id) {
-      api
-        .get(`/workspaces/${currentWorkspace.id}/members`)
-        .then((members) => setWorkspaceMembers(Array.isArray(members) ? members : []))
-        .catch((err) => console.error('Failed to load members:', err));
-
-      api
-        .get(`/workspaces/${currentWorkspace.id}/labels`)
-        .then((res) => setAllLabels(Array.isArray(res) ? res : res?.data || []))
-        .catch((err) => console.error('Failed to load labels:', err));
-
-      const projUrl = selectedTeamId
-        ? `/workspaces/${currentWorkspace.id}/projects?teamId=${selectedTeamId}`
-        : `/workspaces/${currentWorkspace.id}/projects`;
-      api
-        .get(projUrl)
-        .then((res) => setProjects(Array.isArray(res) ? res : res?.data || []))
-        .catch((err) => console.error('Failed to load projects:', err));
+      fetchWorkspaceMembers?.();
+      fetchWorkspaceLabels?.();
+      fetchWorkspaceProjects?.();
     }
-  }, [isOpen, currentWorkspace?.id, selectedTeamId]);
+  }, [isOpen, currentWorkspace?.id, fetchWorkspaceMembers, fetchWorkspaceLabels, fetchWorkspaceProjects]);
+
+  // Support team-filtered project subsets without refetching from server
+  const filteredProjects = useMemo(() => {
+    if (!selectedTeamId) return workspaceProjects;
+    return workspaceProjects.filter((p) => {
+      const pId = p.id || p._id;
+      if (projectId && pId === projectId) return true;
+      const pTeamId = p.teamId?.id || p.teamId?._id || p.teamId || p.team?.id;
+      return !pTeamId || pTeamId === selectedTeamId;
+    });
+  }, [workspaceProjects, selectedTeamId, projectId]);
 
   const availableStatuses = useMemo(() => {
     const activeTeam = teams.find((t) => t.id === selectedTeamId) || currentTeam;
@@ -97,8 +98,6 @@ export function IssueCreateModal({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   // Close on Escape key
   useEffect(() => {
     if (!isOpen) return;
@@ -110,6 +109,8 @@ export function IssueCreateModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
@@ -281,8 +282,8 @@ export function IssueCreateModal({
               >
                 <option value="">Unassigned</option>
                 {workspaceMembers.map((m) => (
-                  <option key={m.user?.id} value={m.user?.id}>
-                    {m.user?.name}
+                  <option key={m.user?.id || m.id} value={m.user?.id || m.id}>
+                    {m.user?.name || m.name || m.user?.email || 'Member'}
                   </option>
                 ))}
               </select>
@@ -299,7 +300,7 @@ export function IssueCreateModal({
                 className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">No project</option>
-                {projects.map((p) => (
+                {filteredProjects.map((p) => (
                   <option key={p.id || p._id} value={p.id || p._id}>
                     {p.name}
                   </option>
@@ -320,7 +321,7 @@ export function IssueCreateModal({
               }}
             />
             {selectedLabelIds.map((lblId) => {
-              const labelObj = allLabels.find((l) => (l.id || l._id) === lblId);
+              const labelObj = workspaceLabels.find((l) => (l.id || l._id) === lblId);
               if (!labelObj) return null;
               return (
                 <LabelBadge

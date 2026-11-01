@@ -15,7 +15,7 @@ const PRESET_COLORS = [
 ];
 
 export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, className = '' }) {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, fetchWorkspaceLabels } = useWorkspace() || {};
   const [isOpen, setIsOpen] = useState(false);
   const [labels, setLabels] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -47,17 +47,22 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
     if (!currentWorkspace?.id) return;
     setLoading(true);
     try {
-      const url = teamId
-        ? `/workspaces/${currentWorkspace.id}/labels?teamId=${teamId}`
-        : `/workspaces/${currentWorkspace.id}/labels`;
-      const res = await api.get(url);
-      setLabels(Array.isArray(res) ? res : res?.data || []);
+      if (fetchWorkspaceLabels) {
+        const res = await fetchWorkspaceLabels({ teamId });
+        setLabels(Array.isArray(res) ? res : []);
+      } else {
+        const url = teamId
+          ? `/workspaces/${currentWorkspace.id}/labels?teamId=${teamId}`
+          : `/workspaces/${currentWorkspace.id}/labels`;
+        const res = await api.get(url);
+        setLabels(Array.isArray(res) ? res : res?.data || []);
+      }
     } catch (err) {
       console.error('Failed to load labels:', err);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id, teamId]);
+  }, [currentWorkspace?.id, teamId, fetchWorkspaceLabels]);
 
   useEffect(() => {
     if (isOpen) {
@@ -79,6 +84,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
       const created = res?.label || res;
       if (created) {
         setLabels((prev) => [...prev, created]);
+        fetchWorkspaceLabels?.({ forceRefresh: true });
         onToggleLabel(created.id || created._id);
       }
       setNewLabelName('');

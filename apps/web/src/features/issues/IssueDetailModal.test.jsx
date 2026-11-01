@@ -16,10 +16,25 @@ vi.mock('../teams/TeamContext.jsx', () => ({
   }),
 }));
 
+let mockWorkspaceValue = {
+  currentWorkspace: { id: 'ws1', name: 'Acme Corp' },
+  workspaceMembers: [
+    { id: 'm-1', user: { id: 'user-1', name: 'John Doe' }, role: 'member' },
+  ],
+  workspaceLabels: [
+    { id: 'lbl-1', name: 'Frontend', color: '#8B7CFF' },
+  ],
+  workspaceProjects: [
+    { id: 'p-1', name: 'Orbital Core Web', teamId: 't1' },
+    { id: 'p-2', name: 'Mobile App', teamId: 't2' },
+  ],
+  fetchWorkspaceMembers: vi.fn(),
+  fetchWorkspaceLabels: vi.fn(),
+  fetchWorkspaceProjects: vi.fn(),
+};
+
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
-  useWorkspace: () => ({
-    currentWorkspace: { id: 'ws1', name: 'Acme Corp' },
-  }),
+  useWorkspace: () => mockWorkspaceValue,
 }));
 
 vi.mock('../auth/AuthContext.jsx', () => ({
@@ -34,6 +49,8 @@ vi.mock('../../lib/apiClient.js', () => ({
     patch: vi.fn().mockResolvedValue({}),
   },
 }));
+
+import { api } from '../../lib/apiClient.js';
 
 describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
   beforeEach(() => {
@@ -129,5 +146,26 @@ describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
     expect(nextBtn).toBeEnabled();
     fireEvent.click(nextBtn);
     expect(onNavigateMock).toHaveBeenCalledWith(mockIssue2);
+  });
+
+  it('consumes cached members and filtered projects from WorkspaceContext with 0 api.get calls', async () => {
+    render(<IssueDetailModal issue={mockIssue} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      // Cached member John Doe should be rendered in Assignee options
+      expect(screen.getByText('John Doe')).toBeInTheDocument();
+
+      // Cached project Orbital Core Web (team t1) should be in Project options
+      expect(screen.getByText('Orbital Core Web')).toBeInTheDocument();
+    });
+
+    // Mobile App (team t2) should NOT be in Project options for issue on team t1
+    expect(screen.queryByText('Mobile App')).not.toBeInTheDocument();
+
+    // ZERO un-cached workspace members or projects calls should have been made
+    const workspaceCalls = api.get.mock.calls.filter((call) =>
+      call[0].includes('/workspaces/')
+    );
+    expect(workspaceCalls).toHaveLength(0);
   });
 });

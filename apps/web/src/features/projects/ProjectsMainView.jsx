@@ -12,7 +12,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 export function ProjectsMainView() {
   const { workspaceSlug, teamKey, teamId, projectId } = useParams();
   const navigate = useNavigate();
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, fetchWorkspaceProjects } = useWorkspace();
   const { teams } = useTeam();
   const { refreshIssues } = useIssues();
   const resolvedTeamParam = teamKey || teamId;
@@ -59,15 +59,20 @@ export function ProjectsMainView() {
     if (!currentWorkspace?.id) return;
     setLoading(true);
     try {
-      const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
-      setProjects(Array.isArray(res) ? res : res?.data || []);
+      if (fetchWorkspaceProjects) {
+        const res = await fetchWorkspaceProjects();
+        setProjects(Array.isArray(res) ? res : []);
+      } else {
+        const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
+        setProjects(Array.isArray(res) ? res : res?.data || []);
+      }
     } catch (err) {
       console.error('Failed to load projects:', err);
       setProjects([]);
     } finally {
       setLoading(false);
     }
-  }, [currentWorkspace?.id]);
+  }, [currentWorkspace?.id, fetchWorkspaceProjects]);
 
   useEffect(() => {
     loadProjects();
