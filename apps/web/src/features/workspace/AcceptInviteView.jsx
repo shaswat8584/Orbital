@@ -117,7 +117,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
               {success ? (
                 <div className="p-4 rounded-lg bg-success/10 border border-success/20 text-xs text-success flex items-center justify-center gap-2">
                   <Check className="w-4 h-4" />
-                  <span className="font-medium">Invitation accepted! Redirecting to workspace...</span>
+                  <span className="font-medium">Invitation accepted. Redirecting to workspace...</span>
                 </div>
               ) : (
                 <>

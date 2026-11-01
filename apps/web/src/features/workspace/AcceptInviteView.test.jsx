@@ -72,7 +72,7 @@ describe('AcceptInviteView Component', () => {
       expect(api.post).toHaveBeenCalledWith('/workspaces/invitations/accept', {
         token: 'valid-token-123',
       });
-      expect(screen.getByText(/Invitation accepted! Redirecting/i)).toBeInTheDocument();
+      expect(screen.getByText(/Invitation accepted\.? Redirecting/i)).toBeInTheDocument();
     });
   });
 
