@@ -144,12 +144,6 @@ export function IssueCreateModal({
     }
   };
 
-  const handleKeyDown = (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      handleSubmit();
-    }
-  };
-
   return (
     <div
       onClick={(e) => {
@@ -181,7 +175,7 @@ export function IssueCreateModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Title Input */}
           <div>
             <input
@@ -328,12 +322,8 @@ export function IssueCreateModal({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-3 border-t border-border flex items-center justify-between">
-            <span className="text-[11px] text-text-muted hidden sm:inline">
-              Tip: Press <kbd className="px-1 py-0.2 bg-surface rounded border border-border">Ctrl+Enter</kbd> to save
-            </span>
-
-            <div className="flex items-center gap-2 ml-auto">
+          <div className="pt-3 border-t border-border flex items-center justify-end">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}

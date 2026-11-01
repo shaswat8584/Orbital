@@ -227,11 +227,6 @@ export function AppShell({
                 <Search className="w-3.5 h-3.5 text-text-muted" />
                 {!sidebarCollapsed && <span>Search</span>}
               </div>
-              {!sidebarCollapsed && (
-                <kbd className="px-1.5 py-0.2 bg-surface text-text-muted font-mono text-[10px] rounded border border-border">
-                  /
-                </kbd>
-              )}
             </button>
           </div>
 
@@ -420,12 +415,16 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-1.5 text-xs text-text-muted bg-surface px-2.5 py-1 rounded border border-border">
-              <span>Quick Create</span>
-              <kbd className="px-1.5 py-0.2 bg-surface-hover text-text-primary font-mono text-[10px] rounded border border-border">
-                C
-              </kbd>
-            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('create-issue')}
+                className="hidden md:flex items-center gap-1.5 text-xs text-text-primary bg-surface hover:bg-surface-hover px-2.5 py-1 rounded border border-border transition-colors font-medium"
+              >
+                <Plus className="w-3.5 h-3.5 text-accent" />
+                <span>New Issue</span>
+              </button>
+            )}
           </div>
         </header>
 

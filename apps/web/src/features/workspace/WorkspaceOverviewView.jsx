@@ -253,7 +253,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
               Issue Tracking
             </h3>
             <p className="text-xs text-text-muted mt-1">
-              Linear-style fast issue creation, customizable statuses, and keyboard shortcuts.
+              Linear-style fast issue creation, customizable statuses, and structured workflows.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">

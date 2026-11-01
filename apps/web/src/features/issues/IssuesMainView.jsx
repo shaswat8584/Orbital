@@ -201,7 +201,6 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Issue</span>
-            <kbd className="ml-1 text-[10px] bg-white/20 px-1 py-0.5 rounded">C</kbd>
           </button>
         </div>
       </div>
@@ -366,6 +365,16 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       {activeIssue && (
         <IssueDetailModal
           issue={activeIssue}
+          issues={issues}
+          onNavigateIssue={(nextIssue) => {
+            setActiveIssue(nextIssue);
+            const slug = workspaceSlug || currentWorkspace?.slug;
+            if (slug) {
+              navigate(`/${slug}/issues/${nextIssue.identifier || nextIssue.id}`);
+            } else {
+              navigate(`/issues/${nextIssue.identifier || nextIssue.id}`);
+            }
+          }}
           onClose={() => {
             setActiveIssue(null);
             if (issueIdentifier) {

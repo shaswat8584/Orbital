@@ -30,13 +30,6 @@ export function CommentComposer({ issueId, onCommentAdded }) {
     }
   };
 
-  const handleKeyDown = (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      handleSubmit();
-    }
-  };
-
   const userInitials = user?.name
     ? user.name
         .split(' ')
@@ -63,17 +56,12 @@ export function CommentComposer({ issueId, onCommentAdded }) {
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            onKeyDown={handleKeyDown}
             rows={3}
-            placeholder="Leave a comment... (Ctrl+Enter to post)"
+            placeholder="Leave a comment..."
             className="w-full p-2.5 bg-transparent text-xs text-text placeholder-text-muted focus:outline-none resize-none leading-relaxed"
           />
 
-          <div className="flex items-center justify-between px-2.5 py-1.5 border-t border-border/50 bg-surface/50 text-xs">
-            <span className="text-[10px] text-text-muted">
-              Press <kbd className="px-1 py-0.5 rounded bg-surface border border-border text-[9px] font-mono">Ctrl+Enter</kbd> to submit
-            </span>
-
+          <div className="flex items-center justify-end px-2.5 py-1.5 border-t border-border/50 bg-surface/50 text-xs">
             <button
               type="submit"
               disabled={loading || !body.trim()}

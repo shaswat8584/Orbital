@@ -62,7 +62,7 @@ describe('CommentComposer component', () => {
     });
   });
 
-  it('submits comment on Ctrl+Enter', async () => {
+  it('does not submit comment on Ctrl+Enter when keyboard shortcuts are disabled', async () => {
     api.post.mockResolvedValueOnce({
       comment: { id: 'c-2', body: 'Keyboard submitted comment' },
     });
@@ -74,10 +74,6 @@ describe('CommentComposer component', () => {
 
     fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
 
-    await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/issues/issue-123/comments', {
-        body: 'Keyboard submitted comment',
-      });
-    });
+    expect(api.post).not.toHaveBeenCalled();
   });
 });

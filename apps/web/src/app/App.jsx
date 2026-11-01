@@ -200,24 +200,6 @@ function MainApp() {
     }
   }, [currentWorkspace?.id]);
 
-  // Global keyboard shortcuts (/ for search, C for create issue)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-      if (document.activeElement.isContentEditable) return;
-
-      if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) {
-        e.preventDefault();
-        setCommandMenuOpen(true);
-      } else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        setCreateModalOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setCreateModalOpen]);
-
   const handleAcceptPendingInvite = async (inv) => {
     try {
       const inviteId = inv.id || inv.membershipId;

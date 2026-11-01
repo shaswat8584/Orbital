@@ -99,7 +99,6 @@ export function CommandMenuOverlay({
       label: 'Create new issue',
       icon: Plus,
       category: 'Actions',
-      shortcut: 'C',
       action: () => onNavigate && onNavigate('create-issue'),
     },
     {
@@ -364,11 +363,6 @@ export function CommandMenuOverlay({
                           <Icon className="w-3.5 h-3.5" />
                           <span>{cmd.label}</span>
                         </div>
-                        {cmd.shortcut && (
-                          <kbd className="px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-mono text-text-muted">
-                            {cmd.shortcut}
-                          </kbd>
-                        )}
                       </div>
                     );
                   })}
@@ -376,12 +370,6 @@ export function CommandMenuOverlay({
               )}
             </>
           )}
-        </div>
-
-        {/* Footer shortcuts note */}
-        <div className="flex items-center justify-between px-4 py-2 border-t border-border/60 bg-surface/30 text-[10px] text-text-muted">
-          <span>Navigate with <kbd className="px-1 py-0.5 rounded bg-surface border border-border">↑</kbd> <kbd className="px-1 py-0.5 rounded bg-surface border border-border">↓</kbd></span>
-          <span>Select with <kbd className="px-1 py-0.5 rounded bg-surface border border-border">↵</kbd></span>
         </div>
       </div>
     </div>

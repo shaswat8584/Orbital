@@ -58,7 +58,6 @@ export function IssueListView() {
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Issue</span>
-          <kbd className="ml-1 text-[10px] bg-white/20 px-1 py-0.5 rounded">C</kbd>
         </button>
       </div>
     );

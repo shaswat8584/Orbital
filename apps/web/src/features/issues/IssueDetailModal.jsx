@@ -1,5 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { X, Trash2, Loader2, Check, Link2 } from 'lucide-react';
+import {
+  X,
+  Trash2,
+  Loader2,
+  Check,
+  Link2,
+  ChevronUp,
+  ChevronDown,
+  CircleDot,
+  Flag,
+  User,
+  Folder,
+  Tag,
+} from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -7,11 +20,17 @@ import { api } from '../../lib/apiClient.js';
 import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
+import { AcceptanceCriteriaList } from './AcceptanceCriteriaList.jsx';
 
-export function IssueDetailModal({ issue, onClose }) {
-  const { updateIssue, deleteIssue } = useIssues();
-  const { teams } = useTeam();
-  const { currentWorkspace } = useWorkspace();
+export function IssueDetailModal({
+  issue,
+  onClose,
+  issues = [],
+  onNavigateIssue = null,
+}) {
+  const { updateIssue, deleteIssue, issues: contextIssues = [] } = useIssues() || {};
+  const { teams = [] } = useTeam() || {};
+  const { currentWorkspace } = useWorkspace() || {};
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -28,12 +47,28 @@ export function IssueDetailModal({ issue, onClose }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [error, setError] = useState(null);
 
+  // Issues navigation list
+  const issueList = issues && issues.length > 0 ? issues : (contextIssues || []);
+  const currentIndex = issueList.findIndex(
+    (i) => i.id === issue?.id || (i.identifier && i.identifier === issue?.identifier)
+  );
+  const hasNav = issueList.length > 1 && currentIndex !== -1;
+  const prevIssue = hasNav && currentIndex > 0 ? issueList[currentIndex - 1] : null;
+  const nextIssue = hasNav && currentIndex < issueList.length - 1 ? issueList[currentIndex + 1] : null;
+
+  const navigateTo = (targetIssue) => {
+    if (!targetIssue) return;
+    if (onNavigateIssue) {
+      onNavigateIssue(targetIssue);
+    }
+  };
+
   useEffect(() => {
     if (issue) {
-      setTitle(issue.title);
+      setTitle(issue.title || '');
       setDescription(issue.description || '');
-      setStatus(issue.status);
-      setPriority(issue.priority);
+      setStatus(issue.status || '');
+      setPriority(issue.priority || 'none');
       const rawAssignee =
         issue.assigneeId?.id ||
         issue.assigneeId?._id ||
@@ -52,7 +87,7 @@ export function IssueDetailModal({ issue, onClose }) {
     }
   }, [issue]);
 
-  // Close on Escape key
+  // Close on Escape key (standard dialog behavior)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -95,14 +130,18 @@ export function IssueDetailModal({ issue, onClose }) {
 
   if (!issue) return null;
 
-  const team = teams.find((t) => t.id === (issue.teamId?.id || issue.teamId?._id || issue.teamId));
+  const team = teams.find(
+    (t) => t.id === (issue.teamId?.id || issue.teamId?._id || issue.teamId)
+  );
   const availableStatuses = team?.statuses || [];
 
   const handleFieldUpdate = async (field, value) => {
     setSaving(true);
     setError(null);
     try {
-      await updateIssue(issue.id, { [field]: value });
+      if (updateIssue) {
+        await updateIssue(issue.id, { [field]: value });
+      }
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2000);
     } catch (err) {
@@ -136,7 +175,9 @@ export function IssueDetailModal({ issue, onClose }) {
     if (!window.confirm(`Are you sure you want to delete ${issue.identifier}?`)) return;
     setDeleting(true);
     try {
-      await deleteIssue(issue.id);
+      if (deleteIssue) {
+        await deleteIssue(issue.id);
+      }
       onClose();
     } catch (err) {
       setError(err.message || 'Failed to delete issue');
@@ -158,13 +199,24 @@ export function IssueDetailModal({ issue, onClose }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/60 backdrop-blur-sm transition-all"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-all"
     >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl relative animate-in zoom-in-95 duration-150 overflow-hidden">
+      <div className="bg-surface border border-border rounded-xl w-full max-w-5xl h-[92vh] max-h-[92vh] flex flex-col shadow-2xl relative animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Top Header */}
-        <div className="h-12 border-b border-border px-5 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center gap-1.5">
+        <div className="h-12 border-b border-border px-4 md:px-5 flex items-center justify-between shrink-0 bg-surface">
+          <div className="flex items-center gap-2 md:gap-3 min-w-0">
+            {/* Breadcrumb Hierarchy */}
+            <div className="flex items-center gap-1.5 text-xs text-text-muted truncate">
+              <span className="font-medium text-text-primary hover:text-text truncate max-w-[130px]">
+                {team?.name || 'Workspace'}
+              </span>
+              <span className="opacity-40">/</span>
+              <span>Issues</span>
+              <span className="opacity-40">/</span>
+            </div>
+
+            {/* Identifier Badge & Copy Link */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
                 {issue.identifier}
               </span>
@@ -188,22 +240,52 @@ export function IssueDetailModal({ issue, onClose }) {
                 )}
               </button>
             </div>
-            <span className="text-xs text-text-muted">{team?.name || 'Issue Details'}</span>
+
+            {/* Saving / Saved Status */}
             {saving && (
-              <span className="flex items-center gap-1 text-[11px] text-text-muted">
+              <span className="flex items-center gap-1 text-[11px] text-text-muted shrink-0">
                 <Loader2 className="w-3 h-3 animate-spin text-accent" />
                 <span>Saving...</span>
               </span>
             )}
             {saveSuccess && (
-              <span className="flex items-center gap-1 text-[11px] text-success">
+              <span className="flex items-center gap-1 text-[11px] text-success shrink-0">
                 <Check className="w-3 h-3" />
                 <span>Saved</span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Issue Navigation (Linear layout: "4 / 47" with Up/Down buttons) */}
+            {hasNav && (
+              <div className="flex items-center gap-1 mr-1.5 border-r border-border pr-2 md:pr-3">
+                <span className="text-xs text-text-muted font-mono mr-1 select-none">
+                  {currentIndex + 1} / {issueList.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateTo(prevIssue)}
+                  disabled={!prevIssue}
+                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+                  title="Previous issue"
+                  aria-label="Previous issue"
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo(nextIssue)}
+                  disabled={!nextIssue}
+                  className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+                  title="Next issue"
+                  aria-label="Next issue"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             <button
               onClick={handleDelete}
               disabled={deleting}
@@ -215,6 +297,7 @@ export function IssueDetailModal({ issue, onClose }) {
             <button
               onClick={onClose}
               className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+              aria-label="Close modal"
             >
               <X className="w-4 h-4" />
             </button>
@@ -228,9 +311,10 @@ export function IssueDetailModal({ issue, onClose }) {
         )}
 
         {/* Content Body: Two Columns */}
-        <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
-          {/* Main Column (Title & Description) */}
-          <div className="md:col-span-2 p-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border">
+          {/* Main Column (Title, Description, Acceptance Criteria, Timeline) */}
+          <div className="md:col-span-8 p-6 md:p-8 space-y-6 md:overflow-y-auto md:h-full">
+            {/* Title Input */}
             <div>
               <input
                 type="text"
@@ -238,38 +322,53 @@ export function IssueDetailModal({ issue, onClose }) {
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={handleTitleBlur}
                 placeholder="Issue title..."
-                className="w-full text-lg font-semibold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors"
+                className="w-full text-2xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-2">
+            {/* Description Section */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-semibold text-text-muted uppercase tracking-wider">
                 Description
               </label>
               <textarea
-                rows={8}
+                rows={7}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 onBlur={handleDescBlur}
                 placeholder="Add a detailed description, reproduction steps, or context..."
-                className="w-full p-3 rounded-md bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none font-sans transition-colors"
+                className="w-full p-3.5 rounded-lg bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-y font-sans transition-colors min-h-[140px] leading-relaxed"
               />
             </div>
 
-            {/* Discussion & System Activity Timeline */}
-            <IssueActivityTimeline issueId={issue.id} />
+            {/* Acceptance Criteria Checklist */}
+            <AcceptanceCriteriaList
+              description={description}
+              onChange={(newDesc) => {
+                setDescription(newDesc);
+                handleFieldUpdate('description', newDesc);
+              }}
+            />
+
+            {/* Activity & Comments Timeline */}
+            <div className="pt-4 border-t border-border">
+              <IssueActivityTimeline issueId={issue.id} />
+            </div>
           </div>
 
           {/* Properties Sidebar Column */}
-          <div className="p-6 space-y-5 bg-background/30 text-xs">
-            <div>
+          <div className="md:col-span-4 p-6 space-y-6 bg-surface/30 text-xs md:overflow-y-auto md:h-full flex flex-col justify-between">
+            <div className="space-y-4">
               <h3 className="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-3">
                 Properties
               </h3>
 
               {/* Status Picker */}
-              <div className="space-y-1.5 mb-3">
-                <label className="text-text-secondary text-[11px]">Status</label>
+              <div className="space-y-1.5">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                  <CircleDot className="w-3.5 h-3.5 text-accent" />
+                  <span>Status</span>
+                </label>
                 <select
                   value={status}
                   onChange={(e) => {
@@ -277,7 +376,7 @@ export function IssueDetailModal({ issue, onClose }) {
                     setStatus(val);
                     handleFieldUpdate('status', val);
                   }}
-                  className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
                 >
                   {availableStatuses.map((s) => (
                     <option key={s.name} value={s.name}>
@@ -288,8 +387,11 @@ export function IssueDetailModal({ issue, onClose }) {
               </div>
 
               {/* Priority Picker */}
-              <div className="space-y-1.5 mb-3">
-                <label className="text-text-secondary text-[11px]">Priority</label>
+              <div className="space-y-1.5">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                  <Flag className="w-3.5 h-3.5 text-accent" />
+                  <span>Priority</span>
+                </label>
                 <select
                   value={priority}
                   onChange={(e) => {
@@ -297,7 +399,7 @@ export function IssueDetailModal({ issue, onClose }) {
                     setPriority(val);
                     handleFieldUpdate('priority', val);
                   }}
-                  className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
                 >
                   <option value="none">No priority</option>
                   <option value="low">Low</option>
@@ -308,8 +410,11 @@ export function IssueDetailModal({ issue, onClose }) {
               </div>
 
               {/* Assignee Picker */}
-              <div className="space-y-1.5 mb-3">
-                <label className="text-text-secondary text-[11px]">Assignee</label>
+              <div className="space-y-1.5">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-accent" />
+                  <span>Assignee</span>
+                </label>
                 <select
                   value={assigneeId}
                   onChange={(e) => {
@@ -317,7 +422,7 @@ export function IssueDetailModal({ issue, onClose }) {
                     setAssigneeId(val);
                     handleFieldUpdate('assigneeId', val || null);
                   }}
-                  className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
                 >
                   <option value="">Unassigned</option>
                   {workspaceMembers.map((m) => (
@@ -329,8 +434,11 @@ export function IssueDetailModal({ issue, onClose }) {
               </div>
 
               {/* Project Picker */}
-              <div className="space-y-1.5 mb-3">
-                <label className="text-text-secondary text-[11px]">Project</label>
+              <div className="space-y-1.5">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                  <Folder className="w-3.5 h-3.5 text-accent" />
+                  <span>Project</span>
+                </label>
                 <select
                   value={projectId}
                   onChange={(e) => {
@@ -338,7 +446,7 @@ export function IssueDetailModal({ issue, onClose }) {
                     setProjectId(val);
                     handleFieldUpdate('projectId', val || null);
                   }}
-                  className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                  className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
                 >
                   <option value="">No Project</option>
                   {projects.map((p) => (
@@ -350,16 +458,19 @@ export function IssueDetailModal({ issue, onClose }) {
               </div>
 
               {/* Labels Picker */}
-              <div className="space-y-1.5 mb-3">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-text-secondary text-[11px]">Labels</label>
+                  <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-accent" />
+                    <span>Labels</span>
+                  </label>
                   <LabelSelector
                     selectedLabelIds={labels.map((l) => l.id || l._id || l)}
                     teamId={issue.teamId?.id || issue.teamId?._id || issue.teamId}
                     onToggleLabel={handleToggleLabel}
                   />
                 </div>
-                <div className="flex flex-wrap gap-1 min-h-[22px]">
+                <div className="flex flex-wrap gap-1 min-h-[24px] pt-0.5">
                   {labels.length === 0 ? (
                     <span className="text-[11px] text-text-muted/60 italic">No labels</span>
                   ) : (
@@ -375,10 +486,11 @@ export function IssueDetailModal({ issue, onClose }) {
               </div>
             </div>
 
-            <div className="border-t border-border pt-4 space-y-2 text-[11px] text-text-muted">
+            {/* Metadata Footer */}
+            <div className="border-t border-border pt-4 mt-6 space-y-2 text-[11px] text-text-muted">
               <div className="flex items-center justify-between">
                 <span>Created:</span>
-                <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
+                <span className="font-mono">{new Date(issue.createdAt).toLocaleDateString()}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Created by:</span>
@@ -387,7 +499,7 @@ export function IssueDetailModal({ issue, onClose }) {
               {issue.completedAt && (
                 <div className="flex items-center justify-between text-success">
                   <span>Completed:</span>
-                  <span>{new Date(issue.completedAt).toLocaleDateString()}</span>
+                  <span className="font-mono">{new Date(issue.completedAt).toLocaleDateString()}</span>
                 </div>
               )}
             </div>

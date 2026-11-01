@@ -84,4 +84,48 @@ describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onCloseMock).toHaveBeenCalled();
   });
+
+  it('renders breadcrumb hierarchy with team and issue identifier', () => {
+    render(<IssueDetailModal issue={mockIssue} onClose={vi.fn()} />);
+    expect(screen.getByText('Engineering')).toBeInTheDocument();
+    expect(screen.getByText('Issues')).toBeInTheDocument();
+    expect(screen.getByText('ENG-42')).toBeInTheDocument();
+  });
+
+  it('renders Acceptance Criteria and parses markdown task items', () => {
+    const issueWithAC = {
+      ...mockIssue,
+      description: 'Main task description\n\n### Acceptance Criteria\n- [ ] First requirement\n- [x] Second requirement',
+    };
+    render(<IssueDetailModal issue={issueWithAC} onClose={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: /acceptance criteria/i })).toBeInTheDocument();
+    expect(screen.getByText('First requirement')).toBeInTheDocument();
+    expect(screen.getByText('Second requirement')).toBeInTheDocument();
+    expect(screen.getByText('(1/2)')).toBeInTheDocument();
+  });
+
+  it('renders issue navigation counter and navigates on button click', () => {
+    const mockIssue2 = {
+      id: 'issue-124',
+      identifier: 'ENG-43',
+      title: 'Second issue',
+      teamId: 't1',
+    };
+    const onNavigateMock = vi.fn();
+
+    render(
+      <IssueDetailModal
+        issue={mockIssue}
+        issues={[mockIssue, mockIssue2]}
+        onNavigateIssue={onNavigateMock}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    const nextBtn = screen.getByRole('button', { name: /next issue/i });
+    expect(nextBtn).toBeEnabled();
+    fireEvent.click(nextBtn);
+    expect(onNavigateMock).toHaveBeenCalledWith(mockIssue2);
+  });
 });
