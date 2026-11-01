@@ -23,9 +23,9 @@ export function SettingsMainView({ initialTab }) {
     }
     // 2. Check path segments (supporting both scoped /:slug/settings/... and flat legacy /settings/...)
     const p = location.pathname;
-    if (p.endsWith('/members') || p.includes('/members')) return 'members';
-    if (p.endsWith('/api-keys') || p.includes('/api-keys')) return 'api-keys';
-    if (p.endsWith('/profile') || p.includes('/profile')) return 'profile';
+    if (p.endsWith('/members') || p.includes('/members') || p.includes('/settings/members')) return 'members';
+    if (p.endsWith('/api-keys') || p.includes('/api-keys') || p.includes('/settings/api-keys')) return 'api-keys';
+    if (p.endsWith('/profile') || p.includes('/profile') || p.includes('/settings/profile')) return 'profile';
     if (p.endsWith('/settings/workspace') || p.includes('/workspace')) return 'workspace';
     if (p.endsWith('/settings')) return 'workspace';
     return initialTab || 'workspace';
@@ -41,20 +41,16 @@ export function SettingsMainView({ initialTab }) {
     setActiveTabOverride(tabId);
     if (tabId === 'workspace') {
       navigate(`/${wsSlug}/settings`);
-    } else if (tabId === 'members') {
-      navigate(`/${wsSlug}/members`);
-    } else if (tabId === 'profile') {
-      navigate(`/${wsSlug}/profile`);
     } else {
       navigate(`/${wsSlug}/settings/${tabId}`);
     }
   };
 
   const tabs = [
-    { id: 'profile', label: 'My Profile', icon: User },
     { id: 'workspace', label: 'Workspace Details', icon: Settings },
     { id: 'members', label: 'Members & Access', icon: Users },
     { id: 'api-keys', label: 'API Keys & MCP', icon: Bot },
+    { id: 'profile', label: 'My Profile', icon: User },
   ];
 
   return (

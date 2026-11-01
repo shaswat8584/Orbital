@@ -45,13 +45,10 @@ function LegacySettingsRedirect() {
   const { tab } = useParams();
   const { currentWorkspace } = useWorkspace();
   const slug = currentWorkspace?.slug || 'workspace';
-  if (tab === 'members') {
-    return <Navigate to={`/${slug}/members`} replace />;
+  if (tab === 'workspace' || !tab) {
+    return <Navigate to={`/${slug}/settings`} replace />;
   }
-  if (tab === 'profile') {
-    return <Navigate to={`/${slug}/profile`} replace />;
-  }
-  return <Navigate to={`/${slug}/settings/${tab || 'workspace'}`} replace />;
+  return <Navigate to={`/${slug}/settings/${tab}`} replace />;
 }
 
 function MainApp() {
@@ -113,9 +110,7 @@ function MainApp() {
     if (pathname.includes('/issues') || pathname.endsWith('/all')) return 'issues';
     if (pathname.includes('/teams')) return 'teams';
     if (pathname.includes('/projects')) return 'projects';
-    if (pathname.includes('/settings/members') || pathname.includes('/members')) return 'members';
-    if (pathname.includes('/settings')) return 'settings';
-    if (pathname.includes('/profile')) return 'profile';
+    if (pathname.includes('/settings') || pathname.includes('/members') || pathname.includes('/profile')) return 'settings';
     return 'overview';
   };
 
@@ -144,9 +139,9 @@ function MainApp() {
       teams: `/${wsSlug}/teams`,
       'team-detail': `/${wsSlug}/teams`,
       projects: `/${wsSlug}/projects`,
-      members: `/${wsSlug}/members`,
+      members: `/${wsSlug}/settings/members`,
       settings: `/${wsSlug}/settings`,
-      profile: `/${wsSlug}/profile`,
+      profile: `/${wsSlug}/settings/profile`,
     };
 
     if (routeMap[target]) {
@@ -527,7 +522,7 @@ function MainApp() {
           <Route path="/teams/:teamId/:tab" element={<LegacyTeamRedirect />} />
           <Route
             path="/members"
-            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/members`} replace />}
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/settings/members`} replace />}
           />
           <Route
             path="/settings"
@@ -536,7 +531,7 @@ function MainApp() {
           <Route path="/settings/:tab" element={<LegacySettingsRedirect />} />
           <Route
             path="/profile"
-            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/profile`} replace />}
+            element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/settings/profile`} replace />}
           />
           <Route
             path="*"

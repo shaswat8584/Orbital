@@ -63,9 +63,7 @@ export function AppShell({
     if (p.includes('/team/')) return 'team-detail';
     if (p.includes('/issues') || p.endsWith('/all')) return 'issues';
     if (p.includes('/projects')) return 'projects';
-    if (p.includes('/settings/members') || p.includes('/members')) return 'members';
-    if (p.includes('/settings')) return 'settings';
-    if (p.includes('/profile')) return 'profile';
+    if (p.includes('/settings') || p.includes('/members') || p.includes('/profile')) return 'settings';
     return 'overview';
   })();
 
@@ -76,7 +74,6 @@ export function AppShell({
     { id: 'my-issues', path: `/${wsSlug}/my-issues`, label: 'My Issues', icon: CheckCircle },
     { id: 'issues', path: `/${wsSlug}/issues`, label: 'All Issues', icon: ListTodo },
     { id: 'projects', path: `/${wsSlug}/projects`, label: 'Projects', icon: FolderKanban },
-    { id: 'members', path: `/${wsSlug}/members`, label: 'Workspace Members', icon: Users },
     { id: 'settings', path: `/${wsSlug}/settings`, label: 'Workspace Settings', icon: Settings },
   ];
 
@@ -341,7 +338,7 @@ export function AppShell({
             <div className="flex items-center justify-between p-1.5 rounded-md bg-surface-hover/50 border border-border">
               <div
                 onClick={() => {
-                  const targetPath = `/${wsSlug}/profile`;
+                  const targetPath = `/${wsSlug}/settings/profile`;
                   if (onNavigate) {
                     onNavigate(targetPath);
                   } else {
