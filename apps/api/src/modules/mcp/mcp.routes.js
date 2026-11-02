@@ -15,7 +15,7 @@ router.get("/sse", async (req, res, next) => {
     const client = createServiceAdapter(req.user);
     const server = createOrbitalMcpServer({ client });
 
-    activeSessions.set(transport.sessionId, { server, transport });
+    activeSessions.set(transport.sessionId, { server, transport, userId: req.user.id });
 
     res.on("close", () => {
       activeSessions.delete(transport.sessionId);
@@ -39,6 +39,15 @@ router.post("/messages", async (req, res, next) => {
           code: "SESSION_NOT_FOUND",
           message:
             "MCP session not found or has expired. Please reconnect to /api/v1/mcp/sse.",
+        },
+      });
+    }
+
+    if (session.userId !== req.user.id) {
+      return res.status(403).json({
+        error: {
+          code: "FORBIDDEN",
+          message: "You do not have permission to access this MCP session.",
         },
       });
     }

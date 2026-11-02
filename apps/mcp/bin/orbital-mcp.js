@@ -153,7 +153,7 @@ if (transportMode === 'stdio') {
     }
   });
 
-  httpServer.listen(port, () => {
+  httpServer.listen(port, '127.0.0.1', () => {
     console.error(`Orbital MCP SSE server listening on http://localhost:${port}/sse (connected to ${apiUrl})`);
   });
 } else {

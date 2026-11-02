@@ -1,9 +1,16 @@
 import { z } from 'zod';
 
+export const filterValueSchema = z.union([
+  z.string().trim().max(200),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+
 export const createSavedViewSchema = z.object({
   name: z.string().trim().min(1, 'View name is required').max(100),
   scope: z.enum(['issues', 'projects']).optional().default('issues'),
-  filters: z.record(z.any()).optional().default({}),
+  filters: z.record(filterValueSchema).optional().default({}),
   sort: z.string().optional().default('-updatedAt'),
   visibility: z.enum(['private', 'workspace']).optional().default('private'),
 });
@@ -11,7 +18,7 @@ export const createSavedViewSchema = z.object({
 export const updateSavedViewSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   scope: z.enum(['issues', 'projects']).optional(),
-  filters: z.record(z.any()).optional(),
+  filters: z.record(filterValueSchema).optional(),
   sort: z.string().optional(),
   visibility: z.enum(['private', 'workspace']).optional(),
 });
@@ -62,7 +69,7 @@ export function validateFilters(filters = {}, scope = 'issues') {
 }
 
 export function validateSort(sort) {
-  if (sort && !ALLOWED_SORTS.includes(sort)) {
+  if (sort !== undefined && sort !== null && !ALLOWED_SORTS.includes(sort)) {
     const error = new Error(`Sort field '${sort}' is not supported`);
     error.statusCode = 400;
     error.code = 'INVALID_SORT';

@@ -109,8 +109,11 @@ export async function validateApiKey(rawKey) {
     console.error('Failed to update apiKey.lastUsedAt:', err.message);
   }
 
+  const serializedKey = serialize(apiKey);
+  delete serializedKey.keyHash;
+
   return {
     user: serialize(apiKey.user),
-    apiKey: serialize(apiKey),
+    apiKey: serializedKey,
   };
 }

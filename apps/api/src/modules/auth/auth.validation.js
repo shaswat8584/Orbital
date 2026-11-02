@@ -13,7 +13,15 @@ export const loginSchema = z.object({
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
-  avatarUrl: z.string().url().nullable().optional(),
+  avatarUrl: z
+    .string()
+    .url()
+    .refine(
+      (url) => !url || /^https?:\/\//i.test(url),
+      'Avatar URL must use http:// or https:// protocol'
+    )
+    .nullable()
+    .optional(),
   preferences: z
     .object({
       theme: z.enum(['dark', 'light', 'system']).optional(),

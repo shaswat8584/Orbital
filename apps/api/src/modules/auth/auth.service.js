@@ -47,32 +47,41 @@ export async function registerUser({ name, email, password }) {
 export async function loginUser({ email, password }) {
   // If Supabase Auth is active, attempt to authenticate
   if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin.auth.signInWithPassword({
-        email,
-        password,
-      });
+    const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-      if (!error && data?.user) {
-        const user = await prisma.user.upsert({
-          where: { id: data.user.id },
-          update: { email: data.user.email },
-          create: {
-            id: data.user.id,
-            email: data.user.email,
-            name: data.user.user_metadata?.name || data.user.email.split('@')[0],
-          },
-        });
-        const serialized = serialize(user);
-        serialized.session = data.session;
-        return serialized;
-      }
-    } catch (err) {
-      console.warn('Supabase signInWithPassword fallback:', err.message);
+    if (error || !data?.user) {
+      const err = new Error(error?.message || 'Invalid email or password');
+      err.statusCode = 401;
+      err.code = 'INVALID_CREDENTIALS';
+      throw err;
     }
+
+    const user = await prisma.user.upsert({
+      where: { id: data.user.id },
+      update: { email: data.user.email },
+      create: {
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.user_metadata?.name || data.user.email.split('@')[0],
+      },
+    });
+    const serialized = serialize(user);
+    serialized.session = data.session;
+    return serialized;
   }
 
-  // Fallback: look up user in Prisma
+  // In production, disallow passwordless fallback
+  if (process.env.NODE_ENV === 'production') {
+    const error = new Error('Authentication service unavailable');
+    error.statusCode = 503;
+    error.code = 'AUTH_SERVICE_UNAVAILABLE';
+    throw error;
+  }
+
+  // Development/Test fallback only when Supabase is not configured
   const user = await prisma.user.findUnique({
     where: { email },
   });

@@ -163,7 +163,7 @@ export async function updateWorkspace(workspaceId, { name, slug }) {
   return serialize(updated);
 }
 
-export async function listWorkspaceMembers(workspaceId) {
+export async function listWorkspaceMembers(workspaceId, callerRole = null) {
   const memberships = await prisma.workspaceMembership.findMany({
     where: { workspaceId },
     include: {
@@ -188,13 +188,15 @@ export async function listWorkspaceMembers(workspaceId) {
     createdAt: m.createdAt,
   }));
 
+  const isPrivileged = callerRole === 'owner' || callerRole === 'admin';
+
   const inviteItems = invitations.map((inv) => ({
     id: inv.id,
     _id: inv.id,
     role: inv.role,
     status: 'invited',
     user: { email: inv.email, name: inv.email.split('@')[0] },
-    invitationToken: inv.token,
+    ...(isPrivileged ? { invitationToken: inv.token } : {}),
     invitationExpiresAt: inv.expiresAt,
     createdAt: inv.createdAt,
   }));
@@ -315,6 +317,17 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
     const error = new Error('Invitation has expired');
     error.statusCode = 400;
     error.code = 'INVITATION_EXPIRED';
+    throw error;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
+  if (!user || user.email.toLowerCase() !== invitation.email.toLowerCase()) {
+    const error = new Error('This invitation was sent to a different email address');
+    error.statusCode = 403;
+    error.code = 'INVITATION_EMAIL_MISMATCH';
     throw error;
   }
 
@@ -454,7 +467,7 @@ export async function acceptPendingInvitationById({ membershipId, userId }) {
   return acceptWorkspaceInvitation({ token: invitation.token, userId });
 }
 
-export async function declinePendingInvitation({ membershipId }) {
+export async function declinePendingInvitation({ membershipId, userEmail }) {
   const invitation = await prisma.workspaceInvitation.findUnique({
     where: { id: membershipId },
   });
@@ -463,6 +476,13 @@ export async function declinePendingInvitation({ membershipId }) {
     const error = new Error('Pending invitation not found');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (userEmail && invitation.email.toLowerCase() !== userEmail.toLowerCase().trim()) {
+    const error = new Error('You do not have permission to decline this invitation');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
     throw error;
   }
 
@@ -495,6 +515,13 @@ export async function updateMemberRole({ workspaceId, membershipId, role, actorR
 
   if (actorRole !== 'owner' && role === 'owner') {
     const error = new Error('Only the owner can transfer workspace ownership');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  if (actorRole === 'admin' && membership.role === 'admin' && role !== 'admin') {
+    const error = new Error('Only the workspace owner can modify administrator roles');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;

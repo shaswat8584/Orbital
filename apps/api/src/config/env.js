@@ -23,7 +23,18 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters long').default('orbital-session-secret-change-in-production-12345'),
   SESSION_COOKIE_NAME: z.string().default('orbital.sid'),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
-});
+}).refine(
+  (data) => {
+    if (data.NODE_ENV === 'production' && data.SESSION_SECRET === 'orbital-session-secret-change-in-production-12345') {
+      return false;
+    }
+    return true;
+  },
+  {
+    message: 'A secure, non-default SESSION_SECRET must be explicitly configured in production',
+    path: ['SESSION_SECRET'],
+  }
+);
 
 export function validateEnv(customEnv = process.env) {
   const parsed = envSchema.safeParse(customEnv);

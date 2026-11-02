@@ -88,9 +88,14 @@ export async function updateSavedView({ viewId, workspaceId, userId, userRole, u
   }
 
   const data = {};
+  const targetScope = updates.scope || view.scope;
+
+  if (updates.scope !== undefined) {
+    data.scope = updates.scope;
+  }
 
   if (updates.filters !== undefined) {
-    validateFilters(updates.filters, view.scope);
+    validateFilters(updates.filters, targetScope);
     data.filters = updates.filters;
   }
 

@@ -108,6 +108,28 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  const resetPassword = async (email) => {
+    const cleanEmail = email?.trim();
+    try {
+      const { data, error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) {
+        return await api.post('/auth/forgot-password', { email: cleanEmail }).catch(() => {
+          throw error;
+        });
+      }
+      return data;
+    } catch (err) {
+      // Attempt backend fallback if available
+      try {
+        return await api.post('/auth/forgot-password', { email: cleanEmail });
+      } catch {
+        throw err;
+      }
+    }
+  };
+
   const logout = async () => {
     try {
       await supabase.auth.signOut();
@@ -134,6 +156,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        resetPassword,
         signInWithOAuth,
         updateProfile,
         checkAuth,

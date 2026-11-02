@@ -1,11 +1,27 @@
-import { createPortal } from 'react-dom';
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Loader2, Plus } from 'lucide-react';
-import { useIssues } from './IssueContext.jsx';
-import { useTeam } from '../teams/TeamContext.jsx';
-import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
-import { LabelSelector } from '../labels/LabelSelector.jsx';
-import { LabelBadge } from '../labels/LabelBadge.jsx';
+import { createPortal } from "react-dom";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+} from "react";
+import {
+  X,
+  Loader2,
+  CircleDot,
+  Flag,
+  User,
+  Folder,
+  Tag,
+  Users,
+} from "lucide-react";
+import { useIssues } from "./IssueContext.jsx";
+import { useTeam } from "../teams/TeamContext.jsx";
+import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
+import { LabelSelector } from "../labels/LabelSelector.jsx";
+import { LabelBadge } from "../labels/LabelBadge.jsx";
+import { RichDocumentEditor } from "../../components/common/RichDocumentEditor.jsx";
 
 export function IssueCreateModal({
   isOpen,
@@ -14,7 +30,7 @@ export function IssueCreateModal({
   defaultProjectId = null,
   onCreated = null,
 }) {
-  const { createIssue } = useIssues();
+  const { createIssue } = useIssues() || {};
   const { teams = [], currentTeam } = useTeam() || {};
   const {
     currentWorkspace,
@@ -26,33 +42,62 @@ export function IssueCreateModal({
     fetchWorkspaceProjects,
   } = useWorkspace() || {};
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [selectedTeamId, setSelectedTeamId] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [status, setStatus] = useState('');
-  const [priority, setPriority] = useState('none');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [selectedTeamId, setSelectedTeamId] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [status, setStatus] = useState("");
+  const [priority, setPriority] = useState("none");
+  const [assigneeId, setAssigneeId] = useState("");
   const [selectedLabelIds, setSelectedLabelIds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Sync selected team and project
+  // Reset form when modal opens
+  const wasOpenRef = useRef(false);
   useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      setTitle("");
+      setDescription("");
+      setError(null);
+      setLoading(false);
+      setPriority("none");
+      setAssigneeId("");
+      setSelectedLabelIds([]);
+      setProjectId(defaultProjectId || "");
+
+      const initialTeamId =
+        defaultTeamId ||
+        currentTeam?.id ||
+        currentTeam?._id ||
+        (teams.length > 0 ? teams[0].id || teams[0]._id : "");
+      setSelectedTeamId(initialTeamId);
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, defaultTeamId, defaultProjectId, currentTeam, teams]);
+
+  // Sync defaultTeamId or fallback if selectedTeamId is still empty
+  useEffect(() => {
+    if (!isOpen) return;
     if (defaultTeamId) {
       setSelectedTeamId(defaultTeamId);
-    } else if (currentTeam?.id) {
-      setSelectedTeamId(currentTeam.id);
-    } else if (teams.length > 0) {
-      setSelectedTeamId(teams[0].id);
+    } else if (!selectedTeamId) {
+      const initialTeamId =
+        currentTeam?.id ||
+        currentTeam?._id ||
+        (teams.length > 0 ? teams[0].id || teams[0]._id : "");
+      if (initialTeamId) {
+        setSelectedTeamId(initialTeamId);
+      }
     }
-  }, [currentTeam?.id, teams, defaultTeamId]);
+  }, [isOpen, defaultTeamId, currentTeam, teams, selectedTeamId]);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (defaultProjectId) {
       setProjectId(defaultProjectId);
     }
-  }, [defaultProjectId]);
+  }, [isOpen, defaultProjectId]);
 
   // Ensure workspace members, labels, and projects are loaded (cached in context)
   useEffect(() => {
@@ -61,38 +106,63 @@ export function IssueCreateModal({
       fetchWorkspaceLabels?.();
       fetchWorkspaceProjects?.();
     }
-  }, [isOpen, currentWorkspace?.id, fetchWorkspaceMembers, fetchWorkspaceLabels, fetchWorkspaceProjects]);
+  }, [
+    isOpen,
+    currentWorkspace?.id,
+    fetchWorkspaceMembers,
+    fetchWorkspaceLabels,
+    fetchWorkspaceProjects,
+  ]);
 
-  // Support team-filtered project subsets without refetching from server
+  // Filter projects by selected team from cached workspace projects
   const filteredProjects = useMemo(() => {
     if (!selectedTeamId) return workspaceProjects;
     return workspaceProjects.filter((p) => {
-      const pId = p.id || p._id;
-      if (projectId && pId === projectId) return true;
       const pTeamId = p.teamId?.id || p.teamId?._id || p.teamId || p.team?.id;
       return !pTeamId || pTeamId === selectedTeamId;
     });
-  }, [workspaceProjects, selectedTeamId, projectId]);
+  }, [workspaceProjects, selectedTeamId]);
 
+  // If selected project does not belong to the selected team, clear it
+  useEffect(() => {
+    if (projectId) {
+      const projectStillValid = filteredProjects.some(
+        (p) => (p.id || p._id) === projectId,
+      );
+      if (!projectStillValid) {
+        setProjectId("");
+      }
+    }
+  }, [filteredProjects, projectId]);
+
+  // Available statuses for active team
   const availableStatuses = useMemo(() => {
-    const activeTeam = teams.find((t) => t.id === selectedTeamId) || currentTeam;
+    const activeTeam =
+      teams.find((t) => (t.id || t._id) === selectedTeamId) || currentTeam;
     return activeTeam?.statuses || [];
   }, [teams, selectedTeamId, currentTeam]);
 
-  // Reset status when team changes
+  // Update status when team changes or when current status is no longer valid
+  const prevTeamIdRef = useRef(selectedTeamId);
   useEffect(() => {
     if (availableStatuses.length > 0) {
-      const defaultStatus =
-        availableStatuses.find((s) => s.category === 'unstarted') || availableStatuses[0];
-      setStatus(defaultStatus.name);
+      const isTeamChanged = prevTeamIdRef.current !== selectedTeamId;
+      const statusStillValid = availableStatuses.some((s) => s.name === status);
+      if (isTeamChanged || !status || !statusStillValid) {
+        const defaultStatus =
+          availableStatuses.find((s) => s.category === "unstarted") ||
+          availableStatuses[0];
+        setStatus(defaultStatus.name);
+      }
     }
-  }, [selectedTeamId, availableStatuses]);
+    prevTeamIdRef.current = selectedTeamId;
+  }, [selectedTeamId, availableStatuses, status]);
 
   // Lock background scroll when open
   useEffect(() => {
     if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = originalOverflow;
     };
@@ -102,165 +172,291 @@ export function IssueCreateModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  // Label toggling helper
+  const handleToggleLabel = (lblId) => {
+    setSelectedLabelIds((prev) => {
+      const targetId =
+        typeof lblId === "object" ? lblId.id || lblId._id : lblId;
+      const exists = prev.some(
+        (l) => (typeof l === "object" ? l.id || l._id : l) === targetId,
+      );
+      if (exists) {
+        return prev.filter(
+          (l) => (typeof l === "object" ? l.id || l._id : l) !== targetId,
+        );
+      }
+      return [...prev, targetId];
+    });
+  };
 
   const handleSubmit = async (e) => {
-    if (e) e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      // Ignore submissions from nested forms (e.g. inline create label form)
+      if (
+        e.target &&
+        e.currentTarget &&
+        e.target !== e.currentTarget &&
+        e.target.tagName?.toLowerCase() === "form"
+      ) {
+        return;
+      }
+    }
+    if (loading) return;
     setError(null);
 
     if (!title.trim()) {
-      setError('Issue title is required');
+      setError("Issue title is required");
       return;
     }
 
     if (!selectedTeamId) {
-      setError('Please select a team for this issue');
+      setError("Please select a team for this issue");
       return;
     }
 
     setLoading(true);
     try {
-      await createIssue({
-        teamId: selectedTeamId,
-        title: title.trim(),
-        description: description.trim(),
-        status: status || undefined,
-        priority,
-        assigneeId: assigneeId || null,
-        projectId: projectId || null,
-        labelIds: selectedLabelIds,
-      });
+      let created = null;
+      if (createIssue) {
+        created = await createIssue({
+          teamId: selectedTeamId,
+          title: title.trim(),
+          description: description.trim(),
+          status: status || undefined,
+          priority,
+          assigneeId: assigneeId || null,
+          projectId: projectId || null,
+          labelIds: selectedLabelIds.map((l) =>
+            typeof l === "object" ? l.id || l._id : l,
+          ),
+        });
+      }
 
       if (onCreated) {
-        onCreated();
+        onCreated(created);
       }
 
       // Clear & close
-      setTitle('');
-      setDescription('');
-      setProjectId('');
-      setPriority('none');
-      setAssigneeId('');
+      setTitle("");
+      setDescription("");
+      setProjectId("");
+      setPriority("none");
+      setAssigneeId("");
       setSelectedLabelIds([]);
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to create issue');
+      setError(err.message || "Failed to create issue");
     } finally {
       setLoading(false);
     }
   };
 
-  return createPortal(
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm transition-opacity"
-    >
-      <div className="bg-surface border border-border rounded-xl w-full max-w-xl p-6 shadow-xl relative">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-text-muted hover:text-text-primary p-1 rounded-md hover:bg-surface-hover transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
+  // Keyboard shortcut: Cmd+Enter / Ctrl+Enter to submit
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, handleSubmit]);
 
-        <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
-          <div className="w-7 h-7 rounded-md bg-surface border border-border flex items-center justify-center text-accent text-xs font-medium">
-            <Plus className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-medium text-text-primary">New issue</h2>
-            <p className="text-[11px] text-text-muted">Create a tracked issue for your team.</p>
+  if (!isOpen) return null;
+
+  const selectedTeam =
+    teams.find((t) => (t.id || t._id) === selectedTeamId) || currentTeam;
+
+  return createPortal(
+    <form
+      onSubmit={handleSubmit}
+      data-testid="issue-create-canvas"
+      className="fixed inset-0 z-50 flex flex-col bg-background text-text-primary overflow-hidden w-full h-full animate-in fade-in duration-150"
+    >
+      {/* Top Header Bar */}
+      <div className="h-14 border-b border-border px-4 md:px-6 flex items-center justify-between shrink-0 bg-surface/70 backdrop-blur-md">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0">
+          {/* Breadcrumb Hierarchy */}
+          <div className="flex items-center gap-2 text-xs text-text-muted truncate">
+            <span className="font-medium text-text-primary hover:text-text truncate max-w-[140px]">
+              {selectedTeam?.name || "Team"}
+            </span>
+            <span className="opacity-40">/</span>
+            <span>Issues</span>
+            <span className="opacity-40">/</span>
+            <h1 className="text-xs font-medium text-text-primary inline m-0 p-0">
+              New issue
+            </h1>
           </div>
         </div>
 
-        {error && (
-          <div className="mb-4 p-2.5 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
-            {error}
-          </div>
-        )}
+        {/* Right Header Controls */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 px-3 rounded-md text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover border border-border transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={loading || !title.trim()}
+            className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors disabled:opacity-50"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Creating...</span>
+              </>
+            ) : (
+              <span>Create issue</span>
+            )}
+          </button>
+          <div className="h-4 w-px bg-border mx-1" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
+            aria-label="Close modal"
+            title="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Title Input */}
-          <div>
-            <input
-              type="text"
-              required
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Issue title..."
-              className="w-full text-base font-medium px-3 py-2 rounded-md bg-background border border-border text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-            />
-          </div>
+      {error && (
+        <div className="p-3 bg-danger/10 border-b border-danger/20 text-xs text-danger shrink-0">
+          {error}
+        </div>
+      )}
 
-          {/* Description Editor */}
-          <div>
-            <textarea
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Add description or context..."
-              className="w-full p-3 rounded-md bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none font-sans"
-            />
-          </div>
-
-          {/* Meta Fields Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            {/* Team Picker */}
+      {/* Two-Column Split Layout */}
+      <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border">
+        {/* Main Document Column (~75% on large screens) */}
+        <div className="md:col-span-8 lg:col-span-9 h-full overflow-y-auto">
+          <div className="max-w-4xl mx-auto w-full p-6 md:p-10 space-y-6">
+            {/* Title Input */}
             <div>
-              <label className="block text-xs font-medium text-text-muted mb-1">
-                Team
+              <input
+                type="text"
+                required
+                autoFocus
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Issue title..."
+                aria-label="Issue title"
+                className="w-full text-3xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
+              />
+            </div>
+
+            {/* Description Section with TipTap Live Document Editor */}
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-text-muted">
+                Description
+              </label>
+              <RichDocumentEditor
+                content={description}
+                onChange={setDescription}
+                placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Properties Sidebar Column (~25%) */}
+        <div className="md:col-span-4 lg:col-span-3 p-6 space-y-6 bg-surface/30 text-xs overflow-y-auto h-full">
+          <div className="space-y-6">
+            <h3 className="text-xs font-medium text-text-muted mb-3">
+              Properties
+            </h3>
+
+            {/* Team Picker */}
+            <div className="space-y-2">
+              <label
+                htmlFor="issue-create-team-select"
+                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
+              >
+                <Users className="w-3.5 h-3.5 text-accent" />
+                <span>Team</span>
               </label>
               <select
+                id="issue-create-team-select"
                 value={selectedTeamId}
                 onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.key} • {t.name}
+                {teams.length === 0 ? (
+                  <option value="" disabled>
+                    No teams available
                   </option>
-                ))}
+                ) : (
+                  teams.map((t) => {
+                    const tId = t.id || t._id;
+                    return (
+                      <option key={tId} value={tId}>
+                        {t.key ? `${t.key} • ` : ""}
+                        {t.name}
+                      </option>
+                    );
+                  })
+                )}
               </select>
             </div>
 
             {/* Status Picker */}
-            <div>
-              <label className="block text-xs font-medium text-text-muted mb-1">
-                Status
+            <div className="space-y-2">
+              <label
+                htmlFor="issue-create-status-select"
+                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
+              >
+                <CircleDot className="w-3.5 h-3.5 text-accent" />
+                <span>Status</span>
               </label>
               <select
+                id="issue-create-status-select"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
               >
-                {availableStatuses.map((s) => (
-                  <option key={s.name} value={s.name}>
-                    {s.name}
-                  </option>
-                ))}
+                {availableStatuses.length === 0 ? (
+                  <option value="">No status</option>
+                ) : (
+                  availableStatuses.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.name} {s.category ? `(${s.category})` : ""}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
             {/* Priority Picker */}
-            <div>
-              <label className="block text-xs font-medium text-text-muted mb-1">
-                Priority
+            <div className="space-y-2">
+              <label
+                htmlFor="issue-create-priority-select"
+                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
+              >
+                <Flag className="w-3.5 h-3.5 text-accent" />
+                <span>Priority</span>
               </label>
               <select
+                id="issue-create-priority-select"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
-                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
               >
                 <option value="none">No priority</option>
                 <option value="low">Low</option>
@@ -271,33 +467,46 @@ export function IssueCreateModal({
             </div>
 
             {/* Assignee Picker */}
-            <div>
-              <label className="block text-xs font-medium text-text-muted mb-1">
-                Assignee
+            <div className="space-y-2">
+              <label
+                htmlFor="issue-create-assignee-select"
+                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
+              >
+                <User className="w-3.5 h-3.5 text-accent" />
+                <span>Assignee</span>
               </label>
               <select
+                id="issue-create-assignee-select"
                 value={assigneeId}
                 onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">Unassigned</option>
                 {workspaceMembers.map((m) => (
-                  <option key={m.user?.id || m.id} value={m.user?.id || m.id}>
-                    {m.user?.name || m.name || m.user?.email || 'Member'}
+                  <option
+                    key={m.user?.id || m.id || m._id}
+                    value={m.user?.id || m.id || m._id}
+                  >
+                    {m.user?.name || m.name || m.user?.email || "Member"}
                   </option>
                 ))}
               </select>
             </div>
 
             {/* Project Picker */}
-            <div>
-              <label className="block text-xs font-medium text-text-muted mb-1">
-                Project
+            <div className="space-y-2">
+              <label
+                htmlFor="issue-create-project-select"
+                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
+              >
+                <Folder className="w-3.5 h-3.5 text-accent" />
+                <span>Project</span>
               </label>
               <select
+                id="issue-create-project-select"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
-                className="w-full h-8 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">No project</option>
                 {filteredProjects.map((p) => (
@@ -307,64 +516,55 @@ export function IssueCreateModal({
                 ))}
               </select>
             </div>
-          </div>
 
-          {/* Labels Selection */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <LabelSelector
-              selectedLabelIds={selectedLabelIds}
-              teamId={selectedTeamId}
-              onToggleLabel={(lblId) => {
-                setSelectedLabelIds((prev) =>
-                  prev.includes(lblId) ? prev.filter((id) => id !== lblId) : [...prev, lblId]
-                );
-              }}
-            />
-            {selectedLabelIds.map((lblId) => {
-              const labelObj = workspaceLabels.find((l) => (l.id || l._id) === lblId);
-              if (!labelObj) return null;
-              return (
-                <LabelBadge
-                  key={lblId}
-                  label={labelObj}
-                  onRemove={() =>
-                    setSelectedLabelIds((prev) => prev.filter((id) => id !== lblId))
-                  }
+            {/* Labels Picker */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-text-muted text-[11px] font-medium flex items-center gap-2">
+                  <Tag className="w-3.5 h-3.5 text-accent" />
+                  <span>Labels</span>
+                </label>
+                <LabelSelector
+                  selectedLabelIds={selectedLabelIds}
+                  teamId={selectedTeamId}
+                  onToggleLabel={handleToggleLabel}
                 />
-              );
-            })}
-          </div>
-
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-border flex items-center justify-end">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-8 px-3 rounded-md text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover border border-border transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={loading || !title.trim()}
-                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Creating...</span>
-                  </>
+              </div>
+              <div className="flex flex-wrap gap-1 min-h-[24px] pt-1">
+                {selectedLabelIds.length === 0 ? (
+                  <span className="text-[11px] text-text-muted/60">
+                    No labels
+                  </span>
                 ) : (
-                  <span>Create issue</span>
+                  selectedLabelIds.map((lblId, idx) => {
+                    const resolved =
+                      typeof lblId === "object" && lblId.name
+                        ? lblId
+                        : workspaceLabels.find(
+                            (l) =>
+                              (l.id || l._id) ===
+                              (lblId?.id || lblId?._id || lblId),
+                          ) || lblId;
+                    const idString =
+                      resolved?.id ||
+                      resolved?._id ||
+                      (typeof lblId === "string" ? lblId : `lbl-${idx}`);
+                    return (
+                      <LabelBadge
+                        key={idString}
+                        label={resolved}
+                        onRemove={() => handleToggleLabel(idString)}
+                      />
+                    );
+                  })
                 )}
-              </button>
+              </div>
             </div>
           </div>
-        </form>
+        </div>
       </div>
-    </div>,
-    document.body
+    </form>,
+    document.body,
   );
 }
 
