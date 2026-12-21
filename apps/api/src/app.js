@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import session from 'express-session';
-import MongoStore from 'connect-mongo';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { getDatabaseStatus } from './database/connection.js';
@@ -63,14 +62,7 @@ const sessionConfig = {
   },
 };
 
-if (env.MONGODB_URI && env.NODE_ENV !== 'test') {
-  sessionConfig.store = MongoStore.create({
-    mongoUrl: env.MONGODB_URI,
-    collectionName: 'sessions',
-    ttl: 7 * 24 * 60 * 60,
-  });
-}
-
+// shortcut: uses in-memory session store until a Postgres store is added; prefer Supabase JWT bearer auth for multi-instance deploys
 app.use(session(sessionConfig));
 
 // Request logging in non-test environments

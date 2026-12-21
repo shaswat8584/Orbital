@@ -171,15 +171,59 @@ export async function listProjects({ workspaceId, query = {} }) {
     prisma.project.count({ where }),
   ]);
 
-  const projectsWithStats = await Promise.all(
-    projects.map(async (p) => {
-      const stats = await calculateProjectStats(p.id);
-      return {
-        ...formatProject(p),
-        stats,
-      };
-    })
-  );
+  const statsByProject = new Map();
+  const projectIds = projects.map((p) => p.id);
+
+  if (projectIds.length > 0) {
+    const grouped = await prisma.issue.groupBy({
+      by: ['projectId', 'statusCategory'],
+      where: { projectId: { in: projectIds } },
+      _count: { _all: true },
+    });
+
+    for (const row of grouped) {
+      let counts = statsByProject.get(row.projectId);
+      if (!counts) {
+        counts = {
+          completedIssues: 0,
+          startedIssues: 0,
+          unstartedIssues: 0,
+          backlogIssues: 0,
+          canceledIssues: 0,
+        };
+        statsByProject.set(row.projectId, counts);
+      }
+      const key = `${row.statusCategory}Issues`;
+      if (key in counts) counts[key] += row._count._all;
+    }
+  }
+
+  const projectsWithStats = projects.map((p) => {
+    const counts = statsByProject.get(p.id) || {
+      completedIssues: 0,
+      startedIssues: 0,
+      unstartedIssues: 0,
+      backlogIssues: 0,
+      canceledIssues: 0,
+    };
+    const totalIssues =
+      counts.completedIssues +
+      counts.startedIssues +
+      counts.unstartedIssues +
+      counts.backlogIssues +
+      counts.canceledIssues;
+    const progressPercentage =
+      totalIssues > 0 ? Math.round((counts.completedIssues / totalIssues) * 100) : 0;
+
+    return {
+      ...formatProject(p),
+      stats: {
+        totalIssues,
+        ...counts,
+        progressPercentage,
+      },
+    };
+  });
 
   return {
     projects: projectsWithStats,

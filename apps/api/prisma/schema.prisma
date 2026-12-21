@@ -207,7 +207,7 @@ model Project {
 
 model Issue {
   id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  identifier     String         @unique // e.g. "ENG-42"
+  identifier     String         // e.g. "ENG-42"
   sequenceNumber Int            @map("sequence_number")
   title          String
   description    String         @default("")
@@ -236,6 +236,7 @@ model Issue {
   activities     Activity[]
 
   @@unique([teamId, sequenceNumber])
+  @@unique([workspaceId, identifier])
   @@index([workspaceId, teamId])
   @@index([assigneeId])
   @@map("issues")

@@ -263,9 +263,10 @@ export async function requireIssueAccess(req, res, next) {
   }
 
   try {
+    const workspaceScope = req.params.workspaceId ? { workspaceId: req.params.workspaceId } : {};
     const issue = isUUID
-      ? await prisma.issue.findUnique({ where: { id: issueId } })
-      : await prisma.issue.findFirst({ where: { identifier: issueId.toUpperCase() } });
+      ? await prisma.issue.findFirst({ where: { id: issueId, ...workspaceScope } })
+      : await prisma.issue.findFirst({ where: { identifier: issueId.toUpperCase(), ...workspaceScope } });
 
     if (!issue) {
       return res.status(404).json({
@@ -285,10 +286,10 @@ export async function requireIssueAccess(req, res, next) {
     });
 
     if (!workspaceMembership) {
-      return res.status(403).json({
+      return res.status(404).json({
         error: {
-          code: 'FORBIDDEN',
-          message: 'You do not have access to this issue',
+          code: 'NOT_FOUND',
+          message: 'Issue not found',
           details: [],
         },
       });

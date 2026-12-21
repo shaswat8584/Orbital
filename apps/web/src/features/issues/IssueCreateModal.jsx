@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useRef,
   useCallback,
+  Suspense,
 } from "react";
 import {
   X,
@@ -21,7 +22,9 @@ import { useTeam } from "../teams/TeamContext.jsx";
 import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
 import { LabelSelector } from "../labels/LabelSelector.jsx";
 import { LabelBadge } from "../labels/LabelBadge.jsx";
-import { RichDocumentEditor } from "../../components/common/RichDocumentEditor.jsx";
+const RichDocumentEditor = React.lazy(() =>
+  import("../../components/common/RichDocumentEditor.jsx")
+);
 
 export function IssueCreateModal({
   isOpen,
@@ -367,11 +370,13 @@ export function IssueCreateModal({
               <label className="block text-xs font-medium text-text-muted">
                 Description
               </label>
-              <RichDocumentEditor
-                content={description}
-                onChange={setDescription}
-                placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
-              />
+              <Suspense fallback={<div className="rounded-md border border-border bg-surface p-3 text-xs text-text-muted">Loading editor...</div>}>
+                <RichDocumentEditor
+                  content={description}
+                  onChange={setDescription}
+                  placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
+                />
+              </Suspense>
             </div>
           </div>
         </div>

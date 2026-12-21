@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import {
   X,
   Trash2,
@@ -21,7 +21,9 @@ import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
 import { AcceptanceCriteriaList } from './AcceptanceCriteriaList.jsx';
-import { RichDocumentEditor } from '../../components/common/RichDocumentEditor.jsx';
+const RichDocumentEditor = React.lazy(() =>
+  import('../../components/common/RichDocumentEditor.jsx')
+);
 
 export function IssueDetailModal({
   issue,
@@ -342,17 +344,19 @@ export function IssueDetailModal({
               <label className="block text-xs font-medium text-text-muted">
                 Description
               </label>
-              <RichDocumentEditor
-                content={description}
-                onChange={(newDesc) => {
-                  setDescription(newDesc);
-                }}
-                onBlur={(newDesc) => {
-                  setDescription(newDesc);
-                  handleFieldUpdate('description', newDesc);
-                }}
-                placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
-              />
+              <Suspense fallback={<div className="rounded-md border border-border bg-surface p-3 text-xs text-text-muted">Loading editor...</div>}>
+                <RichDocumentEditor
+                  content={description}
+                  onChange={(newDesc) => {
+                    setDescription(newDesc);
+                  }}
+                  onBlur={(newDesc) => {
+                    setDescription(newDesc);
+                    handleFieldUpdate('description', newDesc);
+                  }}
+                  placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
+                />
+              </Suspense>
             </div>
 
             {/* Acceptance Criteria Checklist */}

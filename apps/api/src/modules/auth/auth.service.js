@@ -73,15 +73,15 @@ export async function loginUser({ email, password }) {
     return serialized;
   }
 
-  // In production, disallow passwordless fallback
-  if (process.env.NODE_ENV === 'production') {
+  // Only allow passwordless fallback in test environment when Supabase is not configured
+  if (process.env.NODE_ENV !== 'test') {
     const error = new Error('Authentication service unavailable');
     error.statusCode = 503;
     error.code = 'AUTH_SERVICE_UNAVAILABLE';
     throw error;
   }
 
-  // Development/Test fallback only when Supabase is not configured
+  // Test fallback only when Supabase is not configured
   const user = await prisma.user.findUnique({
     where: { email },
   });

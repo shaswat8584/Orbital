@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import {
   MessageSquare,
   Clock,
@@ -16,7 +16,9 @@ import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { CommentComposer } from './CommentComposer.jsx';
-import { RichDocumentEditor } from '../../components/common/RichDocumentEditor.jsx';
+const RichDocumentEditor = React.lazy(() =>
+  import('../../components/common/RichDocumentEditor.jsx')
+);
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
@@ -247,11 +249,13 @@ export function IssueActivityTimeline({ issueId }) {
                       {item.isDeleted ? (
                         <span>{item.body}</span>
                       ) : (
-                        <RichDocumentEditor
-                          content={item.body}
-                          editable={false}
-                          className="p-0 border-0 bg-transparent min-h-0 text-xs shadow-none focus-within:border-transparent cursor-default"
-                        />
+                        <Suspense fallback={<div className="text-xs text-text-muted">Loading...</div>}>
+                          <RichDocumentEditor
+                            content={item.body}
+                            editable={false}
+                            className="p-0 border-0 bg-transparent min-h-0 text-xs shadow-none focus-within:border-transparent cursor-default"
+                          />
+                        </Suspense>
                       )}
                     </div>
                   )}
