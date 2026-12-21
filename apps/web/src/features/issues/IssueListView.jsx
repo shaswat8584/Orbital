@@ -1,62 +1,174 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import {
+  Inbox,
+  Plus,
+  User as UserIcon,
+  Loader2,
+  FolderKanban,
+  ChevronDown,
+  ChevronRight,
+} from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
+import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
-import { StatusPill } from './StatusPill.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
-import { Inbox, Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
+import {
+  ListProvider,
+  ListGroup,
+  ListHeader,
+  ListItems,
+  ListItem,
+  Pill,
+  PillAvatar,
+  StatusIndicator,
+} from '../../components/kibo-ui/index.js';
+
+const DEFAULT_GROUPS = [
+  { name: 'Backlog', category: 'backlog', color: '#6E7681' },
+  { name: 'Todo', category: 'unstarted', color: '#E3B341' },
+  { name: 'In Progress', category: 'started', color: '#F0883E' },
+  { name: 'Done', category: 'completed', color: '#3FB950' },
+  { name: 'Canceled', category: 'canceled', color: '#8B949E' },
+];
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
   const date = new Date(dateStr);
   const now = new Date();
   const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
-  
+
   if (diffDays === 0) {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } else if (diffDays === 1) {
-    return 'Yesterday';
-  } else if (diffDays < 7) {
-    return `${diffDays}d ago`;
-  } else {
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
+  if (diffDays === 1) {
+    return 'Yesterday';
+  }
+  if (diffDays < 7) {
+    return `${diffDays}d ago`;
+  }
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 export function IssueListView() {
   const navigate = useNavigate();
   const location = useLocation();
   const { issueIdentifier } = useParams();
-  const { issues, loading, setActiveIssue, setCreateModalOpen } = useIssues();
+  const { issues, loading, setActiveIssue, updateIssue, setCreateModalOpen } = useIssues();
+  const { currentTeam } = useTeam() || {};
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+
   const cleanPath = issueIdentifier
     ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
 
+  const baseGroups = useMemo(
+    () =>
+      currentTeam?.statuses && currentTeam.statuses.length > 0
+        ? currentTeam.statuses
+        : DEFAULT_GROUPS,
+    [currentTeam?.statuses]
+  );
+
+  const groupedIssues = useMemo(() => {
+    const groupsMap = new Map();
+
+    baseGroups.forEach((group) => {
+      groupsMap.set(group.name.toLowerCase(), {
+        ...group,
+        issues: [],
+      });
+    });
+
+    issues.forEach((issue) => {
+      const statusKey = (issue.status || '').toLowerCase();
+      if (statusKey && groupsMap.has(statusKey)) {
+        groupsMap.get(statusKey).issues.push(issue);
+        return;
+      }
+
+      const categoryMatch = baseGroups.find(
+        (g) => issue.statusCategory && g.category === issue.statusCategory
+      );
+      if (categoryMatch) {
+        groupsMap.get(categoryMatch.name.toLowerCase()).issues.push(issue);
+        return;
+      }
+
+      const fallbackName = issue.status || 'Todo';
+      const fallbackKey = fallbackName.toLowerCase();
+      if (!groupsMap.has(fallbackKey)) {
+        groupsMap.set(fallbackKey, {
+          name: fallbackName,
+          category: issue.statusCategory || 'unstarted',
+          color: '#8B7CFF',
+          issues: [],
+        });
+      }
+      groupsMap.get(fallbackKey).issues.push(issue);
+    });
+
+    return Array.from(groupsMap.values()).filter((group) => group.issues.length > 0);
+  }, [baseGroups, issues]);
+
+  const toggleGroup = (name) => {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [name]: !prev[name],
+    }));
+  };
+
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+    if (!active || !over || !updateIssue) return;
+
+    const issueId = active.id;
+    const targetStatus = String(over.id);
+    const activeIssue =
+      active.data?.current?.issue ||
+      issues.find((item) => (item.id || item._id) === issueId);
+
+    if (!activeIssue) return;
+    if (
+      activeIssue.status &&
+      activeIssue.status.toLowerCase() === targetStatus.toLowerCase()
+    ) {
+      return;
+    }
+
+    try {
+      await updateIssue(issueId, { status: targetStatus });
+    } catch (err) {
+      console.error('Failed to update issue status:', err);
+    }
+  };
+
   if (loading && issues.length === 0) {
     return (
-      <div className="py-20 flex flex-col items-center justify-center gap-3 text-text-muted">
-        <Loader2 className="w-6 h-6 animate-spin text-accent" />
-        <span className="text-xs">Loading issues...</span>
+      <div className="flex flex-col items-center justify-center gap-3 py-20 text-text-muted">
+        <Loader2 className="h-5 w-5 animate-spin text-accent" />
+        <span className="text-xs">Loading issues</span>
       </div>
     );
   }
 
   if (issues.length === 0) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center text-center px-4">
-        <div className="w-12 h-12 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted mb-3 shadow-inner">
-          <Inbox className="w-6 h-6" />
+      <div className="flex flex-col items-center justify-center px-4 py-24 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface text-text-muted">
+          <Inbox className="h-5 w-5" />
         </div>
-        <h3 className="text-sm font-medium text-text mb-1">No issues found</h3>
-        <p className="text-xs text-text-muted max-w-sm mb-4">
+        <h3 className="mb-1 text-sm font-medium text-text-primary">No issues found</h3>
+        <p className="mb-4 max-w-sm text-xs text-text-muted">
           There are no issues matching your current filters or team selection.
         </p>
         <button
+          type="button"
           onClick={() => setCreateModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
+          className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="h-3.5 w-3.5" />
           <span>New issue</span>
         </button>
       </div>
@@ -64,103 +176,140 @@ export function IssueListView() {
   }
 
   return (
-    <div className="border border-border rounded-lg bg-surface/40 overflow-hidden divide-y divide-border">
-      {/* Header bar */}
-      <div className="grid grid-cols-12 gap-3 px-4 py-2.5 bg-surface/90 text-xs font-medium text-text-muted select-none border-b border-border">
-        <div className="col-span-2 sm:col-span-1">Id</div>
-        <div className="col-span-1 flex items-center justify-center">Priority</div>
-        <div className="col-span-2">Status</div>
-        <div className="col-span-5 sm:col-span-6">Title</div>
-        <div className="col-span-1 hidden sm:flex items-center">Assignee</div>
-        <div className="col-span-1 hidden sm:flex items-center justify-end">Updated</div>
-      </div>
-
-      {/* Rows */}
-      {issues.map((issue) => {
-        const assigneeName = issue.assigneeId?.name || issue.assignee?.name || null;
-        const assigneeInitials = assigneeName
-          ? assigneeName
-              .split(' ')
-              .map((n) => n[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase()
-          : null;
+    <ListProvider onDragEnd={handleDragEnd}>
+      {groupedIssues.map((group) => {
+        const isCollapsed = Boolean(collapsedGroups[group.name]);
 
         return (
-          <div
-            key={issue.id || issue._id}
-            onClick={() => {
-              setActiveIssue(issue);
-              navigate(`${basePath}/${issue.identifier || issue.id}`);
-            }}
-            className="group grid grid-cols-12 gap-3 px-4 h-10 items-center hover:bg-surface transition-colors cursor-pointer text-xs"
-          >
-            {/* Identifier */}
-            <div className="col-span-2 sm:col-span-1 font-mono text-[11px] font-medium text-text-muted group-hover:text-accent transition-colors truncate tabular-nums">
-              {issue.identifier || 'ISSUE'}
-            </div>
-
-            {/* Priority */}
-            <div className="col-span-1 flex items-center justify-center">
-              <PriorityBadge priority={issue.priority} showLabel={false} />
-            </div>
-
-            {/* Status */}
-            <div className="col-span-2 truncate">
-              <StatusPill status={issue.status} category={issue.statusCategory} />
-            </div>
-
-            {/* Title & Labels */}
-            <div className="col-span-5 sm:col-span-6 font-medium text-text group-hover:text-accent transition-colors flex items-center gap-2 truncate pr-2">
-              <span className="truncate">{issue.title}</span>
-              {issue.projectId && (
-                <span
-                  title={`Project: ${issue.projectId.name}`}
-                  className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-surface-hover border border-border text-text-secondary shrink-0 font-normal"
-                >
-                  <FolderKanban className="w-2.5 h-2.5 text-accent" />
-                  <span className="truncate max-w-[80px]">{issue.projectId.name}</span>
+          <ListGroup key={group.name} id={group.name}>
+            <ListHeader
+              role="button"
+              tabIndex={0}
+              aria-expanded={!isCollapsed}
+              onClick={() => toggleGroup(group.name)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toggleGroup(group.name);
+                }
+              }}
+              className="cursor-pointer transition-colors hover:bg-surface-hover"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {isCollapsed ? (
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                )}
+                <StatusIndicator color={group.color || '#8B7CFF'} />
+                <span className="truncate text-xs font-medium text-text-primary">
+                  {group.name}
                 </span>
-              )}
-              {issue.labelIds && issue.labelIds.length > 0 && (
-                <div className="hidden sm:flex items-center gap-1 shrink-0">
-                  {issue.labelIds.slice(0, 2).map((lbl) => (
-                    <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
-                  ))}
-                  {issue.labelIds.length > 2 && (
-                    <span className="text-[10px] text-text-muted font-mono tabular-nums">
-                      +{issue.labelIds.length - 2}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+                <Pill className="px-1.5 py-0 font-mono text-[10px] tabular-nums text-text-muted">
+                  {group.issues.length}
+                </Pill>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCreateModalOpen(true);
+                }}
+                title={`Add issue to ${group.name}`}
+                aria-label={`Add issue to ${group.name}`}
+                className="flex h-6 w-6 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </ListHeader>
 
-            {/* Assignee */}
-            <div className="col-span-1 hidden sm:flex items-center gap-1.5 truncate">
-              {assigneeName ? (
-                <div
-                  title={`Assigned to ${assigneeName}`}
-                  className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 tabular-nums"
-                >
-                  {assigneeInitials}
-                </div>
-              ) : (
-                <span className="text-[11px] text-text-muted/60 flex items-center gap-1">
-                  <UserIcon className="w-3.5 h-3.5 opacity-40" />
-                </span>
-              )}
-            </div>
+            {!isCollapsed && (
+              <ListItems>
+                {group.issues.map((issue) => {
+                  const issueId = issue.id || issue._id;
+                  const assignee = issue.assigneeId || issue.assignee || null;
+                  const assigneeName = assignee?.name || null;
 
-            {/* Updated Date */}
-            <div className="col-span-1 hidden sm:flex items-center justify-end text-[11px] text-text-muted font-mono tabular-nums">
-              {formatTimestamp(issue.updatedAt || issue.createdAt)}
-            </div>
-          </div>
+                  return (
+                    <ListItem
+                      key={issueId}
+                      id={issueId}
+                      data={{ issue }}
+                      onClick={() => {
+                        setActiveIssue(issue);
+                        navigate(`${basePath}/${issue.identifier || issue.id}`);
+                      }}
+                      className="group flex items-center gap-3 text-xs"
+                    >
+                      {/* Priority */}
+                      <div className="flex shrink-0 items-center justify-center">
+                        <PriorityBadge priority={issue.priority} showLabel={false} />
+                      </div>
+
+                      {/* Keycap Identifier */}
+                      <span className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-text-muted transition-colors group-hover:text-text-primary">
+                        {issue.identifier || 'ISSUE'}
+                      </span>
+
+                      {/* Title */}
+                      <span className="min-w-0 flex-1 truncate font-medium text-text-primary transition-colors group-hover:text-accent">
+                        {issue.title}
+                      </span>
+
+                      {/* Project */}
+                      {issue.projectId && (
+                        <Pill className="hidden shrink-0 px-1.5 py-0 text-[10px] font-normal text-text-secondary md:inline-flex">
+                          <FolderKanban className="h-3 w-3 text-text-muted" />
+                          <span className="max-w-[100px] truncate">
+                            {issue.projectId.name}
+                          </span>
+                        </Pill>
+                      )}
+
+                      {/* Labels */}
+                      {issue.labelIds && issue.labelIds.length > 0 && (
+                        <div className="hidden shrink-0 items-center gap-1 sm:flex">
+                          {issue.labelIds.slice(0, 2).map((lbl) => (
+                            <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
+                          ))}
+                          {issue.labelIds.length > 2 && (
+                            <span className="font-mono text-[10px] tabular-nums text-text-muted">
+                              +{issue.labelIds.length - 2}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Assignee */}
+                      <div className="hidden w-6 shrink-0 items-center justify-center sm:flex">
+                        {assigneeName ? (
+                          <PillAvatar
+                            src={assignee?.avatarUrl}
+                            name={assigneeName}
+                            title={`Assigned to ${assigneeName}`}
+                            className="h-5 w-5 rounded-md"
+                          />
+                        ) : (
+                          <UserIcon
+                            className="h-3.5 w-3.5 text-text-muted/50"
+                            title="Unassigned"
+                          />
+                        )}
+                      </div>
+
+                      {/* Updated Date */}
+                      <div className="hidden w-16 shrink-0 text-right font-mono text-[11px] tabular-nums text-text-muted sm:block">
+                        {formatTimestamp(issue.updatedAt || issue.createdAt)}
+                      </div>
+                    </ListItem>
+                  );
+                })}
+              </ListItems>
+            )}
+          </ListGroup>
         );
       })}
-    </div>
+    </ListProvider>
   );
 }
 

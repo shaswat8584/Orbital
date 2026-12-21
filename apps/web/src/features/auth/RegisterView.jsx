@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Orbit, Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "./AuthContext.jsx";
+import { Pill, Status, StatusIndicator, StatusLabel } from "../../components/kibo-ui/index.js";
 
 export function RegisterView({ onSwitchToLogin, invitePreview }) {
   const { register, signInWithOAuth } = useAuth();
@@ -68,20 +69,21 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
         {/* Register Form Card */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
           {invitePreview?.workspace?.name && (
-            <div className="mb-4 p-3 rounded-md bg-accent/10 border border-accent/20 text-xs">
-              <p className="font-semibold text-accent">
+            <div className="mb-4 p-3 rounded-md bg-surface-active/60 border border-border text-xs space-y-1.5">
+              <Pill variant="accent" className="text-[11px]">
                 Invited to {invitePreview.workspace.name}
-              </p>
-              <p className="text-[11px] text-text-muted mt-0.5">
+              </Pill>
+              <p className="text-[11px] text-text-muted">
                 Complete registration to automatically join this workspace.
               </p>
             </div>
           )}
 
           {error && (
-            <div className="mb-4 p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
-              {error}
-            </div>
+            <Status status="danger" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+              <StatusIndicator />
+              <StatusLabel>{error}</StatusLabel>
+            </Status>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">

@@ -1,10 +1,21 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
-import { Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
+import {
+  KanbanProvider,
+  KanbanBoard,
+  KanbanHeader,
+  KanbanCards,
+  KanbanCard,
+  Pill,
+  PillIndicator,
+  StatusIndicator,
+  AvatarStack,
+} from '../../components/kibo-ui/index.js';
 
 const DEFAULT_COLUMNS = [
   { name: 'Backlog', category: 'backlog', color: '#6E7681' },
@@ -25,24 +36,25 @@ export function IssueBoardView() {
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
 
+  const columns = useMemo(
+    () =>
+      currentTeam?.statuses && currentTeam.statuses.length > 0
+        ? currentTeam.statuses
+        : DEFAULT_COLUMNS,
+    [currentTeam?.statuses]
+  );
+
   if (loading && issues.length === 0) {
     return (
-      <div className="py-20 flex flex-col items-center justify-center gap-3 text-text-muted">
-        <Loader2 className="w-6 h-6 animate-spin text-accent" />
-        <span className="text-xs">Loading board...</span>
+      <div className="flex flex-col items-center justify-center gap-3 py-20 text-text-muted">
+        <Loader2 className="h-5 w-5 animate-spin text-accent" />
+        <span className="text-xs">Loading board</span>
       </div>
     );
   }
 
-  // Determine columns: use currentTeam's custom statuses if available, else default columns
-  const columns =
-    currentTeam?.statuses && currentTeam.statuses.length > 0
-      ? currentTeam.statuses
-      : DEFAULT_COLUMNS;
-
-  // Group issues by column (status name match or fallback to statusCategory match)
-  const getIssuesForColumn = (col) => {
-    return issues.filter((issue) => {
+  const getIssuesForColumn = (col) =>
+    issues.filter((issue) => {
       if (issue.status && issue.status.toLowerCase() === col.name.toLowerCase()) {
         return true;
       }
@@ -51,7 +63,6 @@ export function IssueBoardView() {
       }
       return false;
     });
-  };
 
   const handleStatusChange = async (e, issueId, newStatus) => {
     e.stopPropagation();
@@ -62,88 +73,131 @@ export function IssueBoardView() {
     }
   };
 
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+    if (!active || !over) return;
+
+    const issueId = active.id;
+    const targetColumnName = String(over.id);
+    const activeIssue =
+      active.data?.current?.issue ||
+      issues.find((item) => (item.id || item._id) === issueId);
+
+    if (!activeIssue) return;
+    if (
+      activeIssue.status &&
+      activeIssue.status.toLowerCase() === targetColumnName.toLowerCase()
+    ) {
+      return;
+    }
+
+    const isValidColumn = columns.some((col) => col.name === targetColumnName);
+    if (!isValidColumn) return;
+
+    try {
+      await updateIssue(issueId, { status: targetColumnName });
+    } catch (err) {
+      console.error('Failed to move issue:', err);
+    }
+  };
+
+  const renderDragOverlay = (activeItem) => {
+    const issue = activeItem?.data?.current?.issue;
+    if (!issue) return null;
+
+    return (
+      <div className="w-68 rounded-md border border-accent bg-surface p-3 shadow-xl">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-muted">
+            {issue.identifier || 'ISSUE'}
+          </span>
+          <PriorityBadge priority={issue.priority} showLabel={false} />
+        </div>
+        <h4 className="line-clamp-2 text-xs font-medium leading-relaxed text-text-primary">
+          {issue.title}
+        </h4>
+      </div>
+    );
+  };
+
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4 pt-1 items-start min-h-[500px]">
+    <KanbanProvider onDragEnd={handleDragEnd} renderDragOverlay={renderDragOverlay}>
       {columns.map((col) => {
         const columnIssues = getIssuesForColumn(col);
 
         return (
-          <div
-            key={col.id || col.name}
-            className="w-72 shrink-0 flex flex-col bg-surface/50 border border-border rounded-lg max-h-[calc(100vh-220px)] overflow-hidden"
-          >
-            {/* Column Header */}
-            <div className="p-3 border-b border-border bg-surface/80 flex items-center justify-between select-none">
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: col.color || '#8B7CFF' }}
-                />
-                <span className="text-xs font-medium text-text-primary">{col.name}</span>
-                <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-surface-hover text-text-muted border border-border tabular-nums">
-                  {columnIssues.length}
+          <KanbanBoard key={col.id || col.name} id={col.name}>
+            <KanbanHeader>
+              <div className="flex items-center gap-2 min-w-0">
+                <StatusIndicator color={col.color || '#8B7CFF'} />
+                <span className="truncate text-xs font-medium text-text-primary">
+                  {col.name}
                 </span>
+                <Pill className="px-1.5 py-0 font-mono text-[10px] tabular-nums text-text-muted">
+                  {columnIssues.length}
+                </Pill>
               </div>
               <button
+                type="button"
                 onClick={() => setCreateModalOpen(true)}
                 title={`Add issue to ${col.name}`}
-                className="w-5 h-5 rounded hover:bg-surface-hover flex items-center justify-center text-text-muted hover:text-text transition-colors"
+                aria-label={`Add issue to ${col.name}`}
+                className="flex h-6 w-6 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </KanbanHeader>
 
-            {/* Column Cards */}
-            <div className="p-2 overflow-y-auto space-y-2 flex-1 min-h-[120px]">
+            <KanbanCards className="min-h-[120px]">
               {columnIssues.length === 0 ? (
-                <div className="h-24 border border-dashed border-border/60 rounded-md flex items-center justify-center text-[11px] text-text-muted/60">
+                <div className="flex h-24 items-center justify-center rounded-md border border-dashed border-border text-[11px] text-text-muted">
                   No issues
                 </div>
               ) : (
                 columnIssues.map((issue) => {
-                  const assigneeName = issue.assigneeId?.name || issue.assignee?.name || null;
-                  const assigneeInitials = assigneeName
-                    ? assigneeName
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase()
-                    : null;
+                  const issueId = issue.id || issue._id;
+                  const assignee = issue.assigneeId || issue.assignee || null;
+                  const assigneeName = assignee?.name || null;
 
                   return (
-                    <div
-                      key={issue.id || issue._id}
+                    <KanbanCard
+                      key={issueId}
+                      id={issueId}
+                      data={{ issue }}
                       onClick={() => {
                         setActiveIssue(issue);
                         navigate(`${basePath}/${issue.identifier || issue.id}`);
                       }}
-                      className="group bg-surface hover:bg-surface-hover border border-border hover:border-accent/40 rounded-md p-3 transition-colors cursor-pointer relative"
                     >
                       {/* Top row: Identifier and Priority */}
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-mono text-[10px] font-medium text-text-muted group-hover:text-accent transition-colors tabular-nums">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-muted transition-colors group-hover:text-text-primary">
                           {issue.identifier || 'ISSUE'}
                         </span>
                         <PriorityBadge priority={issue.priority} showLabel={false} />
                       </div>
 
                       {/* Title */}
-                      <h4 className="text-xs font-medium text-text-primary line-clamp-2 mb-1.5 leading-relaxed">
+                      <h4 className="mb-2 line-clamp-2 text-xs font-medium leading-relaxed text-text-primary">
                         {issue.title}
                       </h4>
 
                       {/* Project */}
                       {issue.projectId && (
-                        <div className="flex items-center gap-1 text-[10px] text-text-muted mb-1.5 font-normal">
-                          <FolderKanban className="w-2.5 h-2.5 text-accent" />
-                          <span className="truncate max-w-[130px]">{issue.projectId.name}</span>
+                        <div className="mb-2">
+                          <Pill className="px-1.5 py-0 text-[10px] font-normal text-text-secondary">
+                            <PillIndicator variant="accent" />
+                            <FolderKanban className="h-3 w-3 text-text-muted" />
+                            <span className="max-w-[140px] truncate">
+                              {issue.projectId.name}
+                            </span>
+                          </Pill>
                         </div>
                       )}
 
                       {/* Labels */}
                       {issue.labelIds && issue.labelIds.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-2">
+                        <div className="mb-2 flex flex-wrap gap-1">
                           {issue.labelIds.map((lbl) => (
                             <LabelBadge key={lbl.id || lbl._id} label={lbl} size="sm" />
                           ))}
@@ -151,45 +205,48 @@ export function IssueBoardView() {
                       )}
 
                       {/* Footer: Quick Status Switcher & Assignee */}
-                      <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2 text-[11px]">
                         <select
+                          aria-label={`Change status for ${issue.identifier || issue.title}`}
                           value={issue.status}
                           onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => handleStatusChange(e, issue.id || issue._id, e.target.value)}
-                          className="bg-transparent text-text-muted hover:text-text border-0 py-0.5 pl-0 pr-4 text-[10px] cursor-pointer focus:ring-0 focus:outline-none"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            handleStatusChange(e, issueId, e.target.value)
+                          }
+                          className="cursor-pointer border-0 bg-transparent py-0 pl-0 pr-4 text-[11px] text-text-muted transition-colors hover:text-text-primary focus:outline-none focus:ring-0"
                         >
                           {columns.map((c) => (
-                            <option key={c.name} value={c.name} className="bg-surface text-text">
+                            <option
+                              key={c.name}
+                              value={c.name}
+                              className="bg-surface text-text-primary"
+                            >
                               {c.name}
                             </option>
                           ))}
                         </select>
 
                         {assigneeName ? (
-                          <div
-                            title={`Assigned to ${assigneeName}`}
-                            className="w-5 h-5 rounded bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 tabular-nums"
-                          >
-                            {assigneeInitials}
-                          </div>
+                          <AvatarStack items={[assignee]} max={1} size="sm" />
                         ) : (
                           <span
                             title="Unassigned"
-                            className="text-text-muted/40 hover:text-text-muted transition-colors"
+                            className="text-text-muted/60"
                           >
-                            <UserIcon className="w-3.5 h-3.5" />
+                            <UserIcon className="h-3.5 w-3.5" />
                           </span>
                         )}
                       </div>
-                    </div>
+                    </KanbanCard>
                   );
                 })
               )}
-            </div>
-          </div>
+            </KanbanCards>
+          </KanbanBoard>
         );
       })}
-    </div>
+    </KanbanProvider>
   );
 }
 

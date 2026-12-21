@@ -27,6 +27,7 @@ import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
 import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
 import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
+import { Pill } from '../kibo-ui/index.js';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export function AppShell({
@@ -134,8 +135,10 @@ export function AppShell({
                     className="w-full flex items-center justify-between p-1.5 rounded-md hover:bg-surface-hover text-left transition-colors"
                   >
                     <div className="flex items-center gap-2.5 overflow-hidden">
-                      <div className="w-6 h-6 rounded bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
-                        <Orbit className="w-4 h-4" />
+                      <div className="w-6 h-6 rounded-md bg-background border border-border flex items-center justify-center text-text-primary font-mono text-[10px] font-medium tabular-nums shrink-0">
+                        {currentWorkspace?.name
+                          ? currentWorkspace.name.slice(0, 2).toUpperCase()
+                          : <Orbit className="w-3.5 h-3.5 text-accent" />}
                       </div>
                       <div className="truncate">
                         <div className="text-xs font-semibold text-text-primary truncate">
@@ -289,9 +292,9 @@ export function AppShell({
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </div>
                   {!sidebarCollapsed && item.count !== undefined && item.count > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-active text-text-muted font-mono tabular-nums">
+                    <Pill variant="accent" className="px-1.5 py-0 text-[10px] font-mono tabular-nums">
                       {item.count}
-                    </span>
+                    </Pill>
                   )}
                 </button>
               );
@@ -347,7 +350,7 @@ export function AppShell({
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
               >
-                <span className="w-5 text-[10px] font-mono text-text-secondary group-hover:text-text-primary px-0.5 py-0.5 rounded border border-border/50 bg-background/50 font-medium text-center shrink-0 tabular-nums">
+                <span className="min-w-6 h-5 px-1 text-[10px] font-mono text-text-secondary rounded-md border border-border bg-background font-medium flex items-center justify-center shrink-0 tabular-nums">
                   {team.key}
                 </span>
                 {!sidebarCollapsed && <span className="truncate">{team.name}</span>}

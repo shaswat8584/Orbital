@@ -13,6 +13,20 @@ import {
   AlertTriangle,
   X,
 } from 'lucide-react';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableEmpty,
+  Status,
+  StatusIndicator,
+  StatusLabel,
+  Pill,
+  AvatarStack,
+} from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useTeam } from './TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -214,10 +228,10 @@ export function TeamDetailView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <span className="px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 font-mono text-xs font-semibold tabular-nums">
+              <Pill className="font-mono tabular-nums text-xs bg-background text-text-primary">
                 {currentTeam.key}
-              </span>
-              <h1 className="text-xl font-semibold tracking-tight text-text-primary">
+              </Pill>
+              <h1 className="text-xl font-medium tracking-tight text-text-primary">
                 {currentTeam.name}
               </h1>
             </div>
@@ -226,10 +240,11 @@ export function TeamDetailView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-text-muted bg-surface-hover px-3 py-1.5 rounded-md border border-border">
-            <Users className="w-3.5 h-3.5 text-accent" />
-            <span><span className="font-mono tabular-nums">{currentTeam.memberCount || members.length}</span> team members</span>
-          </div>
+          <Pill className="text-xs bg-surface-hover px-3 py-1">
+            <Users className="w-3.5 h-3.5 text-text-muted" />
+            <span className="font-mono tabular-nums">{currentTeam.memberCount || members.length}</span>
+            <span>team members</span>
+          </Pill>
         </div>
 
         {/* Tab Navigation */}
@@ -399,35 +414,40 @@ export function TeamDetailView() {
           )}
 
           <form onSubmit={handleSaveStatuses} className="space-y-3">
-            <div className="divide-y divide-border border border-border rounded-lg overflow-hidden bg-background/50">
-              {statuses.map((status, index) => (
-                <div key={index} className="p-3 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-accent"></span>
-                    <div>
-                      <span className="text-xs font-mono text-text-muted">
-                        Category: {status.category}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 max-w-xs">
-                    <input
-                      type="text"
-                      required
-                      value={status.name}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setStatuses((prev) =>
-                          prev.map((s, i) => (i === index ? { ...s, name: val } : s))
-                        );
-                      }}
-                      className="w-full h-8 px-2.5 rounded bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Category</TableHead>
+                  <TableHead>Display name</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {statuses.map((status, index) => (
+                  <TableRow key={index}>
+                    <TableCell>
+                      <Status status={status.category || 'unstarted'}>
+                        <StatusIndicator />
+                        <StatusLabel className="font-mono text-[11px]">{status.category}</StatusLabel>
+                      </Status>
+                    </TableCell>
+                    <TableCell>
+                      <input
+                        type="text"
+                        required
+                        value={status.name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setStatuses((prev) =>
+                            prev.map((s, i) => (i === index ? { ...s, name: val } : s))
+                          );
+                        }}
+                        className="w-full max-w-xs h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
 
             <div className="pt-2">
               <button
@@ -494,55 +514,66 @@ export function TeamDetailView() {
           </div>
 
           {/* Members list */}
-          <div className="bg-surface border border-border rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-border text-xs font-medium text-text-secondary">
-              Assigned team members (<span className="font-mono tabular-nums">{members.length}</span>)
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-text-secondary">
+              <span>Assigned team members</span>
+              <Pill className="font-mono tabular-nums text-[11px] bg-surface">
+                {members.length}
+              </Pill>
             </div>
 
-            {membersLoading ? (
-              <div className="p-8 text-center text-xs text-text-muted flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-accent" />
-                <span>Loading team members...</span>
-              </div>
-            ) : members.length === 0 ? (
-              <div className="p-8 text-center text-xs text-text-muted">No members in this team yet.</div>
-            ) : (
-              <div className="divide-y divide-border">
-                {members.map((member) => (
-                  <div
-                    key={member.id}
-                    className="px-5 py-3 flex items-center justify-between hover:bg-surface-hover/50 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-surface border border-border flex items-center justify-center text-text-primary text-xs font-mono font-medium shrink-0 tabular-nums">
-                        {member.user?.name ? member.user.name.slice(0, 2).toUpperCase() : 'U'}
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-text-primary">
-                          {member.user?.name}
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Member</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {membersLoading ? (
+                  <TableEmpty colSpan={3}>
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                      <span>Loading team members...</span>
+                    </div>
+                  </TableEmpty>
+                ) : members.length === 0 ? (
+                  <TableEmpty colSpan={3}>No members in this team yet.</TableEmpty>
+                ) : (
+                  members.map((member) => (
+                    <TableRow key={member.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <AvatarStack items={[member.user || { name: 'User' }]} size="md" />
+                          <div>
+                            <div className="text-xs font-medium text-text-primary">
+                              {member.user?.name}
+                            </div>
+                            <div className="text-[11px] text-text-muted">{member.user?.email}</div>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-text-muted">{member.user?.email}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1 text-xs text-text-secondary bg-surface-active px-2.5 py-1 rounded border border-border capitalize">
-                        <Shield className="w-3 h-3 text-accent" />
-                        <span>{member.role}</span>
-                      </span>
-
-                      <button
-                        onClick={() => handleRemoveMember(member.user?.id)}
-                        className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
-                        title="Remove member"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                      </TableCell>
+                      <TableCell>
+                        <Pill className="capitalize bg-background">
+                          <Shield className="w-3 h-3 text-text-muted" />
+                          <span>{member.role}</span>
+                        </Pill>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <button
+                          onClick={() => handleRemoveMember(member.user?.id)}
+                          className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors inline-flex"
+                          title="Remove member"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { User, Moon, Sun, Monitor, Loader2, Check, AlertCircle } from 'lucide-react';
+import { User, Moon, Sun, Monitor, Loader2, Check } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
 
 export function UserProfileSettingsView() {
   const { user, updateProfile } = useAuth();
@@ -72,17 +73,17 @@ export function UserProfileSettingsView() {
         </div>
 
         {error && (
-          <div className="mb-4 p-2.5 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Status status="danger" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+            <StatusIndicator />
+            <StatusLabel>{error}</StatusLabel>
+          </Status>
         )}
 
         {success && (
-          <div className="mb-4 p-2.5 rounded-md bg-success/10 border border-success/20 text-xs text-success flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 shrink-0" />
-            <span>Your profile has been saved successfully.</span>
-          </div>
+          <Status status="completed" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+            <StatusIndicator />
+            <StatusLabel>Your profile has been saved successfully.</StatusLabel>
+          </Status>
         )}
 
         <form onSubmit={handleSave} className="space-y-5">
@@ -139,9 +140,12 @@ export function UserProfileSettingsView() {
 
           {/* Email Address (read-only) */}
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Email address
-            </label>
+            <div className="flex items-center gap-2 mb-1.5">
+              <label className="block text-xs font-medium text-text-secondary">
+                Email address
+              </label>
+              <Pill className="px-1.5 py-0 text-[10px]">Read-only</Pill>
+            </div>
             <input
               type="email"
               disabled

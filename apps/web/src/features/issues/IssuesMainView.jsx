@@ -14,6 +14,7 @@ import { useTeam } from '../teams/TeamContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
+import { Pill } from '../../components/kibo-ui/index.js';
 import { IssueListView } from './IssueListView.jsx';
 import { IssueBoardView } from './IssueBoardView.jsx';
 import { IssueCreateModal } from './IssueCreateModal.jsx';
@@ -165,17 +166,19 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
   return (
     <div className="space-y-4">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+      <div className="flex flex-col justify-between gap-3 border-b border-border pb-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm">
-            <CheckCircle2 className="w-4 h-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-accent">
+            <CheckCircle2 className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-medium text-text-primary tracking-tight">{getPageTitle()}</h1>
-              <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
+              <h1 className="text-lg font-medium tracking-tight text-text-primary">
+                {getPageTitle()}
+              </h1>
+              <Pill className="font-mono text-[11px] tabular-nums text-text-muted">
                 {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
-              </span>
+              </Pill>
             </div>
             <p className="text-xs text-text-muted">
               {scope === 'my-issues'
@@ -188,70 +191,74 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setLabelModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface hover:bg-surface-hover border border-border text-text text-xs font-medium transition-colors shadow-sm"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
           >
-            <Tag className="w-3.5 h-3.5 text-accent" />
+            <Tag className="h-3.5 w-3.5 text-text-muted" />
             <span>Labels</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
+            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="h-3.5 w-3.5" />
             <span>New issue</span>
           </button>
         </div>
       </div>
 
       {/* Filter and View Switcher Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface/30 p-2 rounded-lg border border-border">
+      <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-surface p-2 md:flex-row md:items-center">
         {/* Search & Select Filters */}
-        <div className="flex flex-wrap items-center gap-2 flex-1">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
           {/* Search Input */}
           <div className="relative min-w-[200px] max-w-xs flex-1">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter by title or ID..."
-              className="w-full pl-8 pr-7 py-1.5 bg-surface border border-border rounded-md text-xs text-text placeholder-text-muted/60 focus:outline-none focus:border-accent"
+              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-7 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted transition-colors hover:text-text-primary"
               >
-                <X className="w-3 h-3" />
+                <X className="h-3 w-3" />
               </button>
             )}
           </div>
 
           {/* Team Filter (when not scoped to a single team already) */}
           {scope !== 'team' && teams.length > 0 && (
-            <div className="flex items-center">
-              <select
-                value={teamFilter || ''}
-                onChange={(e) => setTeamFilter(e.target.value)}
-                className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
-              >
-                <option value="">All teams</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.key})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={teamFilter || ''}
+              onChange={(e) => setTeamFilter(e.target.value)}
+              aria-label="Filter by team"
+              className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
+            >
+              <option value="">All teams</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.key})
+                </option>
+              ))}
+            </select>
           )}
 
           {/* Priority Filter */}
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+            aria-label="Filter by priority"
+            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="">All priorities</option>
             <option value="urgent">Urgent</option>
@@ -265,7 +272,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+            aria-label="Filter by status"
+            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="">All statuses</option>
             <option value="Backlog">Backlog</option>
@@ -280,7 +288,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             <select
               value={labelFilter}
               onChange={(e) => setLabelFilter(e.target.value)}
-              className="bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+              aria-label="Filter by label"
+              className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
             >
               <option value="">All labels</option>
               {workspaceLabels.map((lbl) => (
@@ -294,17 +303,18 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           {/* Reset Filters button */}
           {hasActiveFilters && (
             <button
+              type="button"
               onClick={clearAllFilters}
-              className="text-xs text-text-muted hover:text-accent flex items-center gap-1 px-2 py-1 rounded hover:bg-surface transition-colors"
+              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
             >
-              <X className="w-3 h-3" />
+              <X className="h-3 w-3" />
               <span>Clear</span>
             </button>
           )}
         </div>
 
         {/* Views & Switcher */}
-        <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
+        <div className="flex shrink-0 items-center gap-2 self-start md:self-auto">
           <SavedViewSelector
             currentFilters={{
               priority: priorityFilter || undefined,
@@ -323,37 +333,37 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           />
 
           {/* View Switcher: List vs Board */}
-          <div className="flex items-center bg-surface border border-border rounded-md p-0.5 shrink-0">
-          <button
-            onClick={() => setViewMode('list')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              viewMode === 'list'
-                ? 'bg-surface-active text-text-primary border border-border/60 shadow-sm'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <List className="w-3.5 h-3.5" />
-            <span>List</span>
-          </button>
-          <button
-            onClick={() => setViewMode('board')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              viewMode === 'board'
-                ? 'bg-surface-active text-text-primary border border-border/60 shadow-sm'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Board</span>
-          </button>
+          <div className="flex shrink-0 items-center rounded-md border border-border bg-background p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-surface-active text-text-primary'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('board')}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                viewMode === 'board'
+                  ? 'bg-surface-active text-text-primary'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Board</span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div>
-        {viewMode === 'list' ? <IssueListView /> : <IssueBoardView />}
-      </div>
+      <div>{viewMode === 'list' ? <IssueListView /> : <IssueBoardView />}</div>
 
       {/* Modals */}
       <IssueCreateModal

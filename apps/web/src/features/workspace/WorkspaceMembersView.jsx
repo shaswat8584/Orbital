@@ -13,6 +13,21 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableEmpty,
+  Status,
+  StatusIndicator,
+  StatusLabel,
+  Pill,
+  AvatarStack,
+  SnippetCopyButton,
+} from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
@@ -199,8 +214,8 @@ export function WorkspaceMembersView() {
     <div className="max-w-4xl space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
-            Workspace Members
+          <h1 className="text-xl font-medium tracking-tight text-text-primary">
+            Workspace members
           </h1>
           <p className="text-xs text-text-secondary mt-1">
             Manage who has access to {currentWorkspace?.name} and their administrative roles.
@@ -214,10 +229,10 @@ export function WorkspaceMembersView() {
               setInviteToken(null);
               setInviteError(null);
             }}
-            className="h-9 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm self-start sm:self-auto"
+            className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors self-start sm:self-auto"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>Invite Member</span>
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Invite member</span>
           </button>
         )}
       </div>
@@ -236,14 +251,14 @@ export function WorkspaceMembersView() {
         </div>
       )}
 
-      <div className="bg-surface border border-border rounded-lg overflow-hidden">
+      <div className="space-y-3">
         {/* Header Toolbar & Search */}
-        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-3 bg-surface border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent" />
-            <span className="text-xs font-medium text-text-primary">
-              {members.length} {members.length === 1 ? 'Member' : 'Members'}
-            </span>
+            <Users className="w-4 h-4 text-text-muted" />
+            <Pill className="font-mono tabular-nums bg-background">
+              {members.length} {members.length === 1 ? 'member' : 'members'}
+            </Pill>
           </div>
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
@@ -258,116 +273,112 @@ export function WorkspaceMembersView() {
         </div>
 
         {/* Member Table */}
-        {loading || (wsLoading && !currentWorkspace) ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-text-muted">
-            <Loader2 className="w-5 h-5 animate-spin text-accent" />
-            <span className="text-xs">Loading members...</span>
-          </div>
-        ) : !currentWorkspace ? (
-          <div className="py-12 text-center text-xs text-text-muted">
-            No active workspace selected.
-          </div>
-        ) : filteredMembers.length === 0 ? (
-          <div className="py-12 text-center text-xs text-text-muted">
-            No members matching your search.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border text-[11px] font-medium text-text-secondary bg-surface-hover/30">
-                  <th className="py-2.5 px-4">Member</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4">Role</th>
-                  <th className="py-2.5 px-4">Joined</th>
-                  {isOwnerOrAdmin && <th className="py-2.5 px-4 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-xs">
-                {filteredMembers.map((m) => {
-                  const u = m.user || {};
-                  const isCurrentOwner = m.role === 'owner';
-                  const initials = (u.name || u.email || 'M')
-                    .substring(0, 2)
-                    .toUpperCase();
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Member</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead>Joined</TableHead>
+              {isOwnerOrAdmin && <TableHead className="text-right">Actions</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading || (wsLoading && !currentWorkspace) ? (
+              <TableEmpty colSpan={isOwnerOrAdmin ? 5 : 4}>
+                <div className="flex flex-col items-center gap-2">
+                  <Loader2 className="w-5 h-5 animate-spin text-accent" />
+                  <span>Loading members...</span>
+                </div>
+              </TableEmpty>
+            ) : !currentWorkspace ? (
+              <TableEmpty colSpan={isOwnerOrAdmin ? 5 : 4}>
+                No active workspace selected.
+              </TableEmpty>
+            ) : filteredMembers.length === 0 ? (
+              <TableEmpty colSpan={isOwnerOrAdmin ? 5 : 4}>
+                No members matching your search.
+              </TableEmpty>
+            ) : (
+              filteredMembers.map((m) => {
+                const u = m.user || {};
+                const isCurrentOwner = m.role === 'owner';
 
-                  return (
-                    <tr key={m.id} className="hover:bg-surface-hover/50 transition-colors">
-                      {/* Name & Avatar */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          {u.avatarUrl ? (
-                            <img
-                              src={u.avatarUrl}
-                              alt={u.name || u.email}
-                              className="w-7 h-7 rounded-full object-cover border border-border bg-surface-hover"
-                            />
-                          ) : (
-                            <div className="w-7 h-7 rounded-md bg-surface border border-border flex items-center justify-center text-xs font-mono font-medium text-text-primary shrink-0 tabular-nums">
-                              {initials}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-medium text-text-primary truncate">
-                              {u.name || 'Invited user'}
-                            </div>
-                            <div className="text-[11px] text-text-muted truncate">
-                              {u.email}
-                            </div>
+                return (
+                  <TableRow key={m.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <AvatarStack
+                          items={[{ id: m.id, name: u.name || u.email || 'Member', avatarUrl: u.avatarUrl }]}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-medium text-text-primary truncate">
+                            {u.name || 'Invited user'}
+                          </div>
+                          <div className="text-[11px] text-text-muted truncate">
+                            {u.email}
                           </div>
                         </div>
-                      </td>
+                      </div>
+                    </TableCell>
 
-                      {/* Status */}
-                      <td className="py-3 px-4">
+                    <TableCell>
+                      {m.status === 'invited' ? (
+                        <Status status="warning">
+                          <StatusIndicator />
+                          <StatusLabel>Pending invite</StatusLabel>
+                        </Status>
+                      ) : (
+                        <Status status="online">
+                          <StatusIndicator />
+                          <StatusLabel className="capitalize">{m.status}</StatusLabel>
+                        </Status>
+                      )}
+                    </TableCell>
+
+                    <TableCell>
+                      {isOwnerOrAdmin && !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
+                        <select
+                          value={m.role}
+                          onChange={(e) => handleRoleChange(m.id, e.target.value)}
+                          className="h-7 px-2 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                        >
+                          <option value="member">Member</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      ) : (
+                        <Pill className="capitalize bg-background">
+                          {isCurrentOwner && <Shield className="w-3 h-3 text-accent" />}
+                          <span>{m.role}</span>
+                        </Pill>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="text-text-muted text-[11px] font-mono tabular-nums whitespace-nowrap">
+                      {m.createdAt
+                        ? new Date(m.createdAt).toLocaleDateString(undefined, {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                        : '—'}
+                    </TableCell>
+
+                    {isOwnerOrAdmin && (
+                      <TableCell className="text-right">
                         {m.status === 'invited' ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            <span>Pending invite</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-success/15 text-success border border-success/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-success" />
-                            <span className="capitalize">{m.status}</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Role */}
-                      <td className="py-3 px-4">
-                        {isOwnerOrAdmin && !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
-                          <select
-                            value={m.role}
-                            onChange={(e) => handleRoleChange(m.id, e.target.value)}
-                            className="h-7 px-2 rounded bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
-                          >
-                            <option value="member">Member</option>
-                            <option value="admin">Admin</option>
-                          </select>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-xs text-text-primary capitalize">
-                            {isCurrentOwner && <Shield className="w-3.5 h-3.5 text-accent" />}
-                            <span>{m.role}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Joined Date */}
-                      <td className="py-3 px-4 text-text-muted text-[11px] font-mono tabular-nums">
-                        {m.createdAt
-                          ? new Date(m.createdAt).toLocaleDateString(undefined, {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                            })
-                          : '—'}
-                      </td>
-
-                      {/* Actions */}
-                      {isOwnerOrAdmin && (
-                        <td className="py-3 px-4 text-right">
-                          {m.status === 'invited' ? (
-                            <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1">
+                            {m.invitationToken ? (
+                              <SnippetCopyButton
+                                value={`${window.location.origin}/invite/${m.invitationToken}`}
+                                label="Copy"
+                                onCopy={() => {
+                                  setSuccess('Invitation link copied to clipboard');
+                                  setTimeout(() => setSuccess(null), 3000);
+                                }}
+                              />
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => handleCopyInviteLink(m)}
@@ -381,54 +392,54 @@ export function WorkspaceMembersView() {
                                   <Copy className="w-4 h-4" />
                                 )}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleResendInvite(m.id)}
-                                disabled={resendingId === m.id}
-                                title="Resend invitation link"
-                                aria-label={`Resend invitation to ${u.email || 'user'}`}
-                                className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors disabled:opacity-50"
-                              >
-                                <RefreshCw
-                                  className={`w-4 h-4 ${
-                                    resendingId === m.id ? 'animate-spin text-accent' : ''
-                                  }`}
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setMemberToRemove(m)}
-                                title="Revoke invitation"
-                                aria-label={`Revoke invitation for ${u.email || 'user'}`}
-                                className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleResendInvite(m.id)}
+                              disabled={resendingId === m.id}
+                              title="Resend invitation link"
+                              aria-label={`Resend invitation to ${u.email || 'user'}`}
+                              className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-4 h-4 ${
+                                  resendingId === m.id ? 'animate-spin text-accent' : ''
+                                }`}
+                              />
+                            </button>
                             <button
                               type="button"
                               onClick={() => setMemberToRemove(m)}
-                              title="Remove member"
-                              aria-label={`Remove ${u.name || u.email}`}
+                              title="Revoke invitation"
+                              aria-label={`Revoke invitation for ${u.email || 'user'}`}
                               className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          ) : (
-                            <span className="text-[11px] text-text-muted italic select-none">
-                              {isCurrentOwner ? 'Workspace Owner' : ''}
-                            </span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                          </div>
+                        ) : !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
+                          <button
+                            type="button"
+                            onClick={() => setMemberToRemove(m)}
+                            title="Remove member"
+                            aria-label={`Remove ${u.name || u.email}`}
+                            className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors inline-flex"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-text-muted select-none">
+                            {isCurrentOwner ? 'Workspace owner' : ''}
+                          </span>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
       </div>
 
       {/* Invite Member Modal */}
@@ -478,16 +489,12 @@ export function WorkspaceMembersView() {
                       type="text"
                       readOnly
                       value={`${window.location.origin}/invite/${inviteToken}`}
-                      className="w-full h-8 px-2.5 rounded bg-background border border-border text-xs text-text-primary font-mono select-all"
+                      className="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary font-mono select-all"
                     />
-                    <button
-                      type="button"
-                      onClick={() => copyInviteLink(inviteToken)}
-                      className="h-8 px-3 rounded bg-accent/20 hover:bg-accent/30 text-accent text-xs font-medium flex items-center gap-1 shrink-0 transition-colors"
-                    >
-                      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copied ? 'Copied' : 'Copy'}</span>
-                    </button>
+                    <SnippetCopyButton
+                      value={`${window.location.origin}/invite/${inviteToken}`}
+                      label="Copy"
+                    />
                   </div>
                 </div>
                 <div className="pt-2 flex justify-end">

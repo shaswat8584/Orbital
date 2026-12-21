@@ -4,11 +4,30 @@ import {
   Plus,
   Search,
   Calendar,
-  User,
   ArrowRight,
-  TrendingUp,
 } from 'lucide-react';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableEmpty,
+  Status,
+  StatusIndicator,
+  StatusLabel,
+  Pill,
+  AvatarStack,
+} from '../../components/kibo-ui/index.js';
 import { PROJECT_STATUS_OPTIONS } from './ProjectModal.jsx';
+
+const PROJECT_STATUS_MAP = {
+  planned: { status: 'planned', label: 'Planned' },
+  in_progress: { status: 'in_progress', label: 'In progress' },
+  completed: { status: 'completed', label: 'Completed' },
+  canceled: { status: 'canceled', label: 'Canceled' },
+};
 
 export function ProjectListView({
   projects = [],
@@ -23,7 +42,6 @@ export function ProjectListView({
   onOpenProject,
   onNewProject,
 }) {
-  // Filter projects client-side if needed or display provided list
   const filteredProjects = projects.filter((p) => {
     if (selectedTeamId && (p.teamId?.id || p.teamId?._id || p.teamId) !== selectedTeamId) {
       return false;
@@ -53,7 +71,7 @@ export function ProjectListView({
 
         <button
           onClick={onNewProject}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New project</span>
@@ -62,7 +80,6 @@ export function ProjectListView({
 
       {/* Filter and Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-2 rounded-lg bg-surface border border-border">
-        {/* Search */}
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
           <input
@@ -70,16 +87,15 @@ export function ProjectListView({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search projects by name..."
-            className="w-full h-8 pl-8 pr-3 rounded bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+            className="w-full h-8 pl-8 pr-3 rounded-md bg-background border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
         </div>
 
-        {/* Team Filter */}
         <div className="flex items-center gap-2">
           <select
             value={selectedTeamId}
             onChange={(e) => onSelectTeamId(e.target.value)}
-            className="h-8 px-2.5 rounded bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
+            className="h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
           >
             <option value="">All teams</option>
             {teams.map((t) => (
@@ -89,11 +105,10 @@ export function ProjectListView({
             ))}
           </select>
 
-          {/* Status Filter */}
           <select
             value={selectedStatus}
             onChange={(e) => onSelectStatus(e.target.value)}
-            className="h-8 px-2.5 rounded bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
+            className="h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-secondary focus:outline-none focus:border-accent"
           >
             <option value="">All statuses</option>
             {PROJECT_STATUS_OPTIONS.map((opt) => (
@@ -105,147 +120,151 @@ export function ProjectListView({
         </div>
       </div>
 
-      {/* Projects Grid / List */}
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="p-5 rounded-xl bg-surface/50 border border-border animate-pulse space-y-3"
-            >
-              <div className="h-4 bg-surface-hover rounded w-2/3" />
-              <div className="h-3 bg-surface-hover rounded w-5/6" />
-              <div className="h-2 bg-surface-hover rounded w-full mt-4" />
-            </div>
-          ))}
-        </div>
-      ) : filteredProjects.length === 0 ? (
-        <div className="border border-dashed border-border rounded-xl p-12 text-center bg-surface/30">
-          <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent mx-auto mb-3">
-            <FolderKanban className="w-5 h-5" />
-          </div>
-          <h3 className="text-sm font-semibold text-text-primary">No projects found</h3>
-          <p className="text-xs text-text-muted max-w-sm mx-auto mt-1 mb-4">
-            {searchQuery || selectedTeamId || selectedStatus
-              ? 'No projects match your active search filters.'
-              : 'Create a project to bundle related issues into clear milestone targets.'}
-          </p>
-          <button
-            onClick={onNewProject}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create First Project</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredProjects.map((project) => {
-            const pId = project.id || project._id;
-            const stats = project.stats || {
-              totalIssues: 0,
-              completedIssues: 0,
-              progressPercentage: 0,
-            };
-            const statusConfig =
-              PROJECT_STATUS_OPTIONS.find((s) => s.value === project.status) || {
+      {/* Projects Table */}
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Project</TableHead>
+            <TableHead>Team</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Lead</TableHead>
+            <TableHead>Progress</TableHead>
+            <TableHead>Target</TableHead>
+            <TableHead className="w-8" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {loading ? (
+            [1, 2, 3, 4].map((n) => (
+              <TableRow key={n} className="hover:bg-transparent">
+                <TableCell colSpan={7}>
+                  <div className="h-4 bg-surface-hover rounded w-2/3 animate-pulse" />
+                </TableCell>
+              </TableRow>
+            ))
+          ) : filteredProjects.length === 0 ? (
+            <TableEmpty colSpan={7}>
+              <div className="flex flex-col items-center">
+                <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent mb-3">
+                  <FolderKanban className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-medium text-text-primary">No projects found</h3>
+                <p className="text-xs text-text-muted max-w-sm mt-1 mb-4">
+                  {searchQuery || selectedTeamId || selectedStatus
+                    ? 'No projects match your active search filters.'
+                    : 'Create a project to bundle related issues into clear milestone targets.'}
+                </p>
+                <button
+                  onClick={onNewProject}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create first project</span>
+                </button>
+              </div>
+            </TableEmpty>
+          ) : (
+            filteredProjects.map((project) => {
+              const pId = project.id || project._id;
+              const stats = project.stats || {
+                totalIssues: 0,
+                completedIssues: 0,
+                progressPercentage: 0,
+              };
+              const statusMeta = PROJECT_STATUS_MAP[project.status] || {
+                status: 'unstarted',
                 label: project.status,
-                color: '#8B7CFF',
               };
 
-            return (
-              <div
-                key={pId}
-                onClick={() => onOpenProject(pId)}
-                className="group relative p-5 rounded-xl bg-surface border border-border hover:border-accent/50 transition-colors cursor-pointer flex flex-col justify-between space-y-4"
-              >
-                <div>
-                  {/* Card Header: Title & Status */}
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-sm font-medium text-text-primary group-hover:text-accent transition-colors line-clamp-1">
+              return (
+                <TableRow
+                  key={pId}
+                  onClick={() => onOpenProject(pId)}
+                  className="group cursor-pointer"
+                >
+                  <TableCell className="min-w-[220px] max-w-[340px]">
+                    <div className="font-medium text-text-primary group-hover:text-accent transition-colors truncate">
                       {project.name}
-                    </h3>
-                    <span
-                      className="px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 capitalize"
-                      style={{
-                        borderColor: `${statusConfig.color}40`,
-                        backgroundColor: `${statusConfig.color}15`,
-                        color: statusConfig.color,
-                      }}
-                    >
-                      {statusConfig.label}
-                    </span>
-                  </div>
+                    </div>
+                    {project.description ? (
+                      <div className="text-[11px] text-text-muted truncate mt-0.5">
+                        {project.description}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-text-muted/60 truncate mt-0.5">
+                        No description provided
+                      </div>
+                    )}
+                  </TableCell>
 
-                  {/* Description */}
-                  {project.description ? (
-                    <p className="text-xs text-text-muted mt-1.5 line-clamp-2 leading-relaxed">
-                      {project.description}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-text-muted/60 mt-1.5">
-                      No description provided
-                    </p>
-                  )}
-                </div>
-
-                {/* Progress Bar & Issue Counters */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-text-muted flex items-center gap-1">
-                      <TrendingUp className="w-3 h-3 text-accent" />
-                      <span className="font-mono tabular-nums">{stats.completedIssues} of {stats.totalIssues} issues</span>
-                    </span>
-                    <span className="font-medium font-mono tabular-nums text-text-primary">
-                      {stats.progressPercentage}%
-                    </span>
-                  </div>
-
-                  <div className="h-1.5 w-full bg-background rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-accent rounded-full transition-[width] duration-300 ease-out"
-                      style={{ width: `${stats.progressPercentage}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Footer metadata */}
-                <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-text-muted">
-                  <div className="flex items-center gap-3">
-                    {/* Team */}
-                    <span className="px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[10px] text-text-secondary">
+                  <TableCell>
+                    <Pill className="font-mono tabular-nums text-[11px] bg-background">
                       {project.teamId?.key || 'Team'}
-                    </span>
+                    </Pill>
+                  </TableCell>
 
-                    {/* Owner */}
-                    {project.ownerId && (
-                      <span className="flex items-center gap-1 text-text-secondary truncate max-w-[120px]">
-                        <User className="w-3 h-3" />
-                        <span className="truncate">{project.ownerId.name}</span>
-                      </span>
-                    )}
+                  <TableCell>
+                    <Status status={statusMeta.status}>
+                      <StatusIndicator />
+                      <StatusLabel>{statusMeta.label}</StatusLabel>
+                    </Status>
+                  </TableCell>
 
-                    {/* Target Date */}
-                    {project.targetDate && (
-                      <span className="flex items-center gap-1 text-text-secondary">
-                        <Calendar className="w-3 h-3 text-text-muted" />
-                        <span className="font-mono tabular-nums">
-                          {new Date(project.targetDate).toLocaleDateString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                          })}
+                  <TableCell>
+                    {project.ownerId ? (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AvatarStack items={[project.ownerId]} size="sm" />
+                        <span className="text-text-secondary truncate max-w-[120px]">
+                          {project.ownerId.name}
                         </span>
-                      </span>
+                      </div>
+                    ) : (
+                      <span className="text-text-muted">Unassigned</span>
                     )}
-                  </div>
+                  </TableCell>
 
-                  <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent group-hover:translate-x-0.5 transition-[color,transform]" />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  <TableCell className="min-w-[180px]">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono tabular-nums text-text-muted">
+                          {stats.completedIssues} of {stats.totalIssues} issues
+                        </span>
+                        <Pill className="px-1.5 py-0 font-mono tabular-nums text-[11px] bg-background">
+                          {stats.progressPercentage}%
+                        </Pill>
+                      </div>
+                      <div className="h-1 w-full bg-background rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-accent rounded-full transition-[width] duration-300 ease-out"
+                          style={{ width: `${stats.progressPercentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <TableCell className="whitespace-nowrap">
+                    {project.targetDate ? (
+                      <span className="inline-flex items-center gap-1.5 text-text-secondary font-mono tabular-nums text-[11px]">
+                        <Calendar className="w-3.5 h-3.5 text-text-muted" />
+                        {new Date(project.targetDate).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                    ) : (
+                      <span className="text-text-muted font-mono tabular-nums">—</span>
+                    )}
+                  </TableCell>
+
+                  <TableCell className="text-right">
+                    <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-accent transition-colors inline-block" />
+                  </TableCell>
+                </TableRow>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { Pill, StatusIndicator } from '../../components/kibo-ui/index.js';
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
@@ -128,6 +129,8 @@ export function NotificationInboxModal({
     }
   };
 
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
   return (
     <div
       onClick={(e) => {
@@ -141,6 +144,11 @@ export function NotificationInboxModal({
           <div className="flex items-center gap-2">
             <Inbox className="w-4 h-4 text-text-secondary" />
             <h2 className="text-sm font-medium text-text-primary">Inbox</h2>
+            {unreadCount > 0 && (
+              <Pill variant="accent" className="px-1.5 py-0 text-[10px] font-mono tabular-nums">
+                {unreadCount} unread
+              </Pill>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -247,6 +255,9 @@ export function NotificationInboxModal({
                     )}
 
                     <div className="flex items-center gap-2 pt-0.5 text-[10px] text-text-muted">
+                      <Pill className="px-1.5 py-0 text-[10px]">
+                        {isComment ? 'Comment' : isAssign ? 'Assigned' : 'Update'}
+                      </Pill>
                       {item.actorId && (
                         <span>By {item.actorId.name || 'Team member'}</span>
                       )}
@@ -259,8 +270,11 @@ export function NotificationInboxModal({
                       type="button"
                       onClick={(e) => handleMarkAsRead(item, e)}
                       title="Mark as read"
-                      className="w-2 h-2 rounded-full bg-accent shrink-0 mt-1.5 transition-colors"
-                    />
+                      aria-label="Mark as read"
+                      className="p-1 rounded hover:bg-surface-active shrink-0 mt-1 transition-colors flex items-center justify-center"
+                    >
+                      <StatusIndicator className="h-2 w-2 bg-accent" />
+                    </button>
                   )}
                 </div>
               );

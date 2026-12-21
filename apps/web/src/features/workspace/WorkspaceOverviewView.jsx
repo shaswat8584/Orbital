@@ -14,6 +14,12 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import {
+  Status,
+  StatusIndicator,
+  StatusLabel,
+  Pill,
+} from '../../components/kibo-ui/index.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
@@ -62,9 +68,9 @@ export function WorkspaceOverviewView({ onNavigate }) {
             <Orbit className="w-6 h-6" />
           </div>
 
-          <span className="text-xs font-medium text-accent px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/20">
+          <Pill variant="accent" className="mb-2">
             Account ready
-          </span>
+          </Pill>
 
           <h1 className="text-2xl font-medium tracking-tight text-text-primary mt-2">
             Get started with Orbital
@@ -76,10 +82,10 @@ export function WorkspaceOverviewView({ onNavigate }) {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-6">
             <button
               onClick={() => setCreateModalOpen(true)}
-              className="w-full sm:w-auto h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="w-full sm:w-auto h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Create New Workspace</span>
+              <span>Create new workspace</span>
             </button>
             <button
               onClick={() => {
@@ -88,14 +94,14 @@ export function WorkspaceOverviewView({ onNavigate }) {
               }}
               className="w-full sm:w-auto h-9 px-4 rounded-md bg-surface hover:bg-surface-hover border border-border text-xs text-text-primary font-medium flex items-center justify-center gap-2 transition-colors"
             >
-              <Link className="w-4 h-4 text-accent" />
-              <span>Join with Invite Code</span>
+              <Link className="w-4 h-4 text-text-muted" />
+              <span>Join with invite code</span>
             </button>
             <button
               onClick={() => onNavigate('profile')}
               className="w-full sm:w-auto h-9 px-3 rounded-md bg-transparent hover:bg-surface-hover text-xs text-text-muted hover:text-text-primary transition-colors"
             >
-              My Profile & Preferences
+              My profile & preferences
             </button>
           </div>
         </div>
@@ -209,11 +215,13 @@ export function WorkspaceOverviewView({ onNavigate }) {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-text-primary flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-success"></span> Workspace active
-              </span>
-              <span className="text-border">•</span>
-              <span className="text-xs text-text-muted capitalize">Role: {currentWorkspace?.role}</span>
+              <Status status="online">
+                <StatusIndicator />
+                <StatusLabel>Workspace active</StatusLabel>
+              </Status>
+              <Pill className="capitalize bg-background">
+                Role: {currentWorkspace?.role}
+              </Pill>
             </div>
             <h1 className="text-2xl font-medium tracking-tight text-text-primary">
               {currentWorkspace?.name}
@@ -260,7 +268,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">
             <span>Core workflow</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:text-accent transition-colors" />
           </div>
         </div>
 
@@ -269,10 +277,10 @@ export function WorkspaceOverviewView({ onNavigate }) {
           className="bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
           <div>
-            <div className="w-8 h-8 rounded-md bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-3">
+            <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <FolderKanban className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">
+            <h3 className="text-sm font-medium text-text-primary group-hover:text-accent transition-colors">
               Projects
             </h3>
             <p className="text-xs text-text-muted mt-1">
@@ -281,7 +289,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">
             <span>Initiatives</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:text-accent transition-colors" />
           </div>
         </div>
 
@@ -290,10 +298,10 @@ export function WorkspaceOverviewView({ onNavigate }) {
           className="bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
           <div>
-            <div className="w-8 h-8 rounded-md bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-3">
+            <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <Shield className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">
+            <h3 className="text-sm font-medium text-text-primary group-hover:text-accent transition-colors">
               Access & roles
             </h3>
             <p className="text-xs text-text-muted mt-1">
@@ -302,7 +310,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           </div>
           <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-secondary">
             <span>Members & permissions</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 group-hover:text-accent transition-colors" />
           </div>
         </div>
       </div>
@@ -313,23 +321,29 @@ export function WorkspaceOverviewView({ onNavigate }) {
           Workspace details
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="bg-background/50 border border-border rounded p-3">
+          <div className="bg-background/50 border border-border rounded-md p-3">
             <div className="text-text-muted">Slug identifier</div>
-            <div className="font-mono text-text-primary font-medium mt-1">
-              {currentWorkspace?.slug}
+            <div className="mt-1.5">
+              <Pill className="font-mono tabular-nums bg-surface text-text-primary">
+                {currentWorkspace?.slug}
+              </Pill>
             </div>
           </div>
-          <div className="bg-background/50 border border-border rounded p-3">
+          <div className="bg-background/50 border border-border rounded-md p-3">
             <div className="text-text-muted">Membership role</div>
-            <div className="text-text-primary capitalize font-medium mt-1">
-              {currentWorkspace?.role}
+            <div className="mt-1.5">
+              <Pill className="capitalize bg-surface text-text-primary">
+                {currentWorkspace?.role}
+              </Pill>
             </div>
           </div>
-          <div className="bg-background/50 border border-border rounded p-3">
+          <div className="bg-background/50 border border-border rounded-md p-3">
             <div className="text-text-muted">Data isolation</div>
-            <div className="text-success font-medium mt-1 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-              Enforced by server
+            <div className="mt-1.5">
+              <Status status="online">
+                <StatusIndicator />
+                <StatusLabel>Enforced by server</StatusLabel>
+              </Status>
             </div>
           </div>
         </div>

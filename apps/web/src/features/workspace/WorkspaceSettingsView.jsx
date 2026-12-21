@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, Loader2, Check, AlertTriangle, Trash2, X } from 'lucide-react';
+import { Pill } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
@@ -94,7 +95,7 @@ export function WorkspaceSettingsView() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-text-primary">Workspace Settings</h1>
+        <h1 className="text-xl font-medium tracking-tight text-text-primary">Workspace settings</h1>
         <p className="text-xs text-text-secondary mt-1">
           Configure general identity and administrative policies for {currentWorkspace?.name}.
         </p>
@@ -102,8 +103,8 @@ export function WorkspaceSettingsView() {
 
       <div className="bg-surface border border-border rounded-lg p-6">
         <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
-          <Settings className="w-4 h-4 text-accent" />
-          <h2 className="text-sm font-semibold text-text-primary">General Information</h2>
+          <Settings className="w-4 h-4 text-text-muted" />
+          <h2 className="text-sm font-medium text-text-primary">General information</h2>
         </div>
 
         {error && (
@@ -161,9 +162,9 @@ export function WorkspaceSettingsView() {
             <label className="block text-xs font-medium text-text-secondary mb-1.5">
               Your role in workspace
             </label>
-            <div className="text-xs text-text-primary capitalize bg-surface-hover px-3 py-2 rounded-md border border-border inline-block">
+            <Pill className="capitalize bg-background text-text-primary">
               {currentWorkspace?.role || 'Member'}
-            </div>
+            </Pill>
             {!isOwnerOrAdmin && (
               <p className="text-[11px] text-text-muted mt-1">
                 Only workspace owners and administrators can modify workspace details.
@@ -197,7 +198,7 @@ export function WorkspaceSettingsView() {
         <div className="bg-surface border border-danger/30 rounded-lg p-6">
           <div className="flex items-center gap-2 mb-2">
             <AlertTriangle className="w-4 h-4 text-danger" />
-            <h2 className="text-sm font-medium text-danger">Danger Zone</h2>
+            <h2 className="text-sm font-medium text-danger">Danger zone</h2>
           </div>
           <p className="text-xs text-text-secondary leading-relaxed mb-4">
             Deleting this workspace is permanent. All teams, projects, issues, comments, labels, and member associations will be erased immediately.

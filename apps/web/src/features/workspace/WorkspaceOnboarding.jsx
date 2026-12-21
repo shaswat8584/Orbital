@@ -57,7 +57,7 @@ export function WorkspaceOnboarding({ onSkip }) {
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-6">
-          <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
+          <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
           <h1 className="text-lg font-medium tracking-tight text-text-primary">
@@ -69,7 +69,7 @@ export function WorkspaceOnboarding({ onSkip }) {
         </div>
 
         {/* Card */}
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-md space-y-4">
+        <div className="bg-surface border border-border rounded-xl p-6 shadow-xl space-y-4">
           {/* Mode Switcher Tabs */}
           <div className="grid grid-cols-2 gap-1 p-1 bg-background rounded-lg border border-border text-xs font-medium">
             <button
@@ -80,7 +80,7 @@ export function WorkspaceOnboarding({ onSkip }) {
               }}
               className={`py-1.5 rounded-md transition-colors flex items-center justify-center gap-1.5 ${
                 mode === 'create'
-                  ? 'bg-surface text-text-primary shadow-sm border border-border'
+                  ? 'bg-surface-active text-text-primary border border-border'
                   : 'text-text-muted hover:text-text-secondary'
               }`}
             >
@@ -95,7 +95,7 @@ export function WorkspaceOnboarding({ onSkip }) {
               }}
               className={`py-1.5 rounded-md transition-colors flex items-center justify-center gap-1.5 ${
                 mode === 'join'
-                  ? 'bg-surface text-text-primary shadow-sm border border-border'
+                  ? 'bg-surface-active text-text-primary border border-border'
                   : 'text-text-muted hover:text-text-secondary'
               }`}
             >

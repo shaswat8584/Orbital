@@ -15,6 +15,16 @@ import {
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { PriorityBadge } from '../issues/PriorityBadge.jsx';
+import { Pill, StatusIndicator } from '../../components/kibo-ui/index.js';
+
+function getStatusDotClass(status) {
+  const s = (status || '').toLowerCase();
+  if (s === 'done' || s === 'completed') return 'bg-success';
+  if (s === 'in_progress' || s === 'started' || s === 'active') return 'bg-accent';
+  if (s === 'paused' || s === 'at_risk' || s === 'in_review') return 'bg-warning';
+  if (s === 'cancelled' || s === 'canceled') return 'bg-danger';
+  return 'bg-text-muted';
+}
 
 export function CommandMenuOverlay({
   isOpen,
@@ -258,8 +268,11 @@ export function CommandMenuOverlay({
               {/* Issues Category */}
               {issueItems.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2 py-1 text-xs font-medium text-text-muted">
-                    Issues (<span className="font-mono tabular-nums">{issueItems.length}</span>)
+                  <div className="px-2 py-1 text-xs font-medium text-text-muted flex items-center gap-2">
+                    <span>Issues</span>
+                    <Pill className="px-1.5 py-0 text-[10px] font-mono tabular-nums">
+                      {issueItems.length}
+                    </Pill>
                   </div>
                   {issueItems.map((entry, idx) => {
                     const isSelected = selectedIndex === idx;
@@ -280,14 +293,15 @@ export function CommandMenuOverlay({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <PriorityBadge priority={issue.priority} showLabel={false} />
-                          <span className="font-mono text-[11px] text-text-muted shrink-0 tabular-nums">
+                          <span className="font-mono text-[11px] text-text-muted shrink-0 tabular-nums px-1.5 py-0.5 rounded border border-border bg-background">
                             {issue.identifier}
                           </span>
                           <span className="text-text-primary truncate">{issue.title}</span>
                         </div>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-surface border border-border text-text-muted capitalize shrink-0">
-                          {issue.status}
-                        </span>
+                        <Pill className="text-[10px] px-1.5 py-0 text-text-secondary capitalize shrink-0">
+                          <StatusIndicator className={getStatusDotClass(issue.status)} />
+                          <span>{issue.status?.replace('_', ' ')}</span>
+                        </Pill>
                       </div>
                     );
                   })}
@@ -297,8 +311,11 @@ export function CommandMenuOverlay({
               {/* Projects Category */}
               {projectItems.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2 py-1 text-xs font-medium text-text-muted">
-                    Projects (<span className="font-mono tabular-nums">{projectItems.length}</span>)
+                  <div className="px-2 py-1 text-xs font-medium text-text-muted flex items-center gap-2">
+                    <span>Projects</span>
+                    <Pill className="px-1.5 py-0 text-[10px] font-mono tabular-nums">
+                      {projectItems.length}
+                    </Pill>
                   </div>
                   {projectItems.map((entry, idx) => {
                     const globalIdx = issueItems.length + idx;
@@ -324,9 +341,10 @@ export function CommandMenuOverlay({
                             {project.name}
                           </span>
                         </div>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-surface border border-border text-text-muted capitalize shrink-0">
-                          {project.status?.replace('_', ' ')}
-                        </span>
+                        <Pill className="text-[10px] px-1.5 py-0 text-text-secondary capitalize shrink-0">
+                          <StatusIndicator className={getStatusDotClass(project.status)} />
+                          <span>{project.status?.replace('_', ' ')}</span>
+                        </Pill>
                       </div>
                     );
                   })}

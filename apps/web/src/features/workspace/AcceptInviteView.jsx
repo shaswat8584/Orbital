@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Orbit, Users, Check, AlertCircle, Loader2, ArrowRight, Building, Shield, UserCheck } from 'lucide-react';
+import { Pill } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from './WorkspaceContext.jsx';
@@ -82,9 +83,9 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
             <Orbit className="w-5 h-5 text-accent" />
           </div>
-          <span className="text-xs font-medium text-accent px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/20 mb-2">
+          <Pill variant="accent" className="mb-2">
             Workspace invitation
-          </span>
+          </Pill>
           <h1 className="text-xl font-medium tracking-tight text-text-primary text-center">
             {preview?.workspace?.name ? `Join ${preview.workspace.name}` : "Workspace invitation"}
           </h1>
@@ -130,9 +131,9 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                             {preview.workspace.name}
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border text-text-muted">
+                        <Pill className="font-mono tabular-nums text-[11px] bg-surface text-text-muted">
                           orbital.app/{preview.workspace.slug}
-                        </span>
+                        </Pill>
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-text-secondary pt-1.5 border-t border-border/50">
@@ -142,10 +143,10 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                             Invited by <strong className="text-text-primary">{preview.inviter?.name || preview.inviter?.email || 'Admin'}</strong>
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 capitalize font-medium text-accent">
-                          <Shield className="w-3 h-3" />
+                        <Pill className="capitalize bg-surface">
+                          <Shield className="w-3 h-3 text-accent" />
                           <span>{preview.role || 'member'}</span>
-                        </div>
+                        </Pill>
                       </div>
                     </div>
                   )}

@@ -6,6 +6,7 @@ import { UserProfileSettingsView } from '../profile/UserProfileSettingsView.jsx'
 import { WorkspaceSettingsView } from '../workspace/WorkspaceSettingsView.jsx';
 import { WorkspaceMembersView } from '../workspace/WorkspaceMembersView.jsx';
 import { ApiKeysSettingsView } from './ApiKeysSettingsView.jsx';
+import { Pill } from '../../components/kibo-ui/index.js';
 
 export function SettingsMainView({ initialTab }) {
   const navigate = useNavigate();
@@ -56,7 +57,7 @@ export function SettingsMainView({ initialTab }) {
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Top Navigation Tabs */}
-      <div className="border-b border-border">
+      <div className="border-b border-border flex items-center justify-between gap-4">
         <div className="flex items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -66,9 +67,9 @@ export function SettingsMainView({ initialTab }) {
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabClick(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap rounded-t-md ${
                   isActive
-                    ? 'border-accent text-text-primary bg-surface/60'
+                    ? 'border-accent text-text-primary bg-surface-active'
                     : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
               >
@@ -78,6 +79,11 @@ export function SettingsMainView({ initialTab }) {
             );
           })}
         </div>
+        {currentWorkspace?.role && (
+          <Pill className="hidden sm:inline-flex capitalize font-mono tabular-nums shrink-0 mb-1">
+            {currentWorkspace.role}
+          </Pill>
+        )}
       </div>
 
       {/* Tab Panels */}

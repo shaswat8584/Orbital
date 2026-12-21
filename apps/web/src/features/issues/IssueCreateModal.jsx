@@ -22,6 +22,9 @@ import { useTeam } from "../teams/TeamContext.jsx";
 import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
 import { LabelSelector } from "../labels/LabelSelector.jsx";
 import { LabelBadge } from "../labels/LabelBadge.jsx";
+import { StatusPill } from "./StatusPill.jsx";
+import { PriorityBadge } from "./PriorityBadge.jsx";
+import { Pill } from "../../components/kibo-ui/index.js";
 const RichDocumentEditor = React.lazy(() =>
   import("../../components/common/RichDocumentEditor.jsx")
 );
@@ -280,12 +283,14 @@ export function IssueCreateModal({
 
   const selectedTeam =
     teams.find((t) => (t.id || t._id) === selectedTeamId) || currentTeam;
+  const selectedStatusObj = availableStatuses.find((s) => s.name === status);
+  const selectedStatusCategory = selectedStatusObj?.category || "unstarted";
 
   return createPortal(
     <form
       onSubmit={handleSubmit}
       data-testid="issue-create-canvas"
-      className="fixed inset-0 z-50 flex flex-col bg-background text-text-primary overflow-hidden w-full h-full animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex h-full w-full flex-col overflow-hidden bg-background text-text-primary"
     >
       {/* Top Header Bar */}
       <div className="h-14 border-b border-border px-4 md:px-6 flex items-center justify-between shrink-0 bg-surface/70 backdrop-blur-md">
@@ -353,16 +358,16 @@ export function IssueCreateModal({
           <div className="max-w-4xl mx-auto w-full p-6 md:p-10 space-y-6">
             {/* Title Input */}
             <div>
-              <input
-                type="text"
-                required
-                autoFocus
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Issue title..."
-                aria-label="Issue title"
-                className="w-full text-3xl font-bold bg-transparent border-0 border-b border-transparent focus:border-border text-text-primary focus:outline-none py-1 placeholder:text-text-muted transition-colors leading-tight"
-              />
+            <input
+              type="text"
+              required
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Issue title..."
+              aria-label="Issue title"
+              className="w-full border-0 border-b border-transparent bg-transparent py-1 text-3xl font-semibold leading-tight text-text-primary transition-colors placeholder:text-text-muted focus:border-border focus:outline-none"
+            />
             </div>
 
             {/* Description Section with TipTap Live Document Editor */}
@@ -390,13 +395,20 @@ export function IssueCreateModal({
 
             {/* Team Picker */}
             <div className="space-y-2">
-              <label
-                htmlFor="issue-create-team-select"
-                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
-              >
-                <Users className="w-3.5 h-3.5 text-accent" />
-                <span>Team</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="issue-create-team-select"
+                  className="flex items-center gap-2 text-[11px] font-medium text-text-muted"
+                >
+                  <Users className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Team</span>
+                </label>
+                {selectedTeam?.key && (
+                  <Pill className="font-mono text-[10px] tabular-nums text-text-muted">
+                    {selectedTeam.key}
+                  </Pill>
+                )}
+              </div>
               <select
                 id="issue-create-team-select"
                 value={selectedTeamId}
@@ -423,13 +435,22 @@ export function IssueCreateModal({
 
             {/* Status Picker */}
             <div className="space-y-2">
-              <label
-                htmlFor="issue-create-status-select"
-                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
-              >
-                <CircleDot className="w-3.5 h-3.5 text-accent" />
-                <span>Status</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="issue-create-status-select"
+                  className="flex items-center gap-2 text-[11px] font-medium text-text-muted"
+                >
+                  <CircleDot className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Status</span>
+                </label>
+                {status && (
+                  <StatusPill
+                    status={status}
+                    category={selectedStatusCategory}
+                    size="sm"
+                  />
+                )}
+              </div>
               <select
                 id="issue-create-status-select"
                 value={status}
@@ -450,13 +471,16 @@ export function IssueCreateModal({
 
             {/* Priority Picker */}
             <div className="space-y-2">
-              <label
-                htmlFor="issue-create-priority-select"
-                className="text-text-muted text-[11px] font-medium flex items-center gap-2"
-              >
-                <Flag className="w-3.5 h-3.5 text-accent" />
-                <span>Priority</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="issue-create-priority-select"
+                  className="flex items-center gap-2 text-[11px] font-medium text-text-muted"
+                >
+                  <Flag className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Priority</span>
+                </label>
+                <PriorityBadge priority={priority} showLabel />
+              </div>
               <select
                 id="issue-create-priority-select"
                 value={priority}

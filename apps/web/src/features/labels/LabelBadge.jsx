@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { Pill, PillIndicator, PillButton } from '../../components/kibo-ui/index.js';
 
 export function LabelBadge({ label, onRemove, size = 'sm' }) {
   if (!label) return null;
@@ -8,35 +9,29 @@ export function LabelBadge({ label, onRemove, size = 'sm' }) {
   const isSmall = size === 'sm';
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded border transition-colors ${
-        isSmall ? 'text-[11px] px-2 py-0.5' : 'text-xs px-2.5 py-1'
-      }`}
+    <Pill
+      className={isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}
       style={{
-        backgroundColor: `${color}15`,
-        borderColor: `${color}35`,
-        color: color,
+        borderColor: `${color}45`,
+        color: '#E6E8EB',
       }}
     >
-      <span
-        className="w-1.5 h-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: color }}
-      />
-      <span className="truncate max-w-[120px]">{label.name}</span>
+      <PillIndicator color={color} />
+      <span className="max-w-[120px] truncate">{label.name}</span>
       {onRemove && (
-        <button
-          type="button"
+        <PillButton
           onClick={(e) => {
             e.stopPropagation();
             onRemove(label.id || label._id);
           }}
-          className="hover:opacity-75 transition-opacity -mr-0.5"
+          className="-mr-1 hover:text-text-primary"
           title={`Remove ${label.name}`}
+          aria-label={`Remove ${label.name}`}
         >
-          <X className="w-2.5 h-2.5" />
-        </button>
+          <X className="h-3 w-3" />
+        </PillButton>
       )}
-    </span>
+    </Pill>
   );
 }
 

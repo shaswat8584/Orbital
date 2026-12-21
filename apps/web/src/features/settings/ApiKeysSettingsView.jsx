@@ -1,6 +1,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Key, Plus, Trash2, Copy, Check, AlertCircle, Bot, Terminal, Cloud, Shield, Loader2, X } from 'lucide-react';
+import { Key, Plus, Trash2, AlertCircle, Bot, Terminal, Cloud, Shield, Loader2, X } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
+import {
+  Pill,
+  Status,
+  StatusIndicator,
+  StatusLabel,
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableEmpty,
+  Snippet,
+  SnippetHeader,
+  SnippetCopyButton,
+  SnippetContent,
+} from '../../components/kibo-ui/index.js';
 
 export function ApiKeysSettingsView() {
   const [keys, setKeys] = useState([]);
@@ -16,11 +33,9 @@ export function ApiKeysSettingsView() {
 
   // New key dialog (shown once upon creation)
   const [generatedKey, setGeneratedKey] = useState(null);
-  const [copiedKey, setCopiedKey] = useState(false);
 
   // Guide tab
   const [guideTab, setGuideTab] = useState('claude');
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   const fetchKeys = useCallback(async () => {
     setLoading(true);
@@ -73,19 +88,6 @@ export function ApiKeysSettingsView() {
       setKeys((prev) => prev.filter((k) => k.id !== id));
     } catch (err) {
       window.alert(err.message || 'Failed to revoke API key');
-    }
-  };
-
-  const handleCopy = (text, type = 'key') => {
-    if (window.navigator?.clipboard) {
-      window.navigator.clipboard.writeText(text);
-    }
-    if (type === 'key') {
-      setCopiedKey(true);
-      setTimeout(() => setCopiedKey(false), 2000);
-    } else {
-      setCopiedSnippet(true);
-      setTimeout(() => setCopiedSnippet(false), 2000);
     }
   };
 
@@ -157,54 +159,45 @@ export function ApiKeysSettingsView() {
 
       {/* One-time Key Generation Alert */}
       {generatedKey && (
-        <div className="bg-success/5 border border-success/30 rounded-xl p-5 space-y-3 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-success">
-              <Shield className="w-4 h-4" />
-              <span>Personal API key created</span>
-            </div>
+        <div className="bg-surface border border-success/30 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <Status status="online">
+              <StatusIndicator />
+              <StatusLabel>Personal API key created</StatusLabel>
+            </Status>
             <button
               type="button"
               onClick={() => setGeneratedKey(null)}
-              className="text-text-muted hover:text-text-primary p-1 rounded-md"
+              aria-label="Dismiss new key notice"
+              className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
           <p className="text-xs text-text-secondary">
             Make sure to copy your API key now. For your security,{' '}
-            <strong className="text-text-primary">it will never be displayed again.</strong>
+            <strong className="text-text-primary font-medium">it will never be displayed again.</strong>
           </p>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 px-3 py-2 bg-background border border-border rounded-md font-mono text-xs text-text-primary select-all overflow-x-auto">
-              {generatedKey}
-            </code>
-            <button
-              type="button"
-              onClick={() => handleCopy(generatedKey, 'key')}
-              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 shadow-sm"
-            >
-              {copiedKey ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
-          </div>
+          <Snippet>
+            <SnippetHeader>
+              <span className="flex items-center gap-1.5 font-mono text-[11px] text-text-muted">
+                <Shield className="w-3.5 h-3.5 text-success" />
+                <span>ORBITAL_API_KEY</span>
+              </span>
+              <SnippetCopyButton value={generatedKey} />
+            </SnippetHeader>
+            <SnippetContent className="select-all">{generatedKey}</SnippetContent>
+          </Snippet>
         </div>
       )}
 
       {/* Keys List */}
-      <div className="bg-surface border border-border rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-surface border border-border rounded-xl overflow-hidden">
         <div className="p-4 border-b border-border flex items-center justify-between">
           <h3 className="text-xs font-medium text-text-primary">Active API keys</h3>
-          <span className="text-xs text-text-muted font-mono tabular-nums">{Array.isArray(keys) ? keys.length : 0} key{Array.isArray(keys) && keys.length === 1 ? '' : 's'}</span>
+          <Pill className="font-mono tabular-nums">
+            {Array.isArray(keys) ? keys.length : 0} key{Array.isArray(keys) && keys.length === 1 ? '' : 's'}
+          </Pill>
         </div>
 
         {loading ? (
@@ -213,43 +206,51 @@ export function ApiKeysSettingsView() {
             <span>Loading API keys...</span>
           </div>
         ) : error ? (
-          <div className="p-6 text-center text-xs text-danger flex items-center justify-center gap-2">
-            <AlertCircle className="w-4 h-4" />
-            <span>{error}</span>
-          </div>
-        ) : (!Array.isArray(keys) || keys.length === 0) ? (
-          <div className="p-10 text-center space-y-2">
-            <Key className="w-8 h-8 text-text-muted mx-auto opacity-50" />
-            <p className="text-xs font-medium text-text-secondary">No API keys yet</p>
-            <p className="text-xs text-text-muted max-w-sm mx-auto">
-              Generate an API key to allow AI assistants and command-line scripts to interact with your Orbital workspaces.
-            </p>
+          <div className="p-6 flex items-center justify-center">
+            <Status status="danger" className="px-3 py-2 whitespace-normal">
+              <StatusIndicator />
+              <StatusLabel>{error}</StatusLabel>
+            </Status>
           </div>
         ) : (
-          <div className="divide-y divide-border overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-hover/50 text-text-muted font-medium">
-                <tr>
-                  <th className="py-2.5 px-4">Name</th>
-                  <th className="py-2.5 px-4">Key Token</th>
-                  <th className="py-2.5 px-4">Created</th>
-                  <th className="py-2.5 px-4">Last Used</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {keys.map((k) => (
-                  <tr key={k.id} className="hover:bg-surface-hover/30 transition-colors">
-                    <td className="py-3 px-4 font-medium text-text-primary">{k.name}</td>
-                    <td className="py-3 px-4 font-mono text-text-secondary">{k.keyPrefix}</td>
-                    <td className="py-3 px-4 text-text-muted">
+          <Table wrapperClassName="rounded-none border-0 bg-transparent">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Name</TableHead>
+                <TableHead>Key token</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!Array.isArray(keys) || keys.length === 0 ? (
+                <TableEmpty colSpan={5}>
+                  <div className="space-y-2">
+                    <Key className="w-6 h-6 text-text-muted mx-auto opacity-50" />
+                    <p className="text-xs font-medium text-text-secondary">No API keys yet</p>
+                    <p className="text-xs text-text-muted max-w-sm mx-auto">
+                      Generate an API key to allow AI assistants and command-line scripts to interact with your Orbital workspaces.
+                    </p>
+                  </div>
+                </TableEmpty>
+              ) : (
+                keys.map((k) => (
+                  <TableRow key={k.id}>
+                    <TableCell className="font-medium text-text-primary">{k.name}</TableCell>
+                    <TableCell>
+                      <span className="font-mono text-xs text-text-secondary tabular-nums px-1.5 py-0.5 rounded border border-border bg-background">
+                        {k.keyPrefix}
+                      </span>
+                    </TableCell>
+                    <TableCell className="font-mono tabular-nums text-text-muted">
                       {new Date(k.createdAt).toLocaleDateString(undefined, {
                         year: 'numeric',
                         month: 'short',
                         day: 'numeric',
                       })}
-                    </td>
-                    <td className="py-3 px-4 text-text-muted">
+                    </TableCell>
+                    <TableCell className="font-mono tabular-nums text-text-muted">
                       {k.lastUsedAt
                         ? new Date(k.lastUsedAt).toLocaleDateString(undefined, {
                             year: 'numeric',
@@ -259,27 +260,28 @@ export function ApiKeysSettingsView() {
                             minute: '2-digit',
                           })
                         : 'Never'}
-                    </td>
-                    <td className="py-3 px-4 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       <button
                         type="button"
                         onClick={() => handleRevoke(k.id, k.name)}
                         className="text-text-muted hover:text-danger p-1 rounded hover:bg-danger/10 transition-colors"
                         title="Revoke API key"
+                        aria-label={`Revoke API key ${k.name}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
       </div>
 
       {/* AI Assistant Setup Guide */}
-      <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+      <div className="bg-surface border border-border rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Terminal className="w-4 h-4 text-accent" />
           <h3 className="text-xs font-medium text-text-primary">AI client configuration</h3>
@@ -290,10 +292,10 @@ export function ApiKeysSettingsView() {
           <button
             type="button"
             onClick={() => setGuideTab('claude')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md font-medium transition-colors border ${
               guideTab === 'claude'
-                ? 'bg-accent/10 text-accent border border-accent/20'
-                : 'text-text-muted hover:text-text-secondary'
+                ? 'bg-surface-active text-text-primary border-border'
+                : 'border-transparent text-text-muted hover:text-text-secondary hover:bg-surface-hover'
             }`}
           >
             Claude Desktop
@@ -301,10 +303,10 @@ export function ApiKeysSettingsView() {
           <button
             type="button"
             onClick={() => setGuideTab('cursor')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md font-medium transition-colors border ${
               guideTab === 'cursor'
-                ? 'bg-accent/10 text-accent border border-accent/20'
-                : 'text-text-muted hover:text-text-secondary'
+                ? 'bg-surface-active text-text-primary border-border'
+                : 'border-transparent text-text-muted hover:text-text-secondary hover:bg-surface-hover'
             }`}
           >
             Cursor IDE
@@ -312,10 +314,10 @@ export function ApiKeysSettingsView() {
           <button
             type="button"
             onClick={() => setGuideTab('cloud')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md font-medium transition-colors border ${
               guideTab === 'cloud'
-                ? 'bg-accent/10 text-accent border border-accent/20'
-                : 'text-text-muted hover:text-text-secondary'
+                ? 'bg-surface-active text-text-primary border-border'
+                : 'border-transparent text-text-muted hover:text-text-secondary hover:bg-surface-hover'
             }`}
           >
             Remote SSE / Cloud Agents
@@ -328,19 +330,13 @@ export function ApiKeysSettingsView() {
             <p className="text-xs text-text-muted">
               Add the following to your <code className="text-text-primary font-mono">claude_desktop_config.json</code>:
             </p>
-            <div className="relative">
-              <pre className="p-3 rounded-lg bg-background border border-border font-mono text-xs text-text-primary overflow-x-auto">
-                {claudeConfig}
-              </pre>
-              <button
-                type="button"
-                onClick={() => handleCopy(claudeConfig, 'snippet')}
-                className="absolute top-2 right-2 h-7 px-2.5 rounded-md bg-surface border border-border hover:bg-surface-hover text-xs font-medium text-text-secondary hover:text-text-primary flex items-center gap-1 shadow-sm transition-colors"
-              >
-                {copiedSnippet ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedSnippet ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
+            <Snippet>
+              <SnippetHeader>
+                <span className="font-mono text-[11px] text-text-muted">claude_desktop_config.json</span>
+                <SnippetCopyButton value={claudeConfig} />
+              </SnippetHeader>
+              <SnippetContent>{claudeConfig}</SnippetContent>
+            </Snippet>
           </div>
         )}
 
@@ -349,49 +345,53 @@ export function ApiKeysSettingsView() {
             <p className="text-xs text-text-muted">
               Add the following to your project&apos;s <code className="text-text-primary font-mono">.cursor/mcp.json</code> or global Cursor settings:
             </p>
-            <div className="relative">
-              <pre className="p-3 rounded-lg bg-background border border-border font-mono text-xs text-text-primary overflow-x-auto">
-                {cursorConfig}
-              </pre>
-              <button
-                type="button"
-                onClick={() => handleCopy(cursorConfig, 'snippet')}
-                className="absolute top-2 right-2 h-7 px-2.5 rounded-md bg-surface border border-border hover:bg-surface-hover text-xs font-medium text-text-secondary hover:text-text-primary flex items-center gap-1 shadow-sm transition-colors"
-              >
-                {copiedSnippet ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedSnippet ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
+            <Snippet>
+              <SnippetHeader>
+                <span className="font-mono text-[11px] text-text-muted">.cursor/mcp.json</span>
+                <SnippetCopyButton value={cursorConfig} />
+              </SnippetHeader>
+              <SnippetContent>{cursorConfig}</SnippetContent>
+            </Snippet>
           </div>
         )}
 
         {guideTab === 'cloud' && (
           <div className="space-y-3 text-xs text-text-secondary">
-            <div className="p-3 rounded-lg bg-accent/5 border border-accent/20 flex items-start gap-2.5">
+            <div className="p-3 rounded-lg bg-background border border-border flex items-start gap-2.5">
               <Cloud className="w-4 h-4 text-accent shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium text-text-primary">Direct Server-Sent Events (SSE) Endpoint</p>
+                <p className="font-medium text-text-primary">Direct Server-Sent Events (SSE) endpoint</p>
                 <p className="text-text-muted mt-0.5">
                   Remote cloud AI assistants can connect directly to your hosted Orbital server using standard MCP SSE.
                 </p>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="text-text-muted font-medium">SSE Stream URL</label>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 p-2 bg-background border border-border rounded font-mono text-xs select-all">
-                  {window.location.origin.includes('localhost')
-                    ? 'http://localhost:5000/api/v1/mcp/sse'
-                    : `${window.location.origin}/api/v1/mcp/sse`}
-                </code>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-text-muted font-medium">Required HTTP Headers</label>
-              <code className="block p-2 bg-background border border-border rounded font-mono text-xs select-all">
+            <Snippet>
+              <SnippetHeader>
+                <span className="font-mono text-[11px] text-text-muted">SSE stream URL</span>
+                <SnippetCopyButton
+                  value={
+                    window.location.origin.includes('localhost')
+                      ? 'http://localhost:5000/api/v1/mcp/sse'
+                      : `${window.location.origin}/api/v1/mcp/sse`
+                  }
+                />
+              </SnippetHeader>
+              <SnippetContent className="select-all">
+                {window.location.origin.includes('localhost')
+                  ? 'http://localhost:5000/api/v1/mcp/sse'
+                  : `${window.location.origin}/api/v1/mcp/sse`}
+              </SnippetContent>
+            </Snippet>
+            <Snippet>
+              <SnippetHeader>
+                <span className="font-mono text-[11px] text-text-muted">Required HTTP header</span>
+                <SnippetCopyButton value="Authorization: Bearer orb_your_api_key_here" />
+              </SnippetHeader>
+              <SnippetContent className="select-all">
                 Authorization: Bearer orb_your_api_key_here
-              </code>
-            </div>
+              </SnippetContent>
+            </Snippet>
           </div>
         )}
       </div>

@@ -104,15 +104,15 @@ describe('SettingsMainView & Experience Settings', () => {
 
     // Click Workspace Details tab
     fireEvent.click(screen.getByText('Workspace Details'));
-    expect(screen.getByText('Workspace Settings')).toBeInTheDocument();
+    expect(screen.getByText('Workspace settings')).toBeInTheDocument();
     expect(screen.getByLabelText(/Workspace Name/i)).toHaveValue('Core Platform');
-    expect(screen.getByText('Danger Zone')).toBeInTheDocument();
+    expect(screen.getByText('Danger zone')).toBeInTheDocument();
 
     // Click Members & Access tab
     fireEvent.click(screen.getByText('Members & Access'));
     await waitFor(() => {
-      expect(screen.getByText('Workspace Members')).toBeInTheDocument();
-      expect(screen.getByText('Invite Member')).toBeInTheDocument();
+      expect(screen.getByText('Workspace members')).toBeInTheDocument();
+      expect(screen.getByText('Invite member')).toBeInTheDocument();
     });
 
     // Click API Keys & MCP tab
@@ -158,8 +158,8 @@ describe('SettingsMainView & Experience Settings', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Workspace Members')).toBeInTheDocument();
-      expect(screen.getByText('Invite Member')).toBeInTheDocument();
+      expect(screen.getByText('Workspace members')).toBeInTheDocument();
+      expect(screen.getByText('Invite member')).toBeInTheDocument();
     });
   });
 
@@ -171,7 +171,7 @@ describe('SettingsMainView & Experience Settings', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Workspace Members')).toBeInTheDocument();
+      expect(screen.getByText('Workspace members')).toBeInTheDocument();
     });
   });
 
@@ -182,7 +182,7 @@ describe('SettingsMainView & Experience Settings', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Workspace Settings')).toBeInTheDocument();
+    expect(screen.getByText('Workspace settings')).toBeInTheDocument();
     expect(screen.getByLabelText(/Workspace Name/i)).toHaveValue('Core Platform');
     expect(screen.getByLabelText(/Workspace Slug/i)).toHaveValue('core-platform');
   });

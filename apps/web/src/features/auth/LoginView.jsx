@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Orbit, Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "./AuthContext.jsx";
+import { Pill, Status, StatusIndicator, StatusLabel } from "../../components/kibo-ui/index.js";
 
 export function LoginView({ onSwitchToRegister, invitePreview }) {
   const { login, signInWithOAuth, resetPassword } = useAuth();
@@ -98,16 +99,22 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
           {viewMode === "forgotPassword" ? (
             <div>
               {resetError && (
-                <div className="mb-4 p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
-                  {resetError}
-                </div>
+                <Status status="danger" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+                  <StatusIndicator />
+                  <StatusLabel>{resetError}</StatusLabel>
+                </Status>
               )}
 
               {resetSent ? (
                 <div className="space-y-4">
-                  <div className="p-3 rounded-md bg-surface-active/50 border border-border text-xs">
-                    <p className="font-medium text-text-primary">Password reset instructions sent</p>
-                    <p className="text-[11px] text-text-muted mt-1">
+                  <div className="p-3 rounded-md bg-surface-active/50 border border-border text-xs space-y-2">
+                    <Status status="completed" className="bg-transparent border-0 p-0">
+                      <StatusIndicator />
+                      <StatusLabel className="font-medium text-text-primary">
+                        Password reset instructions sent
+                      </StatusLabel>
+                    </Status>
+                    <p className="text-[11px] text-text-muted">
                       If an account exists for{" "}
                       <span className="font-mono text-text-primary">{resetEmail}</span>, you will
                       receive an email with instructions to reset your password.
@@ -178,20 +185,21 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
           ) : (
             <div>
               {invitePreview?.workspace?.name && (
-                <div className="mb-4 p-3 rounded-md bg-accent/10 border border-accent/20 text-xs">
-                  <p className="font-semibold text-accent">
+                <div className="mb-4 p-3 rounded-md bg-surface-active/60 border border-border text-xs space-y-1.5">
+                  <Pill variant="accent" className="text-[11px]">
                     Invited to {invitePreview.workspace.name}
-                  </p>
-                  <p className="text-[11px] text-text-muted mt-0.5">
+                  </Pill>
+                  <p className="text-[11px] text-text-muted">
                     Sign in to your account to automatically join this workspace.
                   </p>
                 </div>
               )}
 
               {error && (
-                <div className="mb-4 p-3 rounded-md bg-danger/10 border border-danger/20 text-xs text-danger">
-                  {error}
-                </div>
+                <Status status="danger" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+                  <StatusIndicator />
+                  <StatusLabel>{error}</StatusLabel>
+                </Status>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">

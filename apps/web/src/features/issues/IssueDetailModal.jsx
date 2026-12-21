@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import {
   X,
   Trash2,
@@ -21,6 +21,9 @@ import { LabelSelector } from '../labels/LabelSelector.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
 import { AcceptanceCriteriaList } from './AcceptanceCriteriaList.jsx';
+import { StatusPill } from './StatusPill.jsx';
+import { PriorityBadge } from './PriorityBadge.jsx';
+import { AvatarStack, Pill } from '../../components/kibo-ui/index.js';
 const RichDocumentEditor = React.lazy(() =>
   import('../../components/common/RichDocumentEditor.jsx')
 );
@@ -67,6 +70,15 @@ export function IssueDetailModal({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [error, setError] = useState(null);
+  const copyTimerRef = useRef(null);
+  const saveTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   // Issues navigation list
   const issueList = issues && issues.length > 0 ? issues : (contextIssues || []);
@@ -164,7 +176,8 @@ export function IssueDetailModal({
         await updateIssue(issue.id, { [field]: value });
       }
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 2000);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setSaveSuccess(false), 2000);
     } catch (err) {
       setError(err.message || 'Failed to update field');
     } finally {
@@ -206,13 +219,25 @@ export function IssueDetailModal({
     if (window.navigator?.clipboard?.writeText) {
       window.navigator.clipboard.writeText(url);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
     }
   };
 
+  const selectedStatusObj = availableStatuses.find((s) => s.name === status);
+  const selectedStatusCategory =
+    selectedStatusObj?.category || issue.statusCategory || 'unstarted';
+  const selectedAssigneeMember = workspaceMembers.find(
+    (m) => (m.user?.id || m.id) === assigneeId
+  );
+  const selectedAssignee =
+    selectedAssigneeMember?.user ||
+    selectedAssigneeMember ||
+    (assigneeId ? issue.assigneeId || issue.assignee : null);
+
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-background text-text-primary overflow-hidden w-full h-full animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex h-full w-full flex-col overflow-hidden bg-background text-text-primary"
     >
       {/* Top Header Bar */}
       <div className="h-14 border-b border-border px-4 md:px-6 flex items-center justify-between shrink-0 bg-surface/70 backdrop-blur-md">
@@ -229,9 +254,9 @@ export function IssueDetailModal({
 
           {/* Identifier Badge & Copy Link */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="font-mono text-xs font-medium px-2 py-0.5 rounded border border-border bg-surface text-text-primary tabular-nums">
+            <Pill className="bg-surface font-mono text-xs font-medium tabular-nums text-text-primary">
               {issue.identifier}
-            </span>
+            </Pill>
             <button
               type="button"
               onClick={handleCopyLink}
@@ -384,10 +409,13 @@ export function IssueDetailModal({
 
             {/* Status Picker */}
             <div className="space-y-1.5">
-              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                <CircleDot className="w-3.5 h-3.5 text-accent" />
-                <span>Status</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                  <CircleDot className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Status</span>
+                </label>
+                <StatusPill status={status || 'Unstarted'} category={selectedStatusCategory} size="sm" />
+              </div>
               <select
                 value={status}
                 onChange={(e) => {
@@ -395,7 +423,7 @@ export function IssueDetailModal({
                   setStatus(val);
                   handleFieldUpdate('status', val);
                 }}
-                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 {availableStatuses.map((s) => (
                   <option key={s.name} value={s.name}>
@@ -407,10 +435,13 @@ export function IssueDetailModal({
 
             {/* Priority Picker */}
             <div className="space-y-1.5">
-              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                <Flag className="w-3.5 h-3.5 text-accent" />
-                <span>Priority</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                  <Flag className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Priority</span>
+                </label>
+                <PriorityBadge priority={priority} showLabel />
+              </div>
               <select
                 value={priority}
                 onChange={(e) => {
@@ -418,7 +449,7 @@ export function IssueDetailModal({
                   setPriority(val);
                   handleFieldUpdate('priority', val);
                 }}
-                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent capitalize"
+                className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="none">No priority</option>
                 <option value="low">Low</option>
@@ -430,10 +461,15 @@ export function IssueDetailModal({
 
             {/* Assignee Picker */}
             <div className="space-y-1.5">
-              <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-accent" />
-                <span>Assignee</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                  <User className="h-3.5 w-3.5 text-text-muted" />
+                  <span>Assignee</span>
+                </label>
+                {selectedAssignee && (
+                  <AvatarStack items={[selectedAssignee]} max={1} size="sm" />
+                )}
+              </div>
               <select
                 value={assigneeId}
                 onChange={(e) => {

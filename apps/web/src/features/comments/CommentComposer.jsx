@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Send, Loader2 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { PillAvatar } from '../../components/kibo-ui/index.js';
 
 export function CommentComposer({ issueId, onCommentAdded }) {
   const { user } = useAuth();
@@ -30,47 +31,40 @@ export function CommentComposer({ issueId, onCommentAdded }) {
     }
   };
 
-  const userInitials = user?.name
-    ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
-    : 'U';
-
   return (
     <form onSubmit={handleSubmit} className="space-y-2">
       {error && (
-        <div className="p-2 rounded bg-danger/10 border border-danger/20 text-xs text-danger">
+        <div className="rounded-md border border-danger/30 bg-danger/10 p-2 text-xs text-danger">
           {error}
         </div>
       )}
 
-      <div className="flex gap-2.5 items-start">
-        <div className="w-6 h-6 rounded-md bg-surface border border-border text-text-primary flex items-center justify-center text-[11px] font-mono font-medium shrink-0 mt-1 select-none tabular-nums">
-          {userInitials}
-        </div>
+      <div className="flex items-start gap-2.5">
+        <PillAvatar
+          src={user?.avatarUrl}
+          name={user?.name || 'User'}
+          className="mt-1 h-6 w-6 rounded-md text-[11px]"
+        />
 
-        <div className="flex-1 bg-surface border border-border focus-within:border-accent rounded-lg overflow-hidden transition-colors">
+        <div className="flex-1 overflow-hidden rounded-lg border border-border bg-surface transition-colors focus-within:border-accent">
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
             placeholder="Leave a comment..."
-            className="w-full p-2.5 bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none resize-none leading-relaxed"
+            className="w-full resize-none bg-transparent p-2.5 text-xs leading-relaxed text-text-primary placeholder:text-text-muted focus:outline-none"
           />
 
-          <div className="flex items-center justify-end px-2.5 py-1.5 border-t border-border bg-surface/50 text-xs">
+          <div className="flex items-center justify-end border-t border-border bg-background px-2.5 py-1.5 text-xs">
             <button
               type="submit"
               disabled={loading || !body.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-40"
             >
               {loading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Send className="w-3.5 h-3.5" />
+                <Send className="h-3.5 w-3.5" />
               )}
               <span>Comment</span>
             </button>
