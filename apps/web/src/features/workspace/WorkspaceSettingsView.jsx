@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Settings, Loader2, Check, AlertTriangle, Trash2, X } from 'lucide-react';
 import { Pill } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function WorkspaceSettingsView() {
+  const navigate = useNavigate();
   const { currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
   const [name, setName] = useState(currentWorkspace?.name || '');
   const [slug, setSlug] = useState(currentWorkspace?.slug || '');
@@ -45,7 +47,7 @@ export function WorkspaceSettingsView() {
       await fetchWorkspaces();
       const newSlug = updated?.workspace?.slug || updated?.slug;
       if (newSlug && newSlug !== currentWorkspace.slug) {
-        window.location.href = `/${newSlug}/settings`;
+        navigate(`/${newSlug}/settings`, { replace: true });
       }
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
@@ -68,7 +70,7 @@ export function WorkspaceSettingsView() {
       await api.delete(`/workspaces/${currentWorkspace.id}`);
       setIsDeleteModalOpen(false);
       await fetchWorkspaces();
-      window.location.reload();
+      navigate('/', { replace: true });
     } catch (err) {
       setDeleteError(err.message || 'Failed to delete workspace');
       setDeleting(false);

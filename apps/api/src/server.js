@@ -4,7 +4,7 @@ import { connectDB, disconnectDB } from './database/connection.js';
 
 async function startServer() {
   try {
-    // Connect to MongoDB
+    // Connect to PostgreSQL
     await connectDB();
 
     const server = app.listen(env.PORT, () => {

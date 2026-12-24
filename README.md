@@ -8,7 +8,7 @@
 
 - [PRD.md](./PRD.md) — Product Requirements Document (Goals, Non-Goals, Feature Specs)
 - [TECHNICAL_ARCHITECTURE.md](./TECHNICAL_ARCHITECTURE.md) — System Architecture, Modules, Security, and Conventions
-- [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) — MongoDB Schemas, Indexes, and Relational Rules
+- [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) — Historical schema design spec (see `apps/api/prisma/schema.prisma` for live PostgreSQL/Prisma schema)
 - [DESIGN.md](./DESIGN.md) — Design Tokens, Dark/Light Themes, Information Density, and Shortcuts
 - [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) — Step-by-Step Delivery Roadmap & Milestones
 
@@ -18,8 +18,9 @@
 
 - **Architecture:** Modular Monolith with `npm workspaces`
 - **Frontend (`apps/web`):** React 18, Vite, Tailwind CSS, Lucide React, TanStack Query, React Router, Zod
-- **Backend (`apps/api`):** Node.js, Express, MongoDB, Mongoose, Zod, Session Auth
-- **Testing:** Vitest, React Testing Library, Supertest, Playwright
+- **Backend (`apps/api`):** Node.js, Express, PostgreSQL, Prisma, Supabase Auth, Zod, Session/API-Key Auth
+- **MCP Server (`apps/mcp`):** Model Context Protocol server (`stdio` / `sse`) for AI agent integrations
+- **Testing:** Vitest, React Testing Library, Supertest (Playwright config present as a placeholder; `e2e/` directory not yet created)
 - **Language Constraint:** **JavaScript & JSX ONLY** (No TypeScript)
 
 ---
@@ -43,7 +44,7 @@ orbital/
 │   └── api/                     # Express REST API
 │       ├── src/
 │       │   ├── config/          # Centralized Zod environment validation
-│       │   ├── database/        # Mongoose database connection
+│       │   ├── database/        # Prisma PostgreSQL & Supabase clients
 │       │   ├── middleware/      # Error handlers, auth, security
 │       │   ├── app.js           # Express app setup & health routes
 │       │   └── server.js        # Server listener & graceful shutdown
@@ -53,7 +54,7 @@ orbital/
 ├── .env.example                 # Documented environment template
 ├── .gitignore
 ├── eslint.config.js             # Monorepo ESLint 9 configuration
-├── playwright.config.js         # Playwright E2E configuration
+├── playwright.config.js         # Playwright placeholder configuration (no e2e/ suite yet)
 ├── package.json                 # Monorepo workspace orchestration
 └── README.md
 ```
@@ -66,7 +67,8 @@ orbital/
 
 - **Node.js** >= 18 (Tested on v24.18.0)
 - **npm** >= 9
-- **MongoDB** running locally on port `27017` (or remote MongoDB URI)
+- **PostgreSQL** (Supabase Cloud or local PostgreSQL instance)
+- **Supabase project** (for authentication and database hosting)
 
 ### 2. Installation
 
@@ -91,12 +93,18 @@ Ensure your `.env` contains:
 NODE_ENV=development
 PORT=5000
 WEB_ORIGIN=http://localhost:5173
-MONGODB_URI=mongodb://127.0.0.1:27017/orbital
+DATABASE_URL=postgresql://postgres:password@localhost:5432/orbital?schema=public
+DIRECT_URL=postgresql://postgres:password@localhost:5432/orbital?schema=public
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 SESSION_SECRET=dev-secret-replace-with-a-random-32-char-string-in-production
 SESSION_COOKIE_NAME=orbital.sid
 
 # Frontend Configuration
 VITE_API_URL=http://localhost:5000/api/v1
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
 ### 4. Running the Development Servers
@@ -115,6 +123,9 @@ npm run dev:api
 
 # Start Web frontend only (http://localhost:5173)
 npm run dev:web
+
+# Start MCP server (stdio mode; requires ORBITAL_API_KEY)
+npm run mcp
 ```
 
 ---
@@ -132,6 +143,9 @@ npm run test:api
 
 # Run Web tests only (Component & rendering tests)
 npm run test:web
+
+# Run MCP server tests only
+npm run test:mcp
 
 # Run ESLint across the monorepo
 npm run lint

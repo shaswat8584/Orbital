@@ -97,7 +97,7 @@ export function registerOrbitalTools(server, client) {
     'List projects within an Orbital workspace with progress metrics and issue counts',
     {
       workspaceId: z.string().describe('The workspace ID'),
-      status: z.enum(['planned', 'in_progress', 'paused', 'completed', 'canceled']).optional().describe('Filter by project status'),
+      status: z.enum(['planned', 'in_progress', 'completed', 'canceled']).optional().describe('Filter by project status'),
       teamId: z.string().optional().describe('Filter by associated team ID'),
     },
     async ({ workspaceId, status, teamId }) => {
@@ -138,7 +138,7 @@ export function registerOrbitalTools(server, client) {
       name: z.string().describe('Project title/name'),
       description: z.string().optional().describe('Markdown project description'),
       teamId: z.string().optional().describe('Optional team to associate with this project'),
-      status: z.enum(['planned', 'in_progress', 'paused', 'completed', 'canceled']).optional().describe('Initial project status'),
+      status: z.enum(['planned', 'in_progress', 'completed', 'canceled']).optional().describe('Initial project status'),
       targetDate: z.string().optional().describe('Target delivery date (ISO string e.g. 2026-12-31)'),
     },
     async ({ workspaceId, ...data }) => {
@@ -165,7 +165,7 @@ export function registerOrbitalTools(server, client) {
       projectId: z.string().describe('The project ID to update'),
       name: z.string().optional().describe('Updated project name'),
       description: z.string().optional().describe('Updated description'),
-      status: z.enum(['planned', 'in_progress', 'paused', 'completed', 'canceled']).optional(),
+      status: z.enum(['planned', 'in_progress', 'completed', 'canceled']).optional(),
       targetDate: z.string().optional().describe('Target delivery date (ISO string)'),
     },
     async ({ projectId, ...updates }) => {
@@ -237,7 +237,7 @@ export function registerOrbitalTools(server, client) {
 
   server.tool(
     'orbital_get_issue',
-    'Get full issue details by MongoDB ObjectId or human identifier (e.g. ENG-42)',
+    'Get full issue details by UUID or human identifier (e.g. ENG-42)',
     {
       issueId: z.string().describe('The issue ID or human identifier like "ENG-42"'),
     },
@@ -271,6 +271,7 @@ export function registerOrbitalTools(server, client) {
       assigneeId: z.string().optional().describe('User ID to assign the issue to'),
       projectId: z.string().optional().describe('Project ID if associated with a project'),
       labelIds: z.array(z.string()).optional().describe('Array of label IDs'),
+      dueDate: z.string().optional().describe('Optional due date (ISO 8601 string)'),
     },
     async ({ workspaceId, ...data }) => {
       try {
@@ -306,6 +307,7 @@ export function registerOrbitalTools(server, client) {
       assigneeId: z.string().optional().nullable().describe('New assignee user ID or null to unassign'),
       projectId: z.string().optional().nullable().describe('New project ID or null to remove from project'),
       labelIds: z.array(z.string()).optional().describe('Updated array of label IDs'),
+      dueDate: z.string().optional().nullable().describe('Optional due date (ISO 8601 string) or null to clear'),
     },
     async ({ issueId, ...updates }) => {
       try {

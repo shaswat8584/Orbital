@@ -230,6 +230,48 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
     }
   }
 
+  // Reject or refresh an existing pending invitation instead of duplicating rows
+  // shortcut: check-then-insert can race under concurrent requests until a Postgres partial unique index is added on (workspace_id, email) WHERE status = 'pending'
+  const existingPending = await prisma.workspaceInvitation.findFirst({
+    where: {
+      workspaceId,
+      email: normalizedEmail,
+      status: 'pending',
+    },
+  });
+
+  if (existingPending) {
+    if (existingPending.expiresAt > new Date()) {
+      const error = new Error('A pending invitation already exists for this email address');
+      error.statusCode = 409;
+      error.code = 'INVITATION_ALREADY_EXISTS';
+      throw error;
+    }
+
+    const refreshedToken = crypto.randomBytes(32).toString('hex');
+    const refreshedExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const refreshed = await prisma.workspaceInvitation.update({
+      where: { id: existingPending.id },
+      data: {
+        role,
+        token: refreshedToken,
+        inviterId,
+        expiresAt: refreshedExpiry,
+      },
+    });
+
+    return {
+      membership: {
+        id: refreshed.id,
+        _id: refreshed.id,
+        role: refreshed.role,
+        status: 'invited',
+      },
+      invitationToken: refreshedToken,
+      user: { email: normalizedEmail, name: normalizedEmail.split('@')[0] },
+    };
+  }
+
   const rawToken = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 

@@ -91,17 +91,23 @@ export function ApiKeysSettingsView() {
     }
   };
 
+  const resolvedApiUrl = (
+    import.meta.env.VITE_API_URL ||
+    (window.location.origin.includes('localhost')
+      ? 'http://localhost:5000/api/v1'
+      : `${window.location.origin}/api/v1`)
+  ).replace(/\/$/, '');
+  const resolvedSseUrl = `${resolvedApiUrl}/mcp/sse`;
+
   const claudeConfig = JSON.stringify(
     {
       mcpServers: {
         orbital: {
           command: 'node',
-          args: ['d:/Orbital/apps/mcp/bin/orbital-mcp.js'],
+          args: ['<path-to-orbital>/apps/mcp/bin/orbital-mcp.js'],
           env: {
             ORBITAL_API_KEY: generatedKey || 'orb_your_api_key_here',
-            ORBITAL_API_URL: window.location.origin.includes('localhost')
-              ? 'http://localhost:5000/api/v1'
-              : `${window.location.origin}/api/v1`,
+            ORBITAL_API_URL: resolvedApiUrl,
           },
         },
       },
@@ -115,9 +121,10 @@ export function ApiKeysSettingsView() {
       mcpServers: {
         orbital: {
           command: 'node',
-          args: ['d:/Orbital/apps/mcp/bin/orbital-mcp.js'],
+          args: ['<path-to-orbital>/apps/mcp/bin/orbital-mcp.js'],
           env: {
             ORBITAL_API_KEY: generatedKey || 'orb_your_api_key_here',
+            ORBITAL_API_URL: resolvedApiUrl,
           },
         },
       },
@@ -369,18 +376,10 @@ export function ApiKeysSettingsView() {
             <Snippet>
               <SnippetHeader>
                 <span className="font-mono text-[11px] text-text-muted">SSE stream URL</span>
-                <SnippetCopyButton
-                  value={
-                    window.location.origin.includes('localhost')
-                      ? 'http://localhost:5000/api/v1/mcp/sse'
-                      : `${window.location.origin}/api/v1/mcp/sse`
-                  }
-                />
+                <SnippetCopyButton value={resolvedSseUrl} />
               </SnippetHeader>
               <SnippetContent className="select-all">
-                {window.location.origin.includes('localhost')
-                  ? 'http://localhost:5000/api/v1/mcp/sse'
-                  : `${window.location.origin}/api/v1/mcp/sse`}
+                {resolvedSseUrl}
               </SnippetContent>
             </Snippet>
             <Snippet>

@@ -120,6 +120,7 @@ describe('SettingsMainView & Experience Settings', () => {
     await waitFor(() => {
       expect(screen.getByText('Personal API Keys & MCP Integration')).toBeInTheDocument();
       expect(screen.getByText('Create new key')).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain('d:/Orbital');
     });
   });
 

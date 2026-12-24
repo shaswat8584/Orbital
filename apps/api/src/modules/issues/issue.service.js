@@ -16,9 +16,10 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     throw error;
   }
 
-  // Determine status and statusCategory
+  // Determine status, statusCategory, and statusId
   let targetStatus = data.status;
   let statusCategory = 'unstarted';
+  let statusId = null;
 
   if (targetStatus) {
     const matched = team.statuses.find(
@@ -34,11 +35,13 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     }
     targetStatus = matched.name;
     statusCategory = matched.category;
+    statusId = matched.id;
   } else {
     const defaultStatus =
       team.statuses.find((s) => s.category === 'unstarted') || team.statuses[0];
     targetStatus = defaultStatus ? defaultStatus.name : 'Todo';
     statusCategory = defaultStatus ? defaultStatus.category : 'unstarted';
+    statusId = defaultStatus ? defaultStatus.id : null;
   }
 
   // Validate assignee if provided
@@ -120,6 +123,7 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
         description: data.description || '',
         statusName: targetStatus,
         statusCategory,
+        statusId,
         priority: data.priority || 'none',
         creatorId,
         assigneeId: data.assigneeId || null,
@@ -333,6 +337,7 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
       const oldStatus = issue.statusName;
       data.statusName = matched.name;
       data.statusCategory = matched.category;
+      data.statusId = matched.id;
 
       if (matched.category === 'completed' && !issue.completedAt) {
         data.completedAt = new Date();

@@ -97,7 +97,7 @@ v1Router.get('/', (req, res) => {
   res.json({
     message: 'Orbital REST API v1',
     status: 'online',
-    documentation: 'See docs/TECHNICAL_ARCHITECTURE.md',
+    documentation: 'See TECHNICAL_ARCHITECTURE.md',
   });
 });
 

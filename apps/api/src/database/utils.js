@@ -20,12 +20,22 @@ export function serialize(record) {
   }
 
   // Workspace membership status compatibility
-  if (result.workspaceId && result.userId && result.status === undefined) {
+  if (
+    result.role !== undefined &&
+    result.workspaceId &&
+    result.userId &&
+    result.status === undefined
+  ) {
     result.status = 'active';
   }
 
   // User preferences compatibility
-  if (result.email && result.preferences === undefined) {
+  if (
+    result.email &&
+    result.name &&
+    !result.token &&
+    result.preferences === undefined
+  ) {
     result.preferences = { theme: 'dark' };
   }
 

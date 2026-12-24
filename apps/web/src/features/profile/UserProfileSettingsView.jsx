@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Moon, Sun, Monitor, Loader2, Check } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { applyTheme } from '../../lib/utils.js';
 import { Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
 
 export function UserProfileSettingsView() {
@@ -46,7 +47,7 @@ export function UserProfileSettingsView() {
 
   const handleSelectTheme = (selectedTheme) => {
     setTheme(selectedTheme);
-    document.documentElement.setAttribute('data-theme', selectedTheme === 'system' ? 'dark' : selectedTheme);
+    applyTheme(selectedTheme);
     localStorage.setItem('orbital-theme', selectedTheme);
   };
 

@@ -263,7 +263,33 @@ export async function requireIssueAccess(req, res, next) {
   }
 
   try {
-    const workspaceScope = req.params.workspaceId ? { workspaceId: req.params.workspaceId } : {};
+    let workspaceScope = {};
+    if (req.params.workspaceId) {
+      workspaceScope = { workspaceId: req.params.workspaceId };
+    } else if (!isUUID) {
+      const candidateWorkspaceId =
+        req.query?.workspaceId || req.headers?.['x-workspace-id'];
+      if (candidateWorkspaceId && isValidUUID(String(candidateWorkspaceId))) {
+        workspaceScope = { workspaceId: String(candidateWorkspaceId) };
+      } else {
+        const userMemberships = await prisma.workspaceMembership.findMany({
+          where: { userId: req.user.id },
+          select: { workspaceId: true },
+        });
+        const allowedWorkspaceIds = userMemberships.map((m) => m.workspaceId);
+        if (allowedWorkspaceIds.length === 0) {
+          return res.status(404).json({
+            error: {
+              code: 'NOT_FOUND',
+              message: 'Issue not found',
+              details: [],
+            },
+          });
+        }
+        workspaceScope = { workspaceId: { in: allowedWorkspaceIds } };
+      }
+    }
+
     const issue = isUUID
       ? await prisma.issue.findFirst({ where: { id: issueId, ...workspaceScope } })
       : await prisma.issue.findFirst({ where: { identifier: issueId.toUpperCase(), ...workspaceScope } });

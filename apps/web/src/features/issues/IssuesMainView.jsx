@@ -276,11 +276,14 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="">All statuses</option>
-            <option value="Backlog">Backlog</option>
-            <option value="Todo">Todo</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Done">Done</option>
-            <option value="Canceled">Canceled</option>
+            {(currentTeam?.statuses?.length > 0
+              ? currentTeam.statuses.map((s) => s.name)
+              : ['Backlog', 'Todo', 'In Progress', 'Done', 'Canceled']
+            ).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
 
           {/* Label Filter */}

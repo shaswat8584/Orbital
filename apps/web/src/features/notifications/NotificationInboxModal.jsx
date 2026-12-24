@@ -111,21 +111,40 @@ export function NotificationInboxModal({
     if (!notification.isRead) {
       await handleMarkAsRead(notification);
     }
-    if (notification.resourceType === 'issue' || notification.resourceType === 'comment') {
-      if (onOpenIssue) {
-        // Fetch or pass issue
-        try {
-          const issueRes = await api.get(`/issues/${notification.resourceId}`);
-          const issue = issueRes?.issue || issueRes?.data?.issue || (issueRes && !Array.isArray(issueRes) ? issueRes : null);
-          if (issue) {
-            onOpenIssue(issue);
-            onClose();
-          }
-        } catch {
-          // If comment resource, open parent issue or handle gracefully
-          onClose();
-        }
+    if (!onOpenIssue) return;
+
+    const isIssue =
+      notification.type?.startsWith('issue.') || notification.resourceType === 'issue';
+    const isComment =
+      notification.type?.startsWith('comment.') || notification.resourceType === 'comment';
+    const target = isIssue
+      ? notification.resourceId
+      : isComment
+      ? String(notification.title || '').match(/\b([A-Z][A-Z0-9]*-\d+)\b/)?.[1]
+      : null;
+
+    if (!target) {
+      if (isComment) onClose();
+      return;
+    }
+
+    const workspaceQuery = currentWorkspace?.id
+      ? `?workspaceId=${encodeURIComponent(currentWorkspace.id)}`
+      : '';
+
+    try {
+      const issueRes = await api.get(`/issues/${target}${workspaceQuery}`);
+      const issue =
+        issueRes?.issue ||
+        issueRes?.data?.issue ||
+        (issueRes && !Array.isArray(issueRes) ? issueRes : null);
+      if (issue) {
+        onOpenIssue(issue);
       }
+    } catch {
+      // Unable to resolve issue; close inbox gracefully
+    } finally {
+      onClose();
     }
   };
 

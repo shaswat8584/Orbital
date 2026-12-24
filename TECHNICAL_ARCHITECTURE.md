@@ -1,5 +1,7 @@
 # Orbital — Technical Architecture Document
 
+> **Status notice:** Orbital has migrated from MongoDB/Mongoose (MERN) to **PostgreSQL + Prisma + Supabase Auth**. Sections below referencing MongoDB, Mongoose, or `MONGODB_URI` are historical; see [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma) and [`README.md`](./README.md) for the current stack.
+
 **Version:** 1.0  
 **Status:** Initial architecture specification  
 **Architecture style:** Modular monolith  

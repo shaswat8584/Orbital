@@ -27,6 +27,7 @@ import { useWorkspace } from '../../features/workspace/WorkspaceContext.jsx';
 import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
 import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
+import { applyTheme } from '../../lib/utils.js';
 import { Pill } from '../kibo-ui/index.js';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -75,7 +76,7 @@ export function AppShell({
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
-    document.documentElement.setAttribute('data-theme', nextTheme);
+    applyTheme(nextTheme);
     localStorage.setItem('orbital-theme', nextTheme);
   };
 

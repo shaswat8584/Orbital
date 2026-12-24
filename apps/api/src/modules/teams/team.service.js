@@ -290,20 +290,55 @@ export async function updateTeamStatuses(teamId, newStatuses) {
   }
 
   await prisma.$transaction(async (tx) => {
-    // Delete existing statuses
-    await tx.teamStatus.deleteMany({
+    const existingStatuses = await tx.teamStatus.findMany({
       where: { teamId },
     });
 
-    // Create new statuses
-    await tx.teamStatus.createMany({
-      data: newStatuses.map((s, idx) => ({
-        teamId,
-        name: s.name,
-        category: s.category || 'unstarted',
-        position: s.position !== undefined ? s.position : idx,
-      })),
-    });
+    const existingByName = new Map(
+      existingStatuses.map((s) => [s.name.toLowerCase(), s])
+    );
+    const incomingNames = new Set(
+      newStatuses.map((s) => s.name.toLowerCase())
+    );
+
+    // Delete only statuses that were removed from the new list
+    const idsToDelete = existingStatuses
+      .filter((s) => !incomingNames.has(s.name.toLowerCase()))
+      .map((s) => s.id);
+
+    if (idsToDelete.length > 0) {
+      await tx.teamStatus.deleteMany({
+        where: { id: { in: idsToDelete } },
+      });
+    }
+
+    // Update existing statuses in place (preserving id/FK) and create new ones
+    for (let idx = 0; idx < newStatuses.length; idx++) {
+      const s = newStatuses[idx];
+      const existing = existingByName.get(s.name.toLowerCase());
+      const category = s.category || 'unstarted';
+      const position = s.position !== undefined ? s.position : idx;
+
+      if (existing) {
+        await tx.teamStatus.update({
+          where: { id: existing.id },
+          data: {
+            name: s.name,
+            category,
+            position,
+          },
+        });
+      } else {
+        await tx.teamStatus.create({
+          data: {
+            teamId,
+            name: s.name,
+            category,
+            position,
+          },
+        });
+      }
+    }
   }, { maxWait: 15000, timeout: 30000 });
 
   const updatedTeam = await prisma.team.findUnique({

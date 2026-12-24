@@ -1,5 +1,7 @@
 # Orbital — Database Schema
 
+> **Status notice:** Orbital has migrated from MongoDB/Mongoose to **PostgreSQL + Prisma** (hosted on Supabase). Treat this document as historical design reference; the live source of truth is [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma).
+
 **Version:** 1.0  
 **Database:** MongoDB  
 **ODM:** Mongoose  

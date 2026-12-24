@@ -1,5 +1,7 @@
 # Orbital — Implementation Plan
 
+> **Status notice:** Orbital has migrated from MongoDB/Mongoose (MERN) to **PostgreSQL + Prisma + Supabase Auth**. References to MongoDB/MERN below reflect the original phase-by-phase plan.
+
 **Version:** 1.0  
 **Product:** Orbital  
 **Stack:** MERN  

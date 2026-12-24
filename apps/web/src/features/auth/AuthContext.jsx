@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../../lib/apiClient.js';
+import { applyTheme } from '../../lib/utils.js';
 import supabase from '../../lib/supabaseClient.js';
 
 const AuthContext = createContext(null);
@@ -13,7 +14,7 @@ export function AuthProvider({ children }) {
       const data = await api.get('/auth/me');
       setUser(data.user);
       if (data.user?.preferences?.theme) {
-        document.documentElement.setAttribute('data-theme', data.user.preferences.theme);
+        applyTheme(data.user.preferences.theme);
       }
       return data.user;
     } catch {
@@ -110,24 +111,13 @@ export function AuthProvider({ children }) {
 
   const resetPassword = async (email) => {
     const cleanEmail = email?.trim();
-    try {
-      const { data, error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (error) {
-        return await api.post('/auth/forgot-password', { email: cleanEmail }).catch(() => {
-          throw error;
-        });
-      }
-      return data;
-    } catch (err) {
-      // Attempt backend fallback if available
-      try {
-        return await api.post('/auth/forgot-password', { email: cleanEmail });
-      } catch {
-        throw err;
-      }
+    const { data, error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (error) {
+      throw error;
     }
+    return data;
   };
 
   const logout = async () => {
@@ -143,7 +133,7 @@ export function AuthProvider({ children }) {
     const data = await api.patch('/auth/me', updates);
     setUser(data.user);
     if (updates.preferences?.theme) {
-      document.documentElement.setAttribute('data-theme', updates.preferences.theme);
+      applyTheme(updates.preferences.theme);
     }
     return data.user;
   };

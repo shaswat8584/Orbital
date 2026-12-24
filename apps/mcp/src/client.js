@@ -135,10 +135,12 @@ export class OrbitalClient {
   }
 
   async createIssue(workspaceId, data) {
-    const endpoint = data.teamId
-      ? `/teams/${data.teamId}/issues`
-      : `/workspaces/${workspaceId}/issues`;
-    const res = await this.request(endpoint, {
+    if (!data?.teamId) {
+      throw new Error(
+        "teamId is required to create an issue (use POST /teams/:teamId/issues)",
+      );
+    }
+    const res = await this.request(`/teams/${data.teamId}/issues`, {
       method: "POST",
       body: JSON.stringify(data),
     });

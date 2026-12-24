@@ -26,16 +26,55 @@ export function createServiceAdapter(user) {
     return serialize(membership);
   }
 
-  async function resolveIssueWithAccess(issueIdOrIdentifier) {
+  async function resolveIssueWithAccess(issueIdOrIdentifier, workspaceId) {
     const isUUID = isValidUUID(issueIdOrIdentifier);
-    const where = isUUID
-      ? { id: issueIdOrIdentifier }
-      : { identifier: issueIdOrIdentifier.toUpperCase() };
+    let where;
 
-    const issue = await prisma.issue.findFirst({ where });
+    if (isUUID) {
+      where = { id: issueIdOrIdentifier };
+    } else if (workspaceId) {
+      where = {
+        identifier: issueIdOrIdentifier.toUpperCase(),
+        workspaceId,
+      };
+    } else {
+      const memberships = await prisma.workspaceMembership.findMany({
+        where: { userId },
+        select: { workspaceId: true },
+      });
+      const workspaceIds = memberships.map((m) => m.workspaceId);
+      if (workspaceIds.length === 0) {
+        const error = new Error('Issue not found');
+        error.statusCode = 404;
+        error.code = 'NOT_FOUND';
+        throw error;
+      }
+      where = {
+        identifier: issueIdOrIdentifier.toUpperCase(),
+        workspaceId: { in: workspaceIds },
+      };
+    }
+
+    let issue;
+    if (!isUUID && !workspaceId) {
+      const matches = await prisma.issue.findMany({ where, take: 2 });
+      if (matches.length > 1) {
+        const error = new Error(
+          `Multiple workspaces contain '${issueIdOrIdentifier.toUpperCase()}'; pass the issue UUID`,
+        );
+        error.statusCode = 409;
+        error.code = 'AMBIGUOUS_IDENTIFIER';
+        throw error;
+      }
+      issue = matches[0];
+    } else {
+      issue = await prisma.issue.findFirst({ where });
+    }
+
     if (!issue) {
       const error = new Error('Issue not found');
       error.statusCode = 404;
+      error.code = 'NOT_FOUND';
       throw error;
     }
 

@@ -40,6 +40,13 @@
     border-color: var(--border);
   }
 
+  .theme-switching,
+  .theme-switching *,
+  .theme-switching *::before,
+  .theme-switching *::after {
+    transition: none !important;
+  }
+
   body {
     background-color: var(--background);
     color: var(--text-primary);

@@ -19,7 +19,6 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
-  MONGODB_URI: z.string().optional(),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters long').default('orbital-session-secret-change-in-production-12345'),
   SESSION_COOKIE_NAME: z.string().default('orbital.sid'),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),

@@ -65,7 +65,7 @@ All production deployments require the following environment variables:
 
 ## 3. Database Schema, Migrations & Maintenance
 
-The PostgreSQL schema is defined declaratively in [`apps/api/prisma/schema.prisma`](file:///d:/Orbital/apps/api/prisma/schema.prisma).
+The PostgreSQL schema is defined declaratively in [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma).
 
 
 ### Schema Synchronization
@@ -197,7 +197,7 @@ This setup uses zero-cost / low-cost production hosting with continuous delivery
 
 1. Click **Deploy**.
 
-   > **Note on Client-Side Routing:** The repository includes [`apps/web/vercel.json`](file:///d:/Orbital/apps/web/vercel.json) and [`apps/web/public/_redirects`](file:///d:/Orbital/apps/web/public/_redirects), routing all incoming paths (`/issues`, `/teams`, `/settings`) to `index.html` so React Router avoids 404s on browser refresh.
+   > **Note on Client-Side Routing:** The repository includes [`apps/web/vercel.json`](./apps/web/vercel.json) and [`apps/web/public/_redirects`](./apps/web/public/_redirects), routing all incoming paths (`/issues`, `/teams`, `/settings`) to `index.html` so React Router avoids 404s on browser refresh.
 
 ---
 

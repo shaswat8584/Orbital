@@ -186,7 +186,7 @@ export function WorkspaceMembersView() {
         `/workspaces/${currentWorkspace.id}/invitations/${membershipId}/resend`
       );
       if (res?.invitationToken) {
-        const link = `${window.location.origin}/?token=${res.invitationToken}`;
+        const link = `${window.location.origin}/invite/${res.invitationToken}`;
         if (window.navigator?.clipboard?.writeText) {
           await window.navigator.clipboard.writeText(link);
         }

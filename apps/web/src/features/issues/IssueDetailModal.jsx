@@ -215,7 +215,11 @@ export function IssueDetailModal({
   };
 
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/issues/${issue.identifier || issue.id}`;
+    const slug = currentWorkspace?.slug;
+    const path = slug
+      ? `/${slug}/issues/${issue.identifier || issue.id}`
+      : `/issues/${issue.identifier || issue.id}`;
+    const url = `${window.location.origin}${path}`;
     if (window.navigator?.clipboard?.writeText) {
       window.navigator.clipboard.writeText(url);
       setCopiedLink(true);

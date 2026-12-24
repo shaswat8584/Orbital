@@ -114,8 +114,9 @@ if (transportMode === 'stdio') {
   const httpServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
-    // Enable CORS for web clients
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Enable CORS for allowed web client origin
+    const corsOrigin = process.env.ORBITAL_CORS_ORIGIN || 'http://localhost:5173';
+    res.setHeader('Access-Control-Allow-Origin', corsOrigin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 

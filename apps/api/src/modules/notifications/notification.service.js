@@ -1,5 +1,5 @@
 import prisma from '../../database/prisma.js';
-import { serialize } from '../../database/utils.js';
+import { isValidUUID, serialize } from '../../database/utils.js';
 
 export async function createNotification({
   workspaceId,
@@ -95,6 +95,13 @@ export async function listNotifications({
 }
 
 export async function markNotificationRead(notificationId, userId) {
+  if (!isValidUUID(notificationId)) {
+    const error = new Error('Invalid notification identifier');
+    error.statusCode = 400;
+    error.code = 'VALIDATION_ERROR';
+    throw error;
+  }
+
   const notification = await prisma.notification.findFirst({
     where: { id: notificationId, userId },
   });

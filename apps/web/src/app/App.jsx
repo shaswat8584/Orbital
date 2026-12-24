@@ -12,6 +12,7 @@ import { NotificationInboxModal } from '../features/notifications/NotificationIn
 
 const LoginView = lazy(() => import('../features/auth/LoginView.jsx'));
 const RegisterView = lazy(() => import('../features/auth/RegisterView.jsx'));
+const ResetPasswordView = lazy(() => import('../features/auth/ResetPasswordView.jsx'));
 const WorkspaceOnboarding = lazy(() => import('../features/workspace/WorkspaceOnboarding.jsx'));
 const WorkspaceOverviewView = lazy(() => import('../features/workspace/WorkspaceOverviewView.jsx'));
 const SettingsMainView = lazy(() => import('../features/settings/SettingsMainView.jsx'));
@@ -248,6 +249,15 @@ function MainApp() {
           <span>Loading Orbital workspace...</span>
         </div>
       </div>
+    );
+  }
+
+  // Handle password recovery route before invite/onboarding redirects
+  if (location.pathname.replace(/\/+$/, '') === '/reset-password') {
+    return (
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <ResetPasswordView onComplete={() => navigate(user ? '/' : '/login')} />
+      </Suspense>
     );
   }
 
@@ -547,9 +557,11 @@ function MainApp() {
             `/${currentWorkspace?.slug || 'workspace'}/issues/${issue.identifier || issue.id}`
           )
         }
-        onOpenProject={() =>
-          handleNavigate(`/${currentWorkspace?.slug || 'workspace'}/projects`)
-        }
+        onOpenProject={(project) => {
+          const slug = currentWorkspace?.slug || 'workspace';
+          const projectId = project?.id || project?._id || '';
+          handleNavigate(projectId ? `/${slug}/projects/${projectId}` : `/${slug}/projects`);
+        }}
       />
 
       <NotificationInboxModal

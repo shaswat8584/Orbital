@@ -20,14 +20,13 @@ export async function createLabel({ workspaceId, _createdBy, data }) {
   const existing = await prisma.label.findFirst({
     where: {
       workspaceId,
-      teamId: targetTeamId,
       name: { equals: data.name.trim(), mode: 'insensitive' },
     },
   });
 
   if (existing) {
     const error = new Error(
-      `A label named '${data.name.trim()}' already exists in this ${targetTeamId ? 'team' : 'workspace'}`
+      `A label named '${data.name.trim()}' already exists in this workspace`
     );
     error.statusCode = 409;
     error.code = 'DUPLICATE_LABEL';

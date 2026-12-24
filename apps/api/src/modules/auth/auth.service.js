@@ -16,30 +16,42 @@ export async function registerUser({ name, email, password }) {
 
   let supabaseUserId = null;
 
-  // Try creating in Supabase Auth if admin client is configured
+  // Create user in Supabase Auth when admin client is configured
   if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password,
-        user_metadata: { name },
-        email_confirm: true,
-      });
-      if (!error && data?.user) {
-        supabaseUserId = data.user.id;
-      }
-    } catch (err) {
-      console.warn('Supabase admin createUser skipped or failed:', err.message);
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password,
+      user_metadata: { name },
+      email_confirm: true,
+    });
+    if (error || !data?.user) {
+      const isConflict =
+        error?.status === 422 || /already|exists/i.test(error?.message || '');
+      const err = new Error(
+        error?.message || 'Failed to create authentication account'
+      );
+      err.statusCode = isConflict ? 409 : 502;
+      err.code = isConflict ? 'EMAIL_ALREADY_EXISTS' : 'AUTH_SERVICE_ERROR';
+      throw err;
     }
+    supabaseUserId = data.user.id;
   }
 
-  const user = await prisma.user.create({
-    data: {
-      ...(supabaseUserId ? { id: supabaseUserId } : {}),
-      name,
-      email,
-    },
-  });
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        ...(supabaseUserId ? { id: supabaseUserId } : {}),
+        name,
+        email,
+      },
+    });
+  } catch (err) {
+    if (supabaseUserId && supabaseAdmin) {
+      await supabaseAdmin.auth.admin.deleteUser(supabaseUserId).catch(() => {});
+    }
+    throw err;
+  }
 
   return serialize(user);
 }
