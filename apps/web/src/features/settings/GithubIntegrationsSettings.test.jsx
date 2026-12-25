@@ -608,4 +608,23 @@ describe('GithubIntegrationsSettings', () => {
     });
     expect(await screen.findByText('Connected @shaswat8584')).toBeInTheDocument();
   });
+
+  it('does not request /repos when workspace is disconnected', async () => {
+    api.get.mockImplementation((url) => {
+      if (url.endsWith('/integrations/github')) {
+        return Promise.resolve({ integration: null, integrations: [] });
+      }
+      if (url.endsWith('/repos')) {
+        return Promise.reject(new Error('Should not be called'));
+      }
+      return Promise.resolve({});
+    });
+
+    renderSettings();
+
+    expect(await screen.findByText('Not connected')).toBeInTheDocument();
+    expect(
+      api.get.mock.calls.some(([url]) => String(url).endsWith('/repos'))
+    ).toBe(false);
+  });
 });

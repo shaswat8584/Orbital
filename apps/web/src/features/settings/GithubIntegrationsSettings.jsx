@@ -75,6 +75,7 @@ export function GithubIntegrationsSettings() {
   const { teams = [] } = useTeam() || {};
   const [searchParams, setSearchParams] = useSearchParams();
   const [installations, setInstallations] = useState([]);
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -109,6 +110,9 @@ export function GithubIntegrationsSettings() {
 
   const noticeTimerRef = useRef(null);
   const skipInitialLoadRef = useRef(searchParams.get('github') === 'connected');
+  const configReqIdRef = useRef(0);
+  const reposReqIdRef = useRef(0);
+  const pickerReqIdRef = useRef(0);
 
   const showNotice = useCallback((message) => {
     if (noticeTimerRef.current) {
@@ -133,43 +137,63 @@ export function GithubIntegrationsSettings() {
   const hasInstallations = installations.length > 0;
 
   const loadConfig = useCallback(async () => {
-    if (!currentWorkspace?.id) return;
+    const wsId = currentWorkspace?.id;
+    if (!wsId) return;
+    const reqId = ++configReqIdRef.current;
+    reposReqIdRef.current += 1;
     setLoading(true);
     setError(null);
+    setLoadedWorkspaceId(null);
+    setInstallations([]);
+    setAvailableRepos([]);
+    setReposError(null);
+    setRepoLoadErrors([]);
     try {
       const res = await api.get(
-        `/workspaces/${currentWorkspace.id}/integrations/github`
+        `/workspaces/${wsId}/integrations/github`
       );
+      if (reqId !== configReqIdRef.current) return;
       setInstallations(normalizeInstallations(res));
+      setLoadedWorkspaceId(wsId);
     } catch (err) {
+      if (reqId !== configReqIdRef.current) return;
       if (err.status !== 404) {
         setError(err.message || 'Failed to load GitHub integration settings.');
       }
       setInstallations([]);
+      setLoadedWorkspaceId(wsId);
     } finally {
-      setLoading(false);
+      if (reqId === configReqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [currentWorkspace?.id]);
 
   const loadRepos = useCallback(async () => {
-    if (!currentWorkspace?.id) return;
+    const wsId = currentWorkspace?.id;
+    if (!wsId) return;
+    const reqId = ++reposReqIdRef.current;
     setReposLoading(true);
     setReposError(null);
     setRepoLoadErrors([]);
     try {
       const res = await api.get(
-        `/workspaces/${currentWorkspace.id}/integrations/github/repos`
+        `/workspaces/${wsId}/integrations/github/repos`
       );
+      if (reqId !== reposReqIdRef.current) return;
       const repos = res?.repos ?? res?.data?.repos ?? [];
       const errors = res?.errors ?? res?.data?.errors ?? [];
       setAvailableRepos(Array.isArray(repos) ? repos : []);
       setRepoLoadErrors(Array.isArray(errors) ? errors : []);
     } catch (err) {
+      if (reqId !== reposReqIdRef.current) return;
       setReposError(err.message || 'Failed to load repositories from GitHub.');
       setAvailableRepos([]);
       setRepoLoadErrors([]);
     } finally {
-      setReposLoading(false);
+      if (reqId === reposReqIdRef.current) {
+        setReposLoading(false);
+      }
     }
   }, [currentWorkspace?.id]);
 
@@ -182,33 +206,42 @@ export function GithubIntegrationsSettings() {
   }, [loadConfig]);
 
   useEffect(() => {
-    if (hasInstallations && isAdmin) {
+    const isCurrentWsLoaded =
+      Boolean(currentWorkspace?.id) && loadedWorkspaceId === currentWorkspace.id;
+    if (isCurrentWsLoaded && hasInstallations && isAdmin) {
       loadRepos();
     } else {
+      reposReqIdRef.current += 1;
       setAvailableRepos([]);
       setReposError(null);
       setRepoLoadErrors([]);
     }
-  }, [hasInstallations, isAdmin, loadRepos]);
+  }, [currentWorkspace?.id, loadedWorkspaceId, hasInstallations, isAdmin, loadRepos]);
 
   const loadPickerAccounts = useCallback(
     async (token) => {
-      if (!currentWorkspace?.id || !token) return;
+      const wsId = currentWorkspace?.id;
+      if (!wsId || !token) return;
+      const reqId = ++pickerReqIdRef.current;
       setPickerLoading(true);
       setError(null);
       try {
         const res = await api.get(
-          `/workspaces/${currentWorkspace.id}/integrations/github/available-installations?picker=${encodeURIComponent(token)}`
+          `/workspaces/${wsId}/integrations/github/available-installations?picker=${encodeURIComponent(token)}`
         );
+        if (reqId !== pickerReqIdRef.current) return;
         const list = res?.installations ?? res?.data?.installations ?? [];
         setPickerToken(token);
         setPickerAccounts(Array.isArray(list) ? list : []);
       } catch (err) {
+        if (reqId !== pickerReqIdRef.current) return;
         setError(err.message || 'Failed to load verified GitHub accounts. Try again.');
         setPickerToken(null);
         setPickerAccounts([]);
       } finally {
-        setPickerLoading(false);
+        if (reqId === pickerReqIdRef.current) {
+          setPickerLoading(false);
+        }
       }
     },
     [currentWorkspace?.id]
@@ -321,6 +354,7 @@ export function GithubIntegrationsSettings() {
       const updated = res?.integration ?? res?.data?.integration ?? null;
       if (updated) {
         setInstallations((prev) => upsertInstallation(prev, updated));
+        setLoadedWorkspaceId(currentWorkspace.id);
         showNotice(`Connected @${updated.accountLogin}`);
       } else {
         await loadConfig();
@@ -351,6 +385,7 @@ export function GithubIntegrationsSettings() {
       const updated = res?.integration ?? res?.data?.integration ?? null;
       if (updated) {
         setInstallations((prev) => upsertInstallation(prev, updated));
+        setLoadedWorkspaceId(currentWorkspace.id);
       } else {
         await loadConfig();
       }
