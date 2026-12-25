@@ -87,7 +87,7 @@ export function canPublishToGithub(role, settings = {}) {
 }
 
 export function signInstallState(
-  { workspaceId, workspaceSlug, userId },
+  { workspaceId, workspaceSlug, userId, mode = 'install' },
   secret,
   ttlMs = 15 * 60 * 1000
 ) {
@@ -98,6 +98,7 @@ export function signInstallState(
     workspaceId,
     workspaceSlug,
     userId,
+    mode,
     exp: Date.now() + ttlMs,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -131,6 +132,64 @@ export function verifyInstallState(state, secret) {
       typeof payload.workspaceId !== 'string' ||
       typeof payload.workspaceSlug !== 'string' ||
       typeof payload.userId !== 'string' ||
+      typeof payload.exp !== 'number'
+    ) {
+      return null;
+    }
+    if (payload.exp <= Date.now()) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function signPickerToken(
+  { workspaceId, userId, installations },
+  secret,
+  ttlMs = 10 * 60 * 1000
+) {
+  if (!secret || !workspaceId || !userId || !Array.isArray(installations)) {
+    throw new Error('Missing required fields to sign GitHub picker token');
+  }
+  const payload = {
+    workspaceId,
+    userId,
+    installations,
+    exp: Date.now() + ttlMs,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sigB64 = crypto
+    .createHmac('sha256', secret)
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+export function verifyPickerToken(token, secret) {
+  if (!token || typeof token !== 'string' || !secret) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return null;
+
+  const expectedSigB64 = crypto
+    .createHmac('sha256', secret)
+    .update(payloadB64)
+    .digest('base64url');
+  const expectedBuf = Buffer.from(expectedSigB64, 'utf8');
+  const actualBuf = Buffer.from(sigB64, 'utf8');
+  if (expectedBuf.length !== actualBuf.length) return null;
+  if (!crypto.timingSafeEqual(expectedBuf, actualBuf)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (
+      !payload ||
+      typeof payload.workspaceId !== 'string' ||
+      typeof payload.userId !== 'string' ||
+      !Array.isArray(payload.installations) ||
       typeof payload.exp !== 'number'
     ) {
       return null;

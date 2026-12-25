@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import {
   connectGithubSchema,
+  connectVerifiedGithubSchema,
   importGithubIssuesSchema,
   linkGithubProfileSchema,
   pushIssueToGithubSchema,
@@ -229,12 +230,66 @@ export async function getInstallUrl(req, res, next) {
   }
 }
 
+export async function getOAuthPickerUrl(req, res, next) {
+  try {
+    const callbackUrl = `${req.protocol}://${req.get('host')}/api/v1/integrations/github/callback`;
+    const result = await githubService.buildGithubOAuthPickerUrl({
+      workspaceId: req.params.workspaceId,
+      userId: req.user.id,
+      callbackUrl,
+    });
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listAvailableInstallations(req, res, next) {
+  try {
+    const result = await githubService.getVerifiedPickerInstallations({
+      workspaceId: req.params.workspaceId,
+      userId: req.user.id,
+      picker: req.query?.picker,
+    });
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function connectVerified(req, res, next) {
+  try {
+    const parsed = connectVerifiedGithubSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid verified installation payload',
+          details: parsed.error.issues,
+        },
+      });
+    }
+
+    const integration = await githubService.connectVerifiedInstallation({
+      workspaceId: req.params.workspaceId,
+      userId: req.user.id,
+      ...parsed.data,
+    });
+    res.status(201).json({ data: { integration } });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function installCallback(req, res, next) {
   try {
+    const callbackUrl = `${req.protocol}://${req.get('host')}/api/v1/integrations/github/callback`;
     const { redirectUrl } = await githubService.handleGithubInstallCallback({
       installationId: req.query?.installation_id,
+      code: req.query?.code,
       state: req.query?.state,
       setupAction: req.query?.setup_action,
+      callbackUrl,
     });
     res.redirect(302, redirectUrl);
   } catch (err) {

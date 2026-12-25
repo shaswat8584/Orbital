@@ -48,3 +48,8 @@ export const importGithubIssuesSchema = z.object({
 export const pushIssueToGithubSchema = z.object({
   repoFullName: z.string().trim().regex(/^[^/\s]+\/[^/\s]+$/, 'Expected owner/repo format'),
 });
+
+export const connectVerifiedGithubSchema = z.object({
+  picker: z.string().trim().min(1, 'Picker token is required'),
+  installationId: z.string().trim().min(1, 'Installation ID is required'),
+});

@@ -551,4 +551,51 @@ describe('GithubIntegrationsSettings', () => {
     expect(screen.getByText('GitHub App connected.')).toBeInTheDocument();
     expect(screen.queryByText(/updates is not defined/i)).not.toBeInTheDocument();
   });
+
+  it('shows verified OAuth account picker and connects a selected account', async () => {
+    api.get.mockImplementation((url) => {
+      if (url.includes('/available-installations?picker=')) {
+        return Promise.resolve({
+          installations: [
+            { installationId: '157402508', accountLogin: 'shaswat8584', accountType: 'User' },
+            { installationId: '998877', accountLogin: 'TeamEabsWork', accountType: 'Organization' },
+          ],
+        });
+      }
+      if (url.endsWith('/repos')) {
+        return Promise.resolve({ repos: mockRepos });
+      }
+      return Promise.resolve({ integration: null, integrations: [] });
+    });
+    api.post.mockResolvedValue({
+      integration: {
+        id: 'inst-verified-1',
+        workspaceId: 'ws-1',
+        installationId: '157402508',
+        accountLogin: 'shaswat8584',
+        repoMappings: {},
+        settings: mockInstallation.settings,
+      },
+    });
+
+    renderSettings('/core-platform/settings/integrations?github=pick&picker=tok123');
+
+    expect(await screen.findByText('Select a GitHub account to link')).toBeInTheDocument();
+    expect(screen.getByText('@shaswat8584')).toBeInTheDocument();
+    expect(screen.getByText('@TeamEabsWork')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    });
+
+    const connectButtons = screen.getAllByRole('button', { name: 'Connect' });
+    fireEvent.click(connectButtons[0]);
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/workspaces/ws-1/integrations/github/connect-verified',
+        { picker: 'tok123', installationId: '157402508' }
+      );
+    });
+    expect(await screen.findByText('Connected @shaswat8584')).toBeInTheDocument();
+  });
 });

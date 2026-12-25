@@ -90,6 +90,12 @@ export function GithubIntegrationsSettings() {
   const [reposError, setReposError] = useState(null);
   const [repoLoadErrors, setRepoLoadErrors] = useState([]);
 
+  // OAuth account picker (when ?github=pick&picker=<token> returns from GitHub)
+  const [pickerToken, setPickerToken] = useState(null);
+  const [pickerAccounts, setPickerAccounts] = useState([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [linkingId, setLinkingId] = useState(null);
+
   // Manual connect installation form (local dev fallback)
   const [installationIdInput, setInstallationIdInput] = useState('');
   const [accountLoginInput, setAccountLoginInput] = useState('');
@@ -185,14 +191,40 @@ export function GithubIntegrationsSettings() {
     }
   }, [hasInstallations, isAdmin, loadRepos]);
 
+  const loadPickerAccounts = useCallback(
+    async (token) => {
+      if (!currentWorkspace?.id || !token) return;
+      setPickerLoading(true);
+      setError(null);
+      try {
+        const res = await api.get(
+          `/workspaces/${currentWorkspace.id}/integrations/github/available-installations?picker=${encodeURIComponent(token)}`
+        );
+        const list = res?.installations ?? res?.data?.installations ?? [];
+        setPickerToken(token);
+        setPickerAccounts(Array.isArray(list) ? list : []);
+      } catch (err) {
+        setError(err.message || 'Failed to load verified GitHub accounts. Try again.');
+        setPickerToken(null);
+        setPickerAccounts([]);
+      } finally {
+        setPickerLoading(false);
+      }
+    },
+    [currentWorkspace?.id]
+  );
+
   useEffect(() => {
     const status = searchParams.get('github');
     if (!status) return;
 
     const reason = searchParams.get('reason');
+    const picker = searchParams.get('picker');
     if (status === 'connected') {
       showNotice('GitHub App connected');
       loadConfig();
+    } else if (status === 'pick' && picker) {
+      loadPickerAccounts(picker);
     } else if (status === 'error') {
       setError(
         CALLBACK_ERROR_MESSAGES[reason] ||
@@ -203,8 +235,9 @@ export function GithubIntegrationsSettings() {
     const next = new URLSearchParams(searchParams);
     next.delete('github');
     next.delete('reason');
+    next.delete('picker');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, loadConfig, showNotice]);
+  }, [searchParams, setSearchParams, loadConfig, loadPickerAccounts, showNotice]);
 
   useEffect(() => {
     if (!newRepoTeamId && teams.length > 0) {
@@ -233,6 +266,53 @@ export function GithubIntegrationsSettings() {
       );
     } finally {
       setConnecting(false);
+    }
+  };
+
+  const handleStartOAuthPicker = async () => {
+    if (!currentWorkspace?.id) return;
+    setConnecting(true);
+    setError(null);
+    try {
+      const res = await api.get(
+        `/workspaces/${currentWorkspace.id}/integrations/github/oauth-url`
+      );
+      const url = res?.url ?? res?.data?.url;
+      if (!url) {
+        setError('GitHub OAuth picker is not configured.');
+        return;
+      }
+      window.location.assign(url);
+    } catch (err) {
+      setError(
+        err.message ||
+          'GitHub OAuth credentials are not configured on the server.'
+      );
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleConnectVerified = async (installationId) => {
+    if (!currentWorkspace?.id || !pickerToken) return;
+    setLinkingId(installationId);
+    setError(null);
+    try {
+      const res = await api.post(
+        `/workspaces/${currentWorkspace.id}/integrations/github/connect-verified`,
+        { picker: pickerToken, installationId }
+      );
+      const updated = res?.integration ?? res?.data?.integration ?? null;
+      if (updated) {
+        setInstallations((prev) => upsertInstallation(prev, updated));
+        showNotice(`Connected @${updated.accountLogin}`);
+      } else {
+        await loadConfig();
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to link GitHub account.');
+    } finally {
+      setLinkingId(null);
     }
   };
 
@@ -530,6 +610,77 @@ export function GithubIntegrationsSettings() {
         </Status>
       )}
 
+      {(pickerLoading || pickerToken) && (
+        <div className="rounded-lg border border-border bg-surface p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+            <div>
+              <h2 className="text-sm font-medium text-text-primary">
+                Select a GitHub account to link
+              </h2>
+              <p className="mt-1 text-xs text-text-secondary">
+                Choose any account or organization where Orbital Sync is installed.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPickerToken(null);
+                setPickerAccounts([]);
+              }}
+              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+            >
+              Close
+            </button>
+          </div>
+
+          {pickerLoading ? (
+            <div className="flex items-center gap-2 py-4 text-xs text-text-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
+              <span>Loading verified GitHub accounts</span>
+            </div>
+          ) : pickerAccounts.length === 0 ? (
+            <p className="py-2 text-xs text-text-secondary">
+              No Orbital Sync installations were found on your GitHub account. Use Connect GitHub to install it first.
+            </p>
+          ) : (
+            <div className="divide-y divide-border rounded-md border border-border bg-background">
+              {pickerAccounts.map((acc) => {
+                const alreadyLinked = installations.some(
+                  (inst) => String(inst.installationId) === String(acc.installationId)
+                );
+                return (
+                  <div
+                    key={acc.installationId}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Pill className="font-mono tabular-nums text-text-primary">
+                        @{acc.accountLogin}
+                      </Pill>
+                      <span className="text-text-muted">{acc.accountType}</span>
+                      <Pill className="font-mono tabular-nums text-text-muted">
+                        {acc.installationId}
+                      </Pill>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleConnectVerified(acc.installationId)}
+                      disabled={alreadyLinked || linkingId === acc.installationId}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {linkingId === acc.installationId && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <span>{alreadyLinked ? 'Connected' : 'Connect'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Connection card */}
       <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
@@ -553,19 +704,30 @@ export function GithubIntegrationsSettings() {
           </div>
 
           {hasInstallations && isAdmin && (
-            <button
-              type="button"
-              onClick={handleStartConnect}
-              disabled={connecting || saving}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-            >
-              {connecting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
-              <span>Connect another account</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartOAuthPicker}
+                disabled={connecting || saving}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                <span>Link existing account</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleStartConnect}
+                disabled={connecting || saving}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+              >
+                {connecting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>Connect another account</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -685,19 +847,30 @@ export function GithubIntegrationsSettings() {
               <p className="text-xs text-text-secondary">
                 Install the Orbital GitHub App on an organization or account to sync issues and comments.
               </p>
-              <button
-                type="button"
-                onClick={handleStartConnect}
-                disabled={connecting || saving}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-              >
-                {connecting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Github className="h-3.5 w-3.5" />
-                )}
-                <span>Connect GitHub</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartOAuthPicker}
+                  disabled={connecting || saving}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Link existing account</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartConnect}
+                  disabled={connecting || saving}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {connecting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Github className="h-3.5 w-3.5" />
+                  )}
+                  <span>Connect GitHub</span>
+                </button>
+              </div>
             </div>
 
             <div className="border-t border-border pt-3">

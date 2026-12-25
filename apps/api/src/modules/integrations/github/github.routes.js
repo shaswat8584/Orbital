@@ -60,6 +60,21 @@ workspaceGithubRouter.get(
   githubController.getInstallUrl
 );
 workspaceGithubRouter.get(
+  '/oauth-url',
+  requireWorkspaceRole(['owner', 'admin']),
+  githubController.getOAuthPickerUrl
+);
+workspaceGithubRouter.get(
+  '/available-installations',
+  requireWorkspaceRole(['owner', 'admin']),
+  githubController.listAvailableInstallations
+);
+workspaceGithubRouter.post(
+  '/connect-verified',
+  requireWorkspaceRole(['owner', 'admin']),
+  githubController.connectVerified
+);
+workspaceGithubRouter.get(
   '/repos',
   requireWorkspaceRole(['owner', 'admin']),
   githubController.listRepos

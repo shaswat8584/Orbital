@@ -348,7 +348,7 @@ model GithubInstallation {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId    String    @map("workspace_id") @db.Uuid
   workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  installationId String    @unique @map("installation_id")
+  installationId String    @map("installation_id")
   accountLogin   String    @map("account_login")
   defaultTeamId  String?   @map("default_team_id") @db.Uuid
   repoMappings   Json      @default("{}") @map("repo_mappings")
@@ -356,7 +356,9 @@ model GithubInstallation {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
+  @@unique([workspaceId, installationId])
   @@index([workspaceId])
+  @@index([installationId])
   @@map("github_installations")
 }
 
@@ -381,7 +383,7 @@ model IssueLink {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  @@unique([provider, type, externalId])
+  @@unique([workspaceId, provider, type, externalId])
   @@index([workspaceId, issueId])
   @@map("issue_links")
 }

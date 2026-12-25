@@ -10,7 +10,9 @@ import {
   mapGithubToOrbitalCategory,
   mapOrbitalCategoryToGithub,
   signInstallState,
+  signPickerToken,
   verifyInstallState,
+  verifyPickerToken,
 } from './github.utils.js';
 
 const DEFAULT_SETTINGS = {
@@ -196,19 +198,23 @@ export async function connectWorkspaceGithub({
   await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
 
   const existing = await prisma.githubInstallation.findUnique({
-    where: { installationId },
+    where: {
+      workspaceId_installationId: {
+        workspaceId,
+        installationId,
+      },
+    },
   });
-  if (existing && existing.workspaceId !== workspaceId) {
-    const error = new Error('This GitHub installation is already linked to another workspace');
-    error.statusCode = 409;
-    error.code = 'INSTALLATION_ALREADY_LINKED';
-    throw error;
-  }
 
   const mergedSettings = mergeSettings(existing?.settings, settings);
 
   const installation = await prisma.githubInstallation.upsert({
-    where: { installationId },
+    where: {
+      workspaceId_installationId: {
+        workspaceId,
+        installationId,
+      },
+    },
     update: {
       accountLogin,
       ...(defaultTeamId !== undefined ? { defaultTeamId } : {}),
@@ -700,7 +706,8 @@ async function importSingleGithubIssue({ installation, repoFullName, teamId, ghI
   const externalId = `${repoFullName}#${ghIssue.number}`;
   const existingLink = await prisma.issueLink.findUnique({
     where: {
-      provider_type_externalId: {
+      workspaceId_provider_type_externalId: {
+        workspaceId: installation.workspaceId,
         provider: 'github',
         type: 'issue',
         externalId,
@@ -900,10 +907,10 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: false, reason: 'missing_installation_id' };
   }
 
-  const installation = await prisma.githubInstallation.findUnique({
+  const installations = await prisma.githubInstallation.findMany({
     where: { installationId },
   });
-  if (!installation) {
+  if (installations.length === 0) {
     return { handled: false, reason: 'unknown_installation' };
   }
 
@@ -912,6 +919,24 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: false, reason: 'missing_repository' };
   }
 
+  const targetInstallations =
+    installations.length === 1
+      ? installations
+      : installations.filter((inst) => Boolean(getRepoMapping(inst, repoFullName)));
+  if (targetInstallations.length === 0) {
+    return { handled: false, reason: 'repo_not_mapped' };
+  }
+
+  const results = [];
+  for (const installation of targetInstallations) {
+    results.push(
+      await handleWebhookForInstallation({ installation, event, payload, repoFullName })
+    );
+  }
+  return results.length === 1 ? results[0] : { handled: results.some((r) => r.handled), results };
+}
+
+async function handleWebhookForInstallation({ installation, event, payload, repoFullName }) {
   const mapping = getRepoMapping(installation, repoFullName);
   if (mapping?.syncMode === 'off') {
     return { handled: false, reason: 'sync_disabled' };
@@ -922,7 +947,8 @@ export async function handleGithubWebhook({ event, payload }) {
     const externalId = `${repoFullName}#${ghIssue.number}`;
     const existingLink = await prisma.issueLink.findUnique({
       where: {
-        provider_type_externalId: {
+        workspaceId_provider_type_externalId: {
+          workspaceId: installation.workspaceId,
           provider: 'github',
           type: 'issue',
           externalId,
@@ -1043,7 +1069,8 @@ export async function handleGithubWebhook({ event, payload }) {
     const externalId = `${repoFullName}#${payload.issue.number}`;
     const existingLink = await prisma.issueLink.findUnique({
       where: {
-        provider_type_externalId: {
+        workspaceId_provider_type_externalId: {
+          workspaceId: installation.workspaceId,
           provider: 'github',
           type: 'issue',
           externalId,
@@ -1144,10 +1171,93 @@ export async function buildGithubInstallUrl({ workspaceId, userId }) {
   };
 }
 
+export async function buildGithubOAuthPickerUrl({ workspaceId, userId, callbackUrl }) {
+  const clientId = (process.env.GITHUB_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) {
+    const error = new Error(
+      'GitHub OAuth credentials (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET) are not configured'
+    );
+    error.statusCode = 503;
+    error.code = 'GITHUB_NOT_CONFIGURED';
+    throw error;
+  }
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true, slug: true },
+  });
+  if (!workspace) {
+    const error = new Error('Workspace not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const state = signInstallState(
+    {
+      workspaceId: workspace.id,
+      workspaceSlug: workspace.slug,
+      userId,
+      mode: 'picker',
+    },
+    env.SESSION_SECRET
+  );
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    state,
+    ...(callbackUrl ? { redirect_uri: callbackUrl } : {}),
+  });
+  return {
+    url: `https://github.com/login/oauth/authorize?${params.toString()}`,
+  };
+}
+
+export async function getVerifiedPickerInstallations({ workspaceId, userId, picker }) {
+  const payload = verifyPickerToken(picker, env.SESSION_SECRET);
+  if (!payload || payload.workspaceId !== workspaceId || payload.userId !== userId) {
+    const error = new Error('GitHub verification session is invalid or expired. Start again.');
+    error.statusCode = 401;
+    error.code = 'INVALID_PICKER_TOKEN';
+    throw error;
+  }
+  return { installations: payload.installations };
+}
+
+export async function connectVerifiedInstallation({ workspaceId, userId, picker, installationId }) {
+  const payload = verifyPickerToken(picker, env.SESSION_SECRET);
+  if (!payload || payload.workspaceId !== workspaceId || payload.userId !== userId) {
+    const error = new Error('GitHub verification session is invalid or expired. Start again.');
+    error.statusCode = 401;
+    error.code = 'INVALID_PICKER_TOKEN';
+    throw error;
+  }
+
+  const normalizedId = String(installationId || '').trim();
+  const matched = payload.installations.find(
+    (inst) => String(inst.installationId) === normalizedId
+  );
+  if (!matched) {
+    const error = new Error('Selected GitHub installation is not in your verified account list');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  return connectWorkspaceGithub({
+    workspaceId,
+    installationId: normalizedId,
+    accountLogin: matched.accountLogin,
+  });
+}
+
 export async function handleGithubInstallCallback({
   installationId,
+  code,
   state,
   setupAction,
+  callbackUrl,
 }) {
   const baseOrigin = env.WEB_ORIGIN.replace(/\/+$/, '');
   const fallbackError = (reason) => ({
@@ -1167,11 +1277,6 @@ export async function handleGithubInstallCallback({
     return wsRedirect('github=error&reason=approval_required');
   }
 
-  const normalizedId = String(installationId || '').trim();
-  if (!/^\d+$/.test(normalizedId)) {
-    return wsRedirect('github=error&reason=github_error');
-  }
-
   const membership = await prisma.workspaceMembership.findUnique({
     where: {
       workspaceId_userId: {
@@ -1183,6 +1288,33 @@ export async function handleGithubInstallCallback({
   });
   if (!membership || !['owner', 'admin'].includes(membership.role)) {
     return wsRedirect('github=error&reason=forbidden');
+  }
+
+  // OAuth account-picker flow: exchange code once, discard token, return signed list
+  if (payload.mode === 'picker' && code) {
+    try {
+      const userAccessToken = await githubClient.exchangeGithubOAuthCode({
+        code: String(code),
+        redirectUri: callbackUrl,
+      });
+      const installations = await githubClient.listUserInstallations(userAccessToken);
+      const pickerToken = signPickerToken(
+        {
+          workspaceId: payload.workspaceId,
+          userId: payload.userId,
+          installations,
+        },
+        env.SESSION_SECRET
+      );
+      return wsRedirect(`github=pick&picker=${encodeURIComponent(pickerToken)}`);
+    } catch {
+      return wsRedirect('github=error&reason=github_error');
+    }
+  }
+
+  const normalizedId = String(installationId || '').trim();
+  if (!/^\d+$/.test(normalizedId)) {
+    return wsRedirect('github=error&reason=github_error');
   }
 
   try {
@@ -1199,10 +1331,7 @@ export async function handleGithubInstallCallback({
     });
 
     return wsRedirect('github=connected');
-  } catch (err) {
-    if (err?.code === 'INSTALLATION_ALREADY_LINKED' || err?.statusCode === 409) {
-      return wsRedirect('github=error&reason=already_linked');
-    }
+  } catch {
     return wsRedirect('github=error&reason=github_error');
   }
 }

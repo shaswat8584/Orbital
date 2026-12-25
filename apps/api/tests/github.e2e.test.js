@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
 
 const prismaMock = vi.hoisted(() => {
   const mock = {
-    $transaction: vi.fn(async (cb) => cb(mock)),
+    $transaction: vi.fn(async (cb) => (Array.isArray(cb) ? Promise.all(cb) : cb(mock))),
     apiKey: {
       findUnique: vi.fn(async () => ({
         id: 'key-1',
@@ -79,6 +79,13 @@ const prismaMock = vi.hoisted(() => {
     githubInstallation: {
       findUnique: vi.fn(async ({ where }) => {
         const list = state.installations || (state.installation ? [state.installation] : []);
+        if (where.workspaceId_installationId) {
+          const k = where.workspaceId_installationId;
+          return (
+            list.find((i) => i.workspaceId === k.workspaceId && i.installationId === k.installationId) ||
+            null
+          );
+        }
         if (where.installationId) {
           return list.find((i) => i.installationId === where.installationId) || null;
         }
@@ -99,15 +106,23 @@ const prismaMock = vi.hoisted(() => {
       }),
       findMany: vi.fn(async ({ where }) => {
         const list = state.installations || (state.installation ? [state.installation] : []);
-        return list.filter((i) => !where?.workspaceId || i.workspaceId === where.workspaceId);
+        return list.filter(
+          (i) =>
+            (!where?.workspaceId || i.workspaceId === where.workspaceId) &&
+            (!where?.installationId || i.installationId === where.installationId)
+        );
       }),
       upsert: vi.fn(async ({ where, create, update }) => {
         const list = state.installations || (state.installation ? [state.installation] : []);
-        const idx = list.findIndex((i) =>
-          where.installationId
+        const idx = list.findIndex((i) => {
+          if (where.workspaceId_installationId) {
+            const k = where.workspaceId_installationId;
+            return i.workspaceId === k.workspaceId && i.installationId === k.installationId;
+          }
+          return where.installationId
             ? i.installationId === where.installationId
-            : i.workspaceId === where.workspaceId
-        );
+            : i.workspaceId === where.workspaceId;
+        });
         if (idx >= 0) {
           const updated = { ...list[idx], ...update, updatedAt: new Date() };
           list[idx] = updated;
@@ -215,6 +230,14 @@ const prismaMock = vi.hoisted(() => {
         state.issues.push(issue);
         return issue;
       }),
+      update: vi.fn(async ({ where, data }) => {
+        const idx = state.issues.findIndex((i) => i.id === where.id);
+        if (idx >= 0) {
+          state.issues[idx] = { ...state.issues[idx], ...data, updatedAt: new Date() };
+          return state.issues[idx];
+        }
+        return { id: where.id, ...data };
+      }),
       delete: vi.fn(async ({ where }) => {
         state.issues = state.issues.filter((i) => i.id !== where.id);
         state.links = state.links.filter((l) => l.issueId !== where.id);
@@ -241,11 +264,12 @@ const prismaMock = vi.hoisted(() => {
     },
     issueLink: {
       findUnique: vi.fn(async ({ where, include }) => {
-        const key = where.provider_type_externalId;
+        const key = where.workspaceId_provider_type_externalId || where.provider_type_externalId;
         if (!key) return null;
         const found =
           state.links.find(
             (l) =>
+              (!key.workspaceId || l.workspaceId === key.workspaceId) &&
               l.provider === key.provider &&
               l.type === key.type &&
               l.externalId === key.externalId
@@ -879,7 +903,115 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       .get('/api/v1/integrations/github/callback')
       .query({ installation_id: '77777', state: validState });
     expect(linkedRes.status).toBe(302);
-    expect(linkedRes.headers.location).toContain('github=error&reason=already_linked');
+    expect(linkedRes.headers.location).toContain('github=connected');
+  });
+
+  it('supports OAuth picker URL, callback, available-installations, and verified connect across workspaces', async () => {
+    process.env.GITHUB_CLIENT_ID = 'Iv1.testclientid';
+    process.env.GITHUB_CLIENT_SECRET = 'test_client_secret';
+
+    const urlRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/oauth-url`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(urlRes.status).toBe(200);
+    expect(urlRes.body.data.url).toContain('github.com/login/oauth/authorize');
+
+    const oauthUrl = new URL(urlRes.body.data.url);
+    const pickerState = oauthUrl.searchParams.get('state');
+
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ access_token: 'ghu_mock_token' }), { status: 200 })
+    );
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({
+            installations: [
+              { id: 55555, account: { login: 'pinout-org', type: 'Organization', avatar_url: null } },
+              { id: 98765, account: { login: 'acme-org', type: 'User', avatar_url: null } },
+            ],
+          }),
+          { status: 200 }
+        )
+    );
+
+    const cbRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ code: 'oauth_code_123', state: pickerState });
+    expect(cbRes.status).toBe(302);
+    const cbUrl = new URL(cbRes.headers.location);
+    expect(cbUrl.searchParams.get('github')).toBe('pick');
+    const pickerToken = cbUrl.searchParams.get('picker');
+    expect(pickerToken).toBeTruthy();
+
+    const availRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/available-installations`)
+      .query({ picker: pickerToken })
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(availRes.status).toBe(200);
+    expect(availRes.body.data.installations.map((i) => i.accountLogin)).toEqual([
+      'acme-org',
+      'pinout-org',
+    ]);
+
+    // Reject linking an installationId not present in the verified picker token
+    const badRes = await request(app)
+      .post(`/api/v1/workspaces/${WS_ID}/integrations/github/connect-verified`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ picker: pickerToken, installationId: '999999' });
+    expect(badRes.status).toBe(403);
+
+    // Connect a verified installation
+    const okRes = await request(app)
+      .post(`/api/v1/workspaces/${WS_ID}/integrations/github/connect-verified`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ picker: pickerToken, installationId: '55555' });
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.data.integration.accountLogin).toBe('pinout-org');
+  });
+
+  it('fans out webhooks only to workspaces that mapped the repository', async () => {
+    const OTHER_WS = '55555555-5555-4555-8555-555555555555';
+    state.installations = [
+      { ...state.installation, workspaceId: WS_ID, repoMappings: { 'acme-org/api': { teamId: TEAM_ID, syncMode: 'two_way' } } },
+      { ...state.installation, id: 'inst-other', workspaceId: OTHER_WS, repoMappings: { 'acme-org/other': { teamId: TEAM_ID, syncMode: 'two_way' } } },
+    ];
+    state.links = [
+      {
+        id: 'link-shared-1',
+        workspaceId: WS_ID,
+        issueId: ISSUE_ID,
+        provider: 'github',
+        type: 'issue',
+        externalId: 'acme-org/api#42',
+        repoFullName: 'acme-org/api',
+        issueNumber: 42,
+        title: 'Initial',
+        state: 'open',
+        contentHash: 'old_hash',
+        metadata: {},
+      },
+    ];
+    const payload = {
+      action: 'edited',
+      sender: { login: 'octocat', type: 'User' },
+      installation: { id: 98765 },
+      repository: { full_name: 'acme-org/api' },
+      issue: { number: 42, title: 'Updated via webhook', body: 'hi', state: 'open' },
+    };
+    const { raw, sig } = signWebhook(payload);
+    try {
+      const res = await request(app)
+        .post('/api/v1/integrations/github/webhook')
+        .set('Content-Type', 'application/json')
+        .set('X-GitHub-Event', 'issues')
+        .set('X-Hub-Signature-256', sig)
+        .send(raw);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ handled: true, action: 'updated', externalId: 'acme-org/api#42' });
+    } finally {
+      state.installations = null;
+    }
   });
 
   it('lists installation repos and returns 404 when workspace is disconnected', async () => {

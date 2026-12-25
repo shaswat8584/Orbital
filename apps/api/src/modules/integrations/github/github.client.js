@@ -186,3 +186,55 @@ export async function listInstallationRepositories(
     }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: 'base' }));
 }
+
+export async function exchangeGithubOAuthCode({ code, redirectUri }) {
+  const clientId = (process.env.GITHUB_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) {
+    const err = new Error('GitHub OAuth credentials are not configured');
+    err.statusCode = 503;
+    err.code = 'GITHUB_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const response = await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    signal: globalThis.AbortSignal?.timeout(10000),
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.access_token) {
+    const err = new Error(data?.error_description || data?.error || 'GitHub OAuth exchange failed');
+    err.statusCode = response.ok ? 401 : response.status;
+    err.code = 'GITHUB_API_ERROR';
+    throw err;
+  }
+  return data.access_token;
+}
+
+export async function listUserInstallations(userAccessToken) {
+  const data = await githubFetch('https://api.github.com/user/installations?per_page=100', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${userAccessToken}` },
+  });
+  const list = Array.isArray(data?.installations) ? data.installations : [];
+  return list
+    .filter((inst) => inst?.id && inst?.account?.login)
+    .map((inst) => ({
+      installationId: String(inst.id),
+      accountLogin: inst.account.login,
+      accountType: inst.account.type || 'User',
+      avatarUrl: inst.account.avatar_url || null,
+    }))
+    .sort((a, b) => a.accountLogin.localeCompare(b.accountLogin, undefined, { sensitivity: 'base' }));
+}
