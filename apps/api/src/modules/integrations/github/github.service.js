@@ -1,3 +1,4 @@
+import { env } from '../../../config/env.js';
 import prisma from '../../../database/prisma.js';
 import { isValidUUID, serialize } from '../../../database/utils.js';
 import * as githubClient from './github.client.js';
@@ -8,6 +9,8 @@ import {
   isBotEcho,
   mapGithubToOrbitalCategory,
   mapOrbitalCategoryToGithub,
+  signInstallState,
+  verifyInstallState,
 } from './github.utils.js';
 
 const DEFAULT_SETTINGS = {
@@ -990,5 +993,122 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: true, action: 'comment_created', commentId: comment.id };
   }
 
-  return { handled: false, reason: 'ignored_event' };
+  return {
+    handled: false,
+    reason: 'ignored_event',
+  };
+}
+
+export async function buildGithubInstallUrl({ workspaceId, userId }) {
+  const appSlug = (process.env.GITHUB_APP_SLUG || '').trim();
+  if (!appSlug) {
+    const error = new Error('GitHub App slug is not configured');
+    error.statusCode = 503;
+    error.code = 'GITHUB_NOT_CONFIGURED';
+    throw error;
+  }
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true, slug: true },
+  });
+  if (!workspace) {
+    const error = new Error('Workspace not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const state = signInstallState(
+    {
+      workspaceId: workspace.id,
+      workspaceSlug: workspace.slug,
+      userId,
+    },
+    env.SESSION_SECRET
+  );
+
+  return {
+    url: `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new?state=${encodeURIComponent(state)}`,
+  };
+}
+
+export async function handleGithubInstallCallback({
+  installationId,
+  state,
+  setupAction,
+}) {
+  const baseOrigin = env.WEB_ORIGIN.replace(/\/+$/, '');
+  const fallbackError = (reason) => ({
+    redirectUrl: `${baseOrigin}/settings/integrations?github=error&reason=${reason}`,
+  });
+
+  const payload = verifyInstallState(state, env.SESSION_SECRET);
+  if (!payload) {
+    return fallbackError('invalid_state');
+  }
+
+  const wsRedirect = (query) => ({
+    redirectUrl: `${baseOrigin}/${encodeURIComponent(payload.workspaceSlug)}/settings/integrations?${query}`,
+  });
+
+  if (setupAction === 'request') {
+    return wsRedirect('github=error&reason=approval_required');
+  }
+
+  const normalizedId = String(installationId || '').trim();
+  if (!/^\d+$/.test(normalizedId)) {
+    return wsRedirect('github=error&reason=github_error');
+  }
+
+  const membership = await prisma.workspaceMembership.findUnique({
+    where: {
+      workspaceId_userId: {
+        workspaceId: payload.workspaceId,
+        userId: payload.userId,
+      },
+    },
+    select: { role: true },
+  });
+  if (!membership || !['owner', 'admin'].includes(membership.role)) {
+    return wsRedirect('github=error&reason=forbidden');
+  }
+
+  try {
+    const ghInstallation = await githubClient.getGithubInstallation(normalizedId);
+    const accountLogin = ghInstallation?.account?.login;
+    if (!accountLogin) {
+      return wsRedirect('github=error&reason=github_error');
+    }
+
+    await connectWorkspaceGithub({
+      workspaceId: payload.workspaceId,
+      installationId: normalizedId,
+      accountLogin,
+    });
+
+    return wsRedirect('github=connected');
+  } catch (err) {
+    if (err?.code === 'INSTALLATION_ALREADY_LINKED' || err?.statusCode === 409) {
+      return wsRedirect('github=error&reason=already_linked');
+    }
+    return wsRedirect('github=error&reason=github_error');
+  }
+}
+
+export async function listWorkspaceGithubRepos(workspaceId) {
+  const installation = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+  if (!installation) {
+    const error = new Error('GitHub integration is not connected for this workspace');
+    error.statusCode = 404;
+    error.code = 'GITHUB_NOT_CONNECTED';
+    throw error;
+  }
+
+  const repos = await githubClient.listInstallationRepositories(
+    installation.installationId
+  );
+  return { repos };
 }

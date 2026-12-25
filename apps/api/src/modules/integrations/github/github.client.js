@@ -139,3 +139,30 @@ export async function listGithubIssues({
     headers: { Authorization: `Bearer ${token}` },
   });
 }
+
+export async function getGithubInstallation(installationId) {
+  const jwt = createGithubAppJwt();
+  return githubFetch(`https://api.github.com/app/installations/${installationId}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+}
+
+export async function listInstallationRepositories(installationId, { perPage = 100 } = {}) {
+  const token = await getInstallationAccessToken(installationId);
+  const query = new URLSearchParams({ per_page: String(perPage) });
+  const data = await githubFetch(
+    `https://api.github.com/installation/repositories?${query.toString()}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  const repositories = Array.isArray(data?.repositories) ? data.repositories : [];
+  return repositories.map((r) => ({
+    fullName: r.full_name,
+    name: r.name,
+    private: Boolean(r.private),
+    defaultBranch: r.default_branch || 'main',
+  }));
+}

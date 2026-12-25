@@ -210,3 +210,39 @@ export async function webhook(req, res, next) {
     next(err);
   }
 }
+
+export async function getInstallUrl(req, res, next) {
+  try {
+    const result = await githubService.buildGithubInstallUrl({
+      workspaceId: req.params.workspaceId,
+      userId: req.user.id,
+    });
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function installCallback(req, res, next) {
+  try {
+    const { redirectUrl } = await githubService.handleGithubInstallCallback({
+      installationId: req.query?.installation_id,
+      state: req.query?.state,
+      setupAction: req.query?.setup_action,
+    });
+    res.redirect(302, redirectUrl);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listRepos(req, res, next) {
+  try {
+    const result = await githubService.listWorkspaceGithubRepos(
+      req.params.workspaceId
+    );
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}

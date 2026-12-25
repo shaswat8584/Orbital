@@ -7,7 +7,9 @@ import {
   isBotEcho,
   mapGithubToOrbitalCategory,
   mapOrbitalCategoryToGithub,
+  signInstallState,
   verifyGithubSignature,
+  verifyInstallState,
 } from '../src/modules/integrations/github/github.utils.js';
 
 describe('github.utils', () => {
@@ -104,5 +106,28 @@ describe('github.utils', () => {
     expect(canPublishToGithub('member', { publishPermission: 'admins' })).toBe(false);
     expect(canPublishToGithub('member', { publishPermission: 'all_members' })).toBe(true);
     expect(canPublishToGithub('viewer', { publishPermission: 'all_members' })).toBe(false);
+  });
+
+  it('signs and verifies GitHub install state tokens (valid, tampered, expired, malformed)', () => {
+    const secret = 'state-signing-secret';
+    const payload = { workspaceId: 'ws-1', workspaceSlug: 'acme', userId: 'user-1' };
+
+    const token = signInstallState(payload, secret, 60_000);
+    const verified = verifyInstallState(token, secret);
+    expect(verified).toMatchObject(payload);
+    expect(typeof verified.exp).toBe('number');
+
+    // Tampered signature
+    const [data] = token.split('.');
+    expect(verifyInstallState(`${data}.tampered_sig`, secret)).toBeNull();
+    // Wrong secret
+    expect(verifyInstallState(token, 'wrong-secret')).toBeNull();
+    // Expired
+    const expired = signInstallState(payload, secret, -1000);
+    expect(verifyInstallState(expired, secret)).toBeNull();
+    // Malformed
+    expect(verifyInstallState('not-a-valid-token', secret)).toBeNull();
+    expect(verifyInstallState('', secret)).toBeNull();
+    expect(verifyInstallState(token, '')).toBeNull();
   });
 });

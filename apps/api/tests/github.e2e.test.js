@@ -49,7 +49,7 @@ const prismaMock = vi.hoisted(() => {
     },
     workspace: {
       findUnique: vi.fn(async ({ where }) =>
-        where.id === WS_ID ? { id: WS_ID, createdById: OWNER_ID } : null
+        where.id === WS_ID ? { id: WS_ID, slug: 'acme', createdById: OWNER_ID } : null
       ),
     },
     workspaceMembership: {
@@ -255,6 +255,8 @@ const prismaMock = vi.hoisted(() => {
 vi.mock('../src/database/prisma.js', () => ({ default: prismaMock }));
 
 import app from '../src/app.js';
+import { signInstallState } from '../src/modules/integrations/github/github.utils.js';
+import { env } from '../src/config/env.js';
 
 function signWebhook(bodyObj, secret = WEBHOOK_SECRET) {
   const raw = JSON.stringify(bodyObj);
@@ -723,5 +725,138 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
 
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.data.integration.settings.publishPermission).toBe('all_members');
+  });
+
+  it('builds install-url for admins, blocks members (403), and returns 503 when slug missing', async () => {
+    state.currentUser = state.users[2]; // member
+    const memberRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/install-url`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(memberRes.status).toBe(403);
+
+    state.currentUser = state.users[1]; // admin
+    const adminRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/install-url`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.data.url).toContain(`https://github.com/apps/${APP_SLUG}/installations/new?state=`);
+
+    const prevSlug = process.env.GITHUB_APP_SLUG;
+    delete process.env.GITHUB_APP_SLUG;
+    try {
+      const missingRes = await request(app)
+        .get(`/api/v1/workspaces/${WS_ID}/integrations/github/install-url`)
+        .set('Authorization', 'Bearer orb_test_key');
+      expect(missingRes.status).toBe(503);
+      expect(missingRes.body.error?.code).toBe('GITHUB_NOT_CONFIGURED');
+    } finally {
+      process.env.GITHUB_APP_SLUG = prevSlug;
+    }
+  });
+
+  it('handles GitHub install callback redirects (valid, invalid state, request, demoted, already_linked)', async () => {
+    const validState = signInstallState(
+      { workspaceId: WS_ID, workspaceSlug: 'acme', userId: ADMIN_ID },
+      env.SESSION_SECRET
+    );
+
+    // 1. Valid callback fetches installation account login & redirects connected
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).includes('/app/installations/55555')) {
+        return new Response(JSON.stringify({ id: 55555, account: { login: 'acme-real' } }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 });
+    });
+
+    const okRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ installation_id: '55555', state: validState });
+    expect(okRes.status).toBe(302);
+    expect(okRes.headers.location).toBe(
+      `${env.WEB_ORIGIN}/acme/settings/integrations?github=connected`
+    );
+    expect(state.installation.installationId).toBe('55555');
+    expect(state.installation.accountLogin).toBe('acme-real');
+
+    // 2. Invalid state
+    const badStateRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ installation_id: '55555', state: 'bad.state' });
+    expect(badStateRes.status).toBe(302);
+    expect(badStateRes.headers.location).toContain('github=error&reason=invalid_state');
+
+    // 3. setup_action=request
+    const reqRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ state: validState, setup_action: 'request' });
+    expect(reqRes.status).toBe(302);
+    expect(reqRes.headers.location).toContain('github=error&reason=approval_required');
+
+    // 4. Demoted user
+    const memberState = signInstallState(
+      { workspaceId: WS_ID, workspaceSlug: 'acme', userId: MEMBER_ID },
+      env.SESSION_SECRET
+    );
+    const demotedRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ installation_id: '55555', state: memberState });
+    expect(demotedRes.status).toBe(302);
+    expect(demotedRes.headers.location).toContain('github=error&reason=forbidden');
+
+    // 5. Already linked to another workspace
+    prismaMock.githubInstallation.findUnique.mockImplementationOnce(async ({ where }) =>
+      where.installationId === '77777'
+        ? { id: 'other-row', workspaceId: 'other-ws-id', installationId: '77777' }
+        : null
+    );
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ id: 77777, account: { login: 'other-org' } }), {
+          status: 200,
+        })
+    );
+    const linkedRes = await request(app)
+      .get('/api/v1/integrations/github/callback')
+      .query({ installation_id: '77777', state: validState });
+    expect(linkedRes.status).toBe(302);
+    expect(linkedRes.headers.location).toContain('github=error&reason=already_linked');
+  });
+
+  it('lists installation repos and returns 404 when workspace is disconnected', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).includes('/access_tokens')) {
+        return new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 });
+      }
+      if (String(url).includes('/installation/repositories')) {
+        return new Response(
+          JSON.stringify({
+            repositories: [
+              { full_name: 'acme-org/api', name: 'api', private: true, default_branch: 'main' },
+              { full_name: 'acme-org/web', name: 'web', private: false, default_branch: 'main' },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const reposRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/repos`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(reposRes.status).toBe(200);
+    expect(reposRes.body.data.repos).toEqual([
+      { fullName: 'acme-org/api', name: 'api', private: true, defaultBranch: 'main' },
+      { fullName: 'acme-org/web', name: 'web', private: false, defaultBranch: 'main' },
+    ]);
+
+    state.installation = null;
+    const discRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github/repos`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(discRes.status).toBe(404);
+    expect(discRes.body.error?.code).toBe('GITHUB_NOT_CONNECTED');
   });
 });

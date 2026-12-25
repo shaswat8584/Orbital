@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Github,
   Loader2,
@@ -7,6 +8,9 @@ import {
   Download,
   Unlink,
   Link2,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -31,18 +35,35 @@ const DEFAULT_SETTINGS = {
   deleteBehavior: 'unlink',
 };
 
+const CALLBACK_ERROR_MESSAGES = {
+  invalid_state: 'GitHub connection request could not be verified. Start again.',
+  expired_state: 'GitHub connection request expired. Start again.',
+  approval_required: 'GitHub installation requires organization admin approval.',
+  already_linked: 'This GitHub installation is already linked to another workspace.',
+  forbidden: 'Only workspace owners and admins can connect a GitHub App.',
+  github_error: 'GitHub returned an error during installation. Try again.',
+};
+
 export function GithubIntegrationsSettings() {
   const { currentWorkspace } = useWorkspace();
   const { teams = [] } = useTeam() || {};
+  const [searchParams, setSearchParams] = useSearchParams();
   const [installation, setInstallation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [showManualConnect, setShowManualConnect] = useState(false);
   const [importingRepo, setImportingRepo] = useState(null);
   const [includeClosed, setIncludeClosed] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
-  // Connect installation form
+  // Available repos from GitHub App installation
+  const [availableRepos, setAvailableRepos] = useState([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [reposError, setReposError] = useState(null);
+
+  // Manual connect installation form (local dev fallback)
   const [installationIdInput, setInstallationIdInput] = useState('');
   const [accountLoginInput, setAccountLoginInput] = useState('');
 
@@ -52,6 +73,11 @@ export function GithubIntegrationsSettings() {
 
   const isAdmin =
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
+
+  const showNotice = useCallback((message) => {
+    setNotice(message);
+    setTimeout(() => setNotice(null), 4000);
+  }, []);
 
   const loadConfig = useCallback(async () => {
     if (!currentWorkspace?.id) return;
@@ -72,9 +98,57 @@ export function GithubIntegrationsSettings() {
     }
   }, [currentWorkspace?.id]);
 
+  const loadRepos = useCallback(async () => {
+    if (!currentWorkspace?.id) return;
+    setReposLoading(true);
+    setReposError(null);
+    try {
+      const res = await api.get(
+        `/workspaces/${currentWorkspace.id}/integrations/github/repos`
+      );
+      const repos = res?.repos ?? res?.data?.repos ?? [];
+      setAvailableRepos(Array.isArray(repos) ? repos : []);
+    } catch (err) {
+      setReposError(err.message || 'Failed to load repositories from GitHub.');
+      setAvailableRepos([]);
+    } finally {
+      setReposLoading(false);
+    }
+  }, [currentWorkspace?.id]);
+
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
+
+  useEffect(() => {
+    if (installation && isAdmin) {
+      loadRepos();
+    } else {
+      setAvailableRepos([]);
+      setReposError(null);
+    }
+  }, [installation, isAdmin, loadRepos]);
+
+  useEffect(() => {
+    const status = searchParams.get('github');
+    if (!status) return;
+
+    const reason = searchParams.get('reason');
+    if (status === 'connected') {
+      showNotice('GitHub App connected');
+      loadConfig();
+    } else if (status === 'error') {
+      setError(
+        CALLBACK_ERROR_MESSAGES[reason] ||
+          'Failed to complete GitHub App connection. Try again.'
+      );
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('github');
+    next.delete('reason');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, loadConfig, showNotice]);
 
   useEffect(() => {
     if (!newRepoTeamId && teams.length > 0) {
@@ -82,9 +156,28 @@ export function GithubIntegrationsSettings() {
     }
   }, [teams, newRepoTeamId]);
 
-  const showNotice = (message) => {
-    setNotice(message);
-    setTimeout(() => setNotice(null), 4000);
+  const handleStartConnect = async () => {
+    if (!currentWorkspace?.id) return;
+    setConnecting(true);
+    setError(null);
+    try {
+      const res = await api.get(
+        `/workspaces/${currentWorkspace.id}/integrations/github/install-url`
+      );
+      const url = res?.url ?? res?.data?.url;
+      if (!url) {
+        setError('GitHub App install URL is not configured.');
+        return;
+      }
+      window.location.assign(url);
+    } catch (err) {
+      setError(
+        err.message ||
+          'GitHub App is not configured for 1-click install. Use manual connect below.'
+      );
+    } finally {
+      setConnecting(false);
+    }
   };
 
   const handleConnect = async (e) => {
@@ -152,8 +245,36 @@ export function GithubIntegrationsSettings() {
     ...(installation?.settings || {}),
   };
 
-  const repoMappings = installation?.repoMappings || {};
+  const repoMappings = useMemo(
+    () => installation?.repoMappings || {},
+    [installation?.repoMappings]
+  );
   const mappedEntries = Object.entries(repoMappings);
+  const unmappedRepos = useMemo(
+    () => availableRepos.filter((r) => !repoMappings[r.fullName]),
+    [availableRepos, repoMappings]
+  );
+
+  useEffect(() => {
+    if (reposError || !installation || !isAdmin) return;
+    if (unmappedRepos.length === 0) {
+      if (newRepoName && repoMappings[newRepoName]) {
+        setNewRepoName('');
+      }
+      return;
+    }
+    const stillUnmapped = unmappedRepos.some((r) => r.fullName === newRepoName);
+    if (!stillUnmapped) {
+      setNewRepoName(unmappedRepos[0].fullName);
+    }
+  }, [
+    unmappedRepos,
+    newRepoName,
+    repoMappings,
+    reposError,
+    installation,
+    isAdmin,
+  ]);
 
   const handleSettingChange = (key, value) => {
     patchInstallation(
@@ -307,58 +428,100 @@ export function GithubIntegrationsSettings() {
             </Pill>
           </div>
         ) : isAdmin ? (
-          <form onSubmit={handleConnect} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="gh-installation-id"
-                className="mb-1 block text-xs font-medium text-text-secondary"
-              >
-                Installation ID
-              </label>
-              <input
-                id="gh-installation-id"
-                type="text"
-                required
-                value={installationIdInput}
-                onChange={(e) => setInstallationIdInput(e.target.value)}
-                placeholder="12345678"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="gh-account-login"
-                className="mb-1 block text-xs font-medium text-text-secondary"
-              >
-                GitHub org or user
-              </label>
-              <input
-                id="gh-account-login"
-                type="text"
-                required
-                value={accountLoginInput}
-                onChange={(e) => setAccountLoginInput(e.target.value)}
-                placeholder="acme-org"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-end">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-text-secondary">
+                Install the Orbital GitHub App on an organization or account to sync issues and comments.
+              </p>
               <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50 sm:w-auto"
+                type="button"
+                onClick={handleStartConnect}
+                disabled={connecting || saving}
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
               >
-                {saving ? (
+                {connecting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Link2 className="h-3.5 w-3.5" />
+                  <Github className="h-3.5 w-3.5" />
                 )}
                 <span>Connect GitHub</span>
               </button>
             </div>
-          </form>
+
+            <div className="border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setShowManualConnect((prev) => !prev)}
+                aria-expanded={showManualConnect}
+                className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-text-primary"
+              >
+                {showManualConnect ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )}
+                <span>Manual connect</span>
+              </button>
+
+              {showManualConnect && (
+                <form
+                  onSubmit={handleConnect}
+                  className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
+                >
+                  <div>
+                    <label
+                      htmlFor="gh-installation-id"
+                      className="mb-1 block text-xs font-medium text-text-secondary"
+                    >
+                      Installation ID
+                    </label>
+                    <input
+                      id="gh-installation-id"
+                      type="text"
+                      required
+                      value={installationIdInput}
+                      onChange={(e) => setInstallationIdInput(e.target.value)}
+                      placeholder="12345678"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="gh-account-login"
+                      className="mb-1 block text-xs font-medium text-text-secondary"
+                    >
+                      GitHub org or user
+                    </label>
+                    <input
+                      id="gh-account-login"
+                      type="text"
+                      required
+                      value={accountLoginInput}
+                      onChange={(e) => setAccountLoginInput(e.target.value)}
+                      placeholder="acme-org"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50 sm:w-auto"
+                    >
+                      {saving ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Link2 className="h-3.5 w-3.5" />
+                      )}
+                      <span>Save connection</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
         ) : (
           <p className="text-xs text-text-muted">
             Ask a workspace owner or admin to connect a GitHub App installation.
@@ -460,36 +623,92 @@ export function GithubIntegrationsSettings() {
             </div>
 
             {isAdmin && (
-              <form onSubmit={handleAddRepo} className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={newRepoName}
-                  onChange={(e) => setNewRepoName(e.target.value)}
-                  placeholder="owner/repo"
-                  aria-label="Repository name"
-                  className="h-9 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                />
-                <select
-                  value={newRepoTeamId}
-                  onChange={(e) => setNewRepoTeamId(e.target.value)}
-                  aria-label="Team for repository"
-                  className="h-9 rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
-                >
-                  {teams.map((t) => (
-                    <option key={t.id || t._id} value={t.id || t._id}>
-                      {t.name} ({t.key})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  disabled={saving || !newRepoName.trim()}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add repo</span>
-                </button>
-              </form>
+              <div className="space-y-2">
+                <form onSubmit={handleAddRepo} className="flex flex-col gap-2 sm:flex-row">
+                  {reposError ? (
+                    <input
+                      type="text"
+                      value={newRepoName}
+                      onChange={(e) => setNewRepoName(e.target.value)}
+                      placeholder="owner/repo"
+                      aria-label="Repository name"
+                      className="h-9 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                    />
+                  ) : (
+                    <div className="relative flex-1">
+                      <select
+                        value={newRepoName}
+                        onChange={(e) => setNewRepoName(e.target.value)}
+                        aria-label="Repository name"
+                        disabled={reposLoading || unmappedRepos.length === 0}
+                        className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                      >
+                        {reposLoading ? (
+                          <option value="">Loading repositories</option>
+                        ) : unmappedRepos.length === 0 ? (
+                          <option value="">
+                            {availableRepos.length > 0
+                              ? 'All accessible repositories are already mapped'
+                              : 'No repositories granted to this installation'}
+                          </option>
+                        ) : (
+                          unmappedRepos.map((repo) => (
+                            <option key={repo.fullName} value={repo.fullName}>
+                              {repo.fullName}
+                              {repo.private ? ' (private)' : ''}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={loadRepos}
+                    disabled={reposLoading}
+                    aria-label="Refresh repositories"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+                  >
+                    {reposLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+
+                  <select
+                    value={newRepoTeamId}
+                    onChange={(e) => setNewRepoTeamId(e.target.value)}
+                    aria-label="Team for repository"
+                    className="h-9 rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id || t._id} value={t.id || t._id}>
+                        {t.name} ({t.key})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={
+                      saving ||
+                      !newRepoName.trim() ||
+                      (!reposError && (reposLoading || unmappedRepos.length === 0))
+                    }
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add repo</span>
+                  </button>
+                </form>
+
+                {reposError && (
+                  <p className="text-xs text-warning">
+                    {reposError} Enter a repository manually in owner/repo format.
+                  </p>
+                )}
+              </div>
             )}
 
             <Table>
