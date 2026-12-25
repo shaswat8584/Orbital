@@ -30,6 +30,12 @@ export const updateGithubConfigSchema = z.object({
   installationId: z.string().trim().min(1).optional(),
   defaultTeamId: z.string().uuid().nullable().optional(),
   repoMappings: z.record(z.string().min(3), repoMappingSchema).optional(),
+  repoMappingPatch: z
+    .object({
+      repoFullName: z.string().min(3),
+      mapping: repoMappingSchema.nullable(),
+    })
+    .optional(),
   settings: githubSettingsSchema.partial().optional(),
 });
 

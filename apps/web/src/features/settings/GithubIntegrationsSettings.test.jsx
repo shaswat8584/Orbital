@@ -101,18 +101,18 @@ describe('GithubIntegrationsSettings', () => {
     expect(screen.getByLabelText(/Publish default/i)).toHaveValue('opt_in');
     expect(screen.getByLabelText(/On issue delete/i)).toHaveValue('unlink');
 
-    // Toggle policy selects
+    // Toggle policy selects (omits installationId to sync across all installations)
     fireEvent.change(screen.getByLabelText(/Who can publish/i), {
       target: { value: 'all_members' },
     });
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith(
         '/workspaces/ws-1/integrations/github',
-        expect.objectContaining({
+        {
           settings: expect.objectContaining({
             publishPermission: 'all_members',
           }),
-        })
+        }
       );
     });
 
@@ -122,28 +122,30 @@ describe('GithubIntegrationsSettings', () => {
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith(
         '/workspaces/ws-1/integrations/github',
-        expect.objectContaining({
+        {
           settings: expect.objectContaining({
             publishDefault: 'opt_out',
           }),
-        })
+        }
       );
     });
 
-    // Update sync mode in repo mapping table
+    // Update sync mode in repo mapping table via atomic repoMappingPatch
     fireEvent.change(screen.getByLabelText('Sync mode for acme-org/web'), {
       target: { value: 'inbound' },
     });
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith(
         '/workspaces/ws-1/integrations/github',
-        expect.objectContaining({
-          repoMappings: expect.objectContaining({
-            'acme-org/web': expect.objectContaining({
+        {
+          installationId: '987654',
+          repoMappingPatch: {
+            repoFullName: 'acme-org/web',
+            mapping: expect.objectContaining({
               syncMode: 'inbound',
             }),
-          }),
-        })
+          },
+        }
       );
     });
 
@@ -187,16 +189,17 @@ describe('GithubIntegrationsSettings', () => {
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith(
         '/workspaces/ws-1/integrations/github',
-        expect.objectContaining({
-          repoMappings: expect.objectContaining({
-            'acme-org/web': expect.any(Object),
-            'acme-org/docs': expect.objectContaining({
+        {
+          installationId: '987654',
+          repoMappingPatch: {
+            repoFullName: 'acme-org/docs',
+            mapping: {
               teamId: 'team-1',
               syncMode: 'two_way',
               statusLabels: true,
-            }),
-          }),
-        })
+            },
+          },
+        }
       );
     });
   });
@@ -427,7 +430,7 @@ describe('GithubIntegrationsSettings', () => {
       screen.getByRole('button', { name: /Connect another account/i })
     ).toBeInTheDocument();
 
-    // Add repo belonging to second-org and verify PATCH scopes to installation 111222 only
+    // Add repo belonging to second-org and verify PATCH uses atomic repoMappingPatch
     const repoSelect = await screen.findByLabelText('Repository name');
     await waitFor(() => {
       expect(repoSelect.querySelector('option[value="second-org/cli"]')).toBeTruthy();
@@ -440,17 +443,28 @@ describe('GithubIntegrationsSettings', () => {
         '/workspaces/ws-1/integrations/github',
         {
           installationId: '111222',
-          repoMappings: {
-            'second-org/mobile': {
-              teamId: 'team-2',
-              syncMode: 'two_way',
-              statusLabels: true,
-            },
-            'second-org/cli': {
+          repoMappingPatch: {
+            repoFullName: 'second-org/cli',
+            mapping: {
               teamId: 'team-1',
               syncMode: 'two_way',
               statusLabels: true,
             },
+          },
+        }
+      );
+    });
+
+    // Remove repo belonging to second-org via repoMappingPatch with mapping: null
+    fireEvent.click(screen.getByRole('button', { name: 'Remove second-org/cli' }));
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith(
+        '/workspaces/ws-1/integrations/github',
+        {
+          installationId: '111222',
+          repoMappingPatch: {
+            repoFullName: 'second-org/cli',
+            mapping: null,
           },
         }
       );
@@ -468,5 +482,73 @@ describe('GithubIntegrationsSettings', () => {
       expect(screen.queryByText('@second-org')).not.toBeInTheDocument();
     });
     expect(screen.getByText('@acme-org')).toBeInTheDocument();
+  });
+
+  it('shows partial repo-fetch warning when some installations fail to load repos', async () => {
+    api.get.mockImplementation((url) => {
+      if (url.endsWith('/repos')) {
+        return Promise.resolve({
+          repos: mockRepos,
+          errors: [
+            { installationId: '555666', accountLogin: 'broken-org', message: 'Bad credentials' },
+          ],
+        });
+      }
+      return Promise.resolve({ integration: mockInstallation, integrations: [mockInstallation] });
+    });
+
+    renderSettings();
+
+    expect(await screen.findByText('@broken-org')).toBeInTheDocument();
+    expect(screen.getByText(/Could not load repositories for/i)).toBeInTheDocument();
+  });
+
+  it('submits manual connect form and displays the connected account without error', async () => {
+    api.get.mockImplementation((url) => {
+      if (url.endsWith('/repos')) {
+        return Promise.resolve({ repos: [] });
+      }
+      return Promise.resolve({ integration: null, integrations: [] });
+    });
+    api.post.mockResolvedValue({
+      integration: {
+        id: 'inst-manual-1',
+        workspaceId: 'ws-1',
+        installationId: '424242',
+        accountLogin: 'manual-org',
+        defaultTeamId: 'team-1',
+        settings: {
+          publishPermission: 'admins',
+          publishDefault: 'opt_in',
+          deleteBehavior: 'unlink',
+        },
+        repoMappings: {},
+      },
+    });
+
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Manual connect/i }));
+    fireEvent.change(screen.getByLabelText(/Installation ID/i), {
+      target: { value: '424242' },
+    });
+    fireEvent.change(screen.getByLabelText(/GitHub org or user/i), {
+      target: { value: 'manual-org' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save connection/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/workspaces/ws-1/integrations/github/connect',
+        expect.objectContaining({
+          installationId: '424242',
+          accountLogin: 'manual-org',
+        })
+      );
+    });
+
+    expect(await screen.findByText('@manual-org')).toBeInTheDocument();
+    expect(screen.getByText('GitHub App connected.')).toBeInTheDocument();
+    expect(screen.queryByText(/updates is not defined/i)).not.toBeInTheDocument();
   });
 });

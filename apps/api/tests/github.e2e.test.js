@@ -994,4 +994,110 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       delete state.installations;
     }
   });
+
+  it('syncs settings across all installations, supports atomic repoMappingPatch, rejects unmatched repo, and surfaces partial repo errors', async () => {
+    state.installations = [
+      {
+        id: 'inst-row-1',
+        workspaceId: WS_ID,
+        installationId: '20001',
+        accountLogin: 'alpha-org',
+        defaultTeamId: TEAM_ID,
+        repoMappings: {
+          'alpha-org/api': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
+        },
+        settings: { publishPermission: 'admins', publishDefault: 'opt_in', deleteBehavior: 'unlink' },
+      },
+      {
+        id: 'inst-row-2',
+        workspaceId: WS_ID,
+        installationId: '20002',
+        accountLogin: 'beta-org',
+        defaultTeamId: TEAM_ID,
+        repoMappings: {},
+        settings: { publishPermission: 'admins', publishDefault: 'opt_in', deleteBehavior: 'unlink' },
+      },
+    ];
+
+    try {
+      // #1 Policy sync without installationId updates ALL installations
+      const settingsRes = await request(app)
+        .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+        .set('Authorization', 'Bearer orb_test_key')
+        .send({ settings: { publishPermission: 'all_members', deleteBehavior: 'close_not_planned' } });
+      expect(settingsRes.status).toBe(200);
+      expect(state.installations[0].settings.publishPermission).toBe('all_members');
+      expect(state.installations[1].settings.publishPermission).toBe('all_members');
+      expect(state.installations[1].settings.deleteBehavior).toBe('close_not_planned');
+
+      // #3 Atomic repoMappingPatch set + delete without overwriting sibling keys
+      const patchSet = await request(app)
+        .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+        .set('Authorization', 'Bearer orb_test_key')
+        .send({
+          installationId: '20001',
+          repoMappingPatch: {
+            repoFullName: 'alpha-org/web',
+            mapping: { teamId: TEAM_ID, syncMode: 'inbound', statusLabels: false },
+          },
+        });
+      expect(patchSet.status).toBe(200);
+      expect(state.installations[0].repoMappings).toHaveProperty('alpha-org/api');
+      expect(state.installations[0].repoMappings['alpha-org/web'].syncMode).toBe('inbound');
+
+      const patchDel = await request(app)
+        .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+        .set('Authorization', 'Bearer orb_test_key')
+        .send({
+          installationId: '20001',
+          repoMappingPatch: { repoFullName: 'alpha-org/web', mapping: null },
+        });
+      expect(patchDel.status).toBe(200);
+      expect(state.installations[0].repoMappings).toHaveProperty('alpha-org/api');
+      expect(state.installations[0].repoMappings).not.toHaveProperty('alpha-org/web');
+
+      // #2 No wrong-token fallback for unmatched repo owner
+      const pushUnknown = await request(app)
+        .post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+        .set('Authorization', 'Bearer orb_test_key')
+        .send({ repoFullName: 'stranger-org/secret' });
+      expect(pushUnknown.status).toBe(404);
+      expect(pushUnknown.body.error?.code).toBe('GITHUB_NOT_CONNECTED');
+      expect(pushUnknown.body.error?.message).toContain('stranger-org/secret');
+
+      // #4 Partial repo-fetch error surfaced in errors[]
+      fetchMock.mockImplementation(async (url) => {
+        if (String(url).includes('/20001/access_tokens')) {
+          return new Response(JSON.stringify({ token: 'ghs_alpha' }), { status: 201 });
+        }
+        if (String(url).includes('/20002/access_tokens')) {
+          return new Response('suspended', { status: 403 });
+        }
+        if (String(url).includes('/installation/repositories')) {
+          return new Response(
+            JSON.stringify({
+              repositories: [
+                { full_name: 'alpha-org/api', name: 'api', private: true, default_branch: 'main' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      const reposRes = await request(app)
+        .get(`/api/v1/workspaces/${WS_ID}/integrations/github/repos`)
+        .set('Authorization', 'Bearer orb_test_key');
+      expect(reposRes.status).toBe(200);
+      expect(reposRes.body.data.repos.map((r) => r.fullName)).toEqual(['alpha-org/api']);
+      expect(reposRes.body.data.errors).toHaveLength(1);
+      expect(reposRes.body.data.errors[0]).toMatchObject({
+        installationId: '20002',
+        accountLogin: 'beta-org',
+      });
+    } finally {
+      delete state.installations;
+    }
+  });
 });

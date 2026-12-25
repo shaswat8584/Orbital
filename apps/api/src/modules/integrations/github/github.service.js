@@ -155,6 +155,8 @@ async function findInstallationForRepo(workspaceId, repoFullName) {
       );
       if (ownerMatch) return ownerMatch;
     }
+
+    return null;
   }
 
   return installations[0];
@@ -231,35 +233,75 @@ export async function updateWorkspaceGithub({
   installationId,
   defaultTeamId,
   repoMappings,
+  repoMappingPatch,
   settings,
 }) {
-  let existing = null;
-  if (installationId) {
-    existing = await prisma.githubInstallation.findFirst({
-      where: { workspaceId, installationId },
+  const mappingsToValidate = {
+    ...(repoMappings && typeof repoMappings === 'object' ? repoMappings : {}),
+    ...(repoMappingPatch?.mapping ? { [repoMappingPatch.repoFullName]: repoMappingPatch.mapping } : {}),
+  };
+  await validateMappedTeams({
+    workspaceId,
+    defaultTeamId,
+    repoMappings: Object.keys(mappingsToValidate).length > 0 ? mappingsToValidate : undefined,
+  });
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const installations = installationId
+      ? []
+      : await tx.githubInstallation.findMany({ where: { workspaceId } });
+    const existing = installationId
+      ? await tx.githubInstallation.findFirst({
+          where: { workspaceId, installationId },
+        })
+      : [...installations].sort((a, b) =>
+          String(a.accountLogin || '').localeCompare(String(b.accountLogin || ''), undefined, {
+            sensitivity: 'base',
+          })
+        )[0] || null;
+
+    if (!existing) {
+      const error = new Error('GitHub integration is not connected for this workspace');
+      error.statusCode = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
+    const data = {};
+    if (defaultTeamId !== undefined) data.defaultTeamId = defaultTeamId;
+    if (repoMappings !== undefined) {
+      data.repoMappings = repoMappings;
+    } else if (repoMappingPatch) {
+      const nextMappings = {
+        ...(existing.repoMappings && typeof existing.repoMappings === 'object'
+          ? existing.repoMappings
+          : {}),
+      };
+      if (repoMappingPatch.mapping === null) {
+        delete nextMappings[repoMappingPatch.repoFullName];
+      } else {
+        nextMappings[repoMappingPatch.repoFullName] = repoMappingPatch.mapping;
+      }
+      data.repoMappings = nextMappings;
+    }
+    if (settings !== undefined) data.settings = mergeSettings(existing.settings, settings);
+
+    const primary = await tx.githubInstallation.update({
+      where: { id: existing.id },
+      data,
     });
-  } else {
-    const installations = await getWorkspaceInstallations(workspaceId);
-    existing = installations[0] || null;
-  }
 
-  if (!existing) {
-    const error = new Error('GitHub integration is not connected for this workspace');
-    error.statusCode = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
-  }
+    if (settings !== undefined && !installationId && installations.length > 1) {
+      for (const inst of installations) {
+        if (inst.id === existing.id) continue;
+        await tx.githubInstallation.update({
+          where: { id: inst.id },
+          data: { settings: mergeSettings(inst.settings, settings) },
+        });
+      }
+    }
 
-  await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
-
-  const data = {};
-  if (defaultTeamId !== undefined) data.defaultTeamId = defaultTeamId;
-  if (repoMappings !== undefined) data.repoMappings = repoMappings;
-  if (settings !== undefined) data.settings = mergeSettings(existing.settings, settings);
-
-  const updated = await prisma.githubInstallation.update({
-    where: { id: existing.id },
-    data,
+    return primary;
   });
 
   return serialize(updated);
@@ -322,7 +364,9 @@ export async function pushIssueToGithub({
 }) {
   const installation = await findInstallationForRepo(workspaceId, repoFullName);
   if (!installation) {
-    const error = new Error('GitHub integration is not connected for this workspace');
+    const error = new Error(
+      `No connected GitHub installation matches repository '${repoFullName}'`
+    );
     error.statusCode = 404;
     error.code = 'GITHUB_NOT_CONNECTED';
     throw error;
@@ -778,7 +822,9 @@ export async function importGithubIssues({
 }) {
   const installation = await findInstallationForRepo(workspaceId, repoFullName);
   if (!installation) {
-    const error = new Error('GitHub integration is not connected for this workspace');
+    const error = new Error(
+      `No connected GitHub installation matches repository '${repoFullName}'`
+    );
     error.statusCode = 404;
     error.code = 'GITHUB_NOT_CONNECTED';
     throw error;
@@ -1182,8 +1228,11 @@ export async function listWorkspaceGithubRepos(workspaceId) {
   );
 
   const byFullName = new Map();
+  const errors = [];
   let hadSuccess = false;
-  for (const result of settled) {
+  for (let i = 0; i < settled.length; i++) {
+    const result = settled[i];
+    const inst = installations[i];
     if (result.status === 'fulfilled') {
       hadSuccess = true;
       for (const repo of result.value) {
@@ -1191,6 +1240,12 @@ export async function listWorkspaceGithubRepos(workspaceId) {
           byFullName.set(repo.fullName, repo);
         }
       }
+    } else {
+      errors.push({
+        installationId: inst.installationId,
+        accountLogin: inst.accountLogin,
+        message: result.reason?.message || 'Failed to load repositories',
+      });
     }
   }
 
@@ -1202,5 +1257,5 @@ export async function listWorkspaceGithubRepos(workspaceId) {
   const repos = [...byFullName.values()].sort((a, b) =>
     a.fullName.localeCompare(b.fullName, undefined, { sensitivity: 'base' })
   );
-  return { repos };
+  return { repos, errors };
 }

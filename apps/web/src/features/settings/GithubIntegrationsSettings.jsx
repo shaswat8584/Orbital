@@ -88,6 +88,7 @@ export function GithubIntegrationsSettings() {
   const [availableRepos, setAvailableRepos] = useState([]);
   const [reposLoading, setReposLoading] = useState(false);
   const [reposError, setReposError] = useState(null);
+  const [repoLoadErrors, setRepoLoadErrors] = useState([]);
 
   // Manual connect installation form (local dev fallback)
   const [installationIdInput, setInstallationIdInput] = useState('');
@@ -148,15 +149,19 @@ export function GithubIntegrationsSettings() {
     if (!currentWorkspace?.id) return;
     setReposLoading(true);
     setReposError(null);
+    setRepoLoadErrors([]);
     try {
       const res = await api.get(
         `/workspaces/${currentWorkspace.id}/integrations/github/repos`
       );
       const repos = res?.repos ?? res?.data?.repos ?? [];
+      const errors = res?.errors ?? res?.data?.errors ?? [];
       setAvailableRepos(Array.isArray(repos) ? repos : []);
+      setRepoLoadErrors(Array.isArray(errors) ? errors : []);
     } catch (err) {
       setReposError(err.message || 'Failed to load repositories from GitHub.');
       setAvailableRepos([]);
+      setRepoLoadErrors([]);
     } finally {
       setReposLoading(false);
     }
@@ -176,6 +181,7 @@ export function GithubIntegrationsSettings() {
     } else {
       setAvailableRepos([]);
       setReposError(null);
+      setRepoLoadErrors([]);
     }
   }, [hasInstallations, isAdmin, loadRepos]);
 
@@ -288,7 +294,7 @@ export function GithubIntegrationsSettings() {
   };
 
   const patchInstallation = async (updates, message) => {
-    if (!currentWorkspace?.id) return;
+    if (!currentWorkspace?.id) return false;
     setSaving(true);
     setError(null);
     try {
@@ -297,12 +303,19 @@ export function GithubIntegrationsSettings() {
         updates
       );
       const updated = res?.integration ?? res?.data?.integration ?? null;
-      if (updated) {
+      if (updates.settings && !updates.installationId) {
+        const mergedSettings = updated?.settings || updates.settings;
+        setInstallations((prev) =>
+          prev.map((item) => ({ ...item, settings: mergedSettings }))
+        );
+      } else if (updated) {
         setInstallations((prev) => upsertInstallation(prev, updated));
       }
       if (message) showNotice(message);
+      return true;
     } catch (err) {
       setError(err.message || 'Failed to save GitHub settings.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -389,14 +402,13 @@ export function GithubIntegrationsSettings() {
   ]);
 
   const handleSettingChange = (key, value) => {
-    const payload = { settings: { ...settings, [key]: value } };
-    if (installation?.installationId) {
-      payload.installationId = installation.installationId;
-    }
-    patchInstallation(payload, 'Policy settings saved.');
+    patchInstallation(
+      { settings: { ...settings, [key]: value } },
+      'Policy settings saved.'
+    );
   };
 
-  const handleAddRepo = (e) => {
+  const handleAddRepo = async (e) => {
     e.preventDefault();
     const repo = newRepoName.trim();
     if (!repo || !repo.includes('/')) {
@@ -404,34 +416,38 @@ export function GithubIntegrationsSettings() {
       return;
     }
     const targetInst = findInstallationForRepo(repo);
-    const targetMappings = targetInst?.repoMappings || {};
-    const updatedMappings = {
-      ...targetMappings,
-      [repo]: {
-        teamId: newRepoTeamId || teams[0]?.id || '',
-        syncMode: 'two_way',
-        statusLabels: true,
+    const mapping = {
+      teamId: newRepoTeamId || teams[0]?.id || '',
+      syncMode: 'two_way',
+      statusLabels: true,
+    };
+    const payload = {
+      repoMappingPatch: {
+        repoFullName: repo,
+        mapping,
       },
     };
-    setNewRepoName('');
-    const payload = { repoMappings: updatedMappings };
     if (targetInst?.installationId) {
       payload.installationId = targetInst.installationId;
     }
-    patchInstallation(payload, `Mapped ${repo}.`);
+    const ok = await patchInstallation(payload, `Mapped ${repo}.`);
+    if (ok) {
+      setNewRepoName('');
+    }
   };
 
   const handleUpdateRepo = (repoFullName, patch) => {
     const targetInst = findInstallationForRepo(repoFullName);
-    const targetMappings = targetInst?.repoMappings || {};
-    const updatedMappings = {
-      ...targetMappings,
-      [repoFullName]: {
-        ...(targetMappings[repoFullName] || {}),
-        ...patch,
+    const existing = targetInst?.repoMappings?.[repoFullName] || {};
+    const payload = {
+      repoMappingPatch: {
+        repoFullName,
+        mapping: {
+          ...existing,
+          ...patch,
+        },
       },
     };
-    const payload = { repoMappings: updatedMappings };
     if (targetInst?.installationId) {
       payload.installationId = targetInst.installationId;
     }
@@ -440,10 +456,12 @@ export function GithubIntegrationsSettings() {
 
   const handleRemoveRepo = (repoFullName) => {
     const targetInst = findInstallationForRepo(repoFullName);
-    const targetMappings = targetInst?.repoMappings || {};
-    const updatedMappings = { ...targetMappings };
-    delete updatedMappings[repoFullName];
-    const payload = { repoMappings: updatedMappings };
+    const payload = {
+      repoMappingPatch: {
+        repoFullName,
+        mapping: null,
+      },
+    };
     if (targetInst?.installationId) {
       payload.installationId = targetInst.installationId;
     }
@@ -941,6 +959,24 @@ export function GithubIntegrationsSettings() {
                   <p className="text-xs text-warning">
                     {reposError} Enter a repository manually in owner/repo format.
                   </p>
+                )}
+
+                {repoLoadErrors.length > 0 && (
+                  <Status
+                    status="warning"
+                    className="w-full justify-start px-3 py-2 whitespace-normal"
+                  >
+                    <StatusIndicator />
+                    <StatusLabel>
+                      Could not load repositories for{' '}
+                      <span className="font-mono">
+                        {repoLoadErrors
+                          .map((err) => `@${err.accountLogin || err.installationId}`)
+                          .join(', ')}
+                      </span>
+                      . Other accounts loaded normally.
+                    </StatusLabel>
+                  </Status>
                 )}
               </div>
             )}
