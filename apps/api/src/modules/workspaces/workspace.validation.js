@@ -1,23 +1,34 @@
 import { z } from 'zod';
 
+export const RESERVED_SLUGS = new Set([
+  'settings',
+  'login',
+  'register',
+  'reset-password',
+  'invite',
+  'workspaces',
+  'onboarding',
+  'api',
+  'health',
+]);
+
+const slugField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be alphanumeric with single hyphens')
+  .refine((slug) => !RESERVED_SLUGS.has(slug), {
+    message: 'This workspace slug is reserved',
+  });
+
 export const createWorkspaceSchema = z.object({
   name: z.string().trim().min(2, 'Workspace name must be at least 2 characters long').max(80),
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be alphanumeric with single hyphens')
-    .optional(),
+  slug: slugField.optional(),
 });
 
 export const updateWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be alphanumeric with single hyphens')
-    .optional(),
+  slug: slugField.optional(),
 });
 
 export const inviteMemberSchema = z.object({

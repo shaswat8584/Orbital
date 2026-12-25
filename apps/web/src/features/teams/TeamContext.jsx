@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 
@@ -9,46 +9,78 @@ export function TeamProvider({ children }) {
   const [teams, setTeams] = useState([]);
   const [currentTeam, setCurrentTeam] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
+  const [error, setError] = useState(null);
+  const requestIdRef = useRef(0);
+  const loadedWorkspaceIdRef = useRef(null);
 
   const fetchTeams = useCallback(async (options) => {
-    if (!currentWorkspace?.id) {
+    const requestId = ++requestIdRef.current;
+    const targetWorkspaceId = currentWorkspace?.id || null;
+
+    if (!targetWorkspaceId) {
       setTeams([]);
       setCurrentTeam(null);
+      setLoadedWorkspaceId(null);
+      loadedWorkspaceIdRef.current = null;
+      setError(null);
+      setLoading(false);
       return;
     }
 
+    // Clear stale teams immediately when switching to a different workspace,
+    // while keeping cached teams visible during same-workspace refresh.
+    if (loadedWorkspaceIdRef.current !== targetWorkspaceId) {
+      setTeams([]);
+      setCurrentTeam(null);
+    }
+
     setLoading(true);
+    setError(null);
     try {
       let list;
       if (fetchWorkspaceTeams) {
         list = await fetchWorkspaceTeams(options);
       } else {
-        const data = await api.get(`/workspaces/${currentWorkspace.id}/teams`);
+        const data = await api.get(`/workspaces/${targetWorkspaceId}/teams`);
         list = Array.isArray(data) ? data : data?.teams || data?.data || [];
       }
-      setTeams(Array.isArray(list) ? list : []);
+      if (requestId !== requestIdRef.current) return;
+
+      const resolved = Array.isArray(list) ? list : [];
+      setTeams(resolved);
+      setLoadedWorkspaceId(targetWorkspaceId);
+      loadedWorkspaceIdRef.current = targetWorkspaceId;
 
       // Retain or select first team
-      if (list && list.length > 0) {
+      if (resolved.length > 0) {
         let lastTeamId = null;
         try {
           lastTeamId = typeof window !== 'undefined' && window.localStorage
-            ? window.localStorage.getItem(`orbital_last_team_${currentWorkspace.id}`)
+            ? window.localStorage.getItem(`orbital_last_team_${targetWorkspaceId}`)
             : null;
         } catch {
           // Ignore
         }
-        const matched = list.find((t) => t.id === lastTeamId) || list[0];
-        setCurrentTeam(matched);
+        const matched = resolved.find((t) => t.id === lastTeamId) || resolved[0];
+        setCurrentTeam((prev) => {
+          if (prev?.id) {
+            const existing = resolved.find((t) => t.id === prev.id);
+            if (existing) return existing;
+          }
+          return matched;
+        });
       } else {
         setCurrentTeam(null);
       }
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error('Failed to fetch teams:', err);
-      setTeams([]);
-      setCurrentTeam(null);
+      setError(err?.message || 'Failed to load teams.');
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [currentWorkspace?.id, fetchWorkspaceTeams]);
 
@@ -108,19 +140,44 @@ export function TeamProvider({ children }) {
     await fetchTeams({ forceRefresh: true });
   }, [currentTeam?.id, fetchTeams, invalidateWorkspaceTeams]);
 
+  const effectiveLoading =
+    loading ||
+    Boolean(currentWorkspace?.id && loadedWorkspaceId !== currentWorkspace.id && !error);
+  const teamsReady =
+    Boolean(currentWorkspace?.id) &&
+    !effectiveLoading &&
+    loadedWorkspaceId === currentWorkspace.id &&
+    !error;
+
+  const value = useMemo(
+    () => ({
+      teams,
+      currentTeam,
+      loading: effectiveLoading,
+      teamsReady,
+      error,
+      selectTeam,
+      createTeam,
+      deleteTeam,
+      fetchTeams,
+      refreshCurrentTeam,
+    }),
+    [
+      teams,
+      currentTeam,
+      effectiveLoading,
+      teamsReady,
+      error,
+      selectTeam,
+      createTeam,
+      deleteTeam,
+      fetchTeams,
+      refreshCurrentTeam,
+    ]
+  );
+
   return (
-    <TeamContext.Provider
-      value={{
-        teams,
-        currentTeam,
-        loading,
-        selectTeam,
-        createTeam,
-        deleteTeam,
-        fetchTeams,
-        refreshCurrentTeam,
-      }}
-    >
+    <TeamContext.Provider value={value}>
       {children}
     </TeamContext.Provider>
   );

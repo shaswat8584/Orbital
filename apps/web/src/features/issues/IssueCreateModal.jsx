@@ -39,7 +39,16 @@ export function IssueCreateModal({
   onCreated = null,
 }) {
   const { createIssue } = useIssues() || {};
-  const { teams = [], currentTeam } = useTeam() || {};
+  const {
+    teams = [],
+    currentTeam,
+    loading: teamsLoading = false,
+    teamsReady,
+    error: teamsError = null,
+    fetchTeams,
+  } = useTeam() || {};
+  const isTeamsReady =
+    teamsReady !== undefined ? Boolean(teamsReady) : !teamsLoading && !teamsError;
   const {
     currentWorkspace,
     workspaceMembers = [],
@@ -100,8 +109,18 @@ export function IssueCreateModal({
       if (initialTeamId) {
         setSelectedTeamId(initialTeamId);
       }
+    } else if (
+      isTeamsReady &&
+      teams.length > 0 &&
+      !teams.some((t) => (t.id || t._id) === selectedTeamId)
+    ) {
+      setSelectedTeamId(
+        defaultTeamId && teams.some((t) => (t.id || t._id) === defaultTeamId)
+          ? defaultTeamId
+          : currentTeam?.id || currentTeam?._id || teams[0].id || teams[0]._id || ""
+      );
     }
-  }, [isOpen, defaultTeamId, currentTeam, teams, selectedTeamId]);
+  }, [isOpen, defaultTeamId, currentTeam, teams, selectedTeamId, isTeamsReady]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -130,9 +149,9 @@ export function IssueCreateModal({
         if (cancelled) return;
         const inst = res?.integration ?? res?.data?.integration ?? null;
         setGhInstallation(inst);
-        const entries = Object.entries(inst?.repoMappings || {}).filter(
-          ([, cfg]) => cfg?.syncMode === "two_way",
-        );
+        const entries = Object.entries(inst?.repoMappings || {})
+          .filter(([, cfg]) => cfg?.syncMode === "two_way")
+          .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }));
         if (entries.length > 0) {
           setGithubRepo((prev) =>
             entries.some(([repo]) => repo === prev) ? prev : entries[0][0],
@@ -243,6 +262,10 @@ export function IssueCreateModal({
     });
   };
 
+  const hasValidSelectedTeam = Boolean(
+    selectedTeamId && teams.some((t) => (t.id || t._id) === selectedTeamId),
+  );
+
   const handleSubmit = async (e) => {
     if (e) {
       e.preventDefault();
@@ -264,7 +287,16 @@ export function IssueCreateModal({
       return;
     }
 
-    if (!selectedTeamId) {
+    if (!isTeamsReady) {
+      setError(
+        teamsError
+          ? "Teams could not be loaded. Retry loading teams before creating an issue."
+          : "Teams are still loading. Wait a moment before creating an issue.",
+      );
+      return;
+    }
+
+    if (!hasValidSelectedTeam) {
       setError("Please select a team for this issue");
       return;
     }
@@ -369,7 +401,7 @@ export function IssueCreateModal({
           </button>
           <button
             type="submit"
-            disabled={loading || !title.trim()}
+            disabled={loading || !title.trim() || !isTeamsReady || !hasValidSelectedTeam}
             className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors disabled:opacity-50"
           >
             {loading ? (
@@ -460,11 +492,16 @@ export function IssueCreateModal({
               </div>
               <select
                 id="issue-create-team-select"
-                value={selectedTeamId}
+                value={hasValidSelectedTeam ? selectedTeamId : ""}
+                disabled={!isTeamsReady || teams.length === 0}
                 onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent disabled:opacity-60"
               >
-                {teams.length === 0 ? (
+                {!isTeamsReady && !teamsError ? (
+                  <option value="">Loading teams</option>
+                ) : teamsError ? (
+                  <option value="">Unable to load teams</option>
+                ) : teams.length === 0 ? (
                   <option value="" disabled>
                     No teams available
                   </option>
@@ -480,6 +517,23 @@ export function IssueCreateModal({
                   })
                 )}
               </select>
+              {teamsError && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-danger">
+                  <span className="truncate">{teamsError}</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchTeams?.({ forceRefresh: true })}
+                    className="shrink-0 font-medium text-text-primary underline hover:text-accent"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {isTeamsReady && teams.length === 0 && (
+                <p className="text-[11px] text-text-muted">
+                  Create a team in this workspace before creating an issue.
+                </p>
+              )}
             </div>
 
             {/* Status Picker */}
@@ -643,7 +697,9 @@ export function IssueCreateModal({
             {(() => {
               const twoWayRepos = Object.entries(
                 ghInstallation?.repoMappings || {},
-              ).filter(([, cfg]) => cfg?.syncMode === "two_way");
+              )
+                .filter(([, cfg]) => cfg?.syncMode === "two_way")
+                .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }));
               const isAdmin =
                 currentWorkspace?.role === "owner" ||
                 currentWorkspace?.role === "admin";

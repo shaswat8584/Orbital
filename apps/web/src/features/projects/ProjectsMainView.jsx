@@ -19,13 +19,7 @@ export function ProjectsMainView() {
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(projectId || null);
-
-  useEffect(() => {
-    if (projectId) {
-      setSelectedProjectId(projectId);
-    }
-  }, [projectId]);
+  const [notice, setNotice] = useState(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,12 +49,12 @@ export function ProjectsMainView() {
     ? `/${wsSlug}/team/${resolvedTeamParam}/projects`
     : `/${wsSlug}/projects`;
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async ({ forceRefresh = false } = {}) => {
     if (!currentWorkspace?.id) return;
     setLoading(true);
     try {
       if (fetchWorkspaceProjects) {
-        const res = await fetchWorkspaceProjects();
+        const res = await fetchWorkspaceProjects(forceRefresh ? { forceRefresh: true } : undefined);
         setProjects(Array.isArray(res) ? res : []);
       } else {
         const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
@@ -89,13 +83,28 @@ export function ProjectsMainView() {
 
   return (
     <div>
-      {selectedProjectId ? (
+      {notice && (
+        <div
+          role="status"
+          className="mb-4 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-secondary"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-text-muted hover:text-text-primary transition-colors"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {projectId ? (
         <ProjectDetailView
-          projectId={selectedProjectId}
+          projectId={projectId}
           onBack={() => {
-            setSelectedProjectId(null);
             navigate(baseProjectPath);
-            loadProjects();
+            loadProjects({ forceRefresh: true });
           }}
           onOpenIssue={handleOpenIssue}
           onCreateIssue={handleCreateIssueForProject}
@@ -112,7 +121,6 @@ export function ProjectsMainView() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onOpenProject={(id) => {
-            setSelectedProjectId(id);
             navigate(`${baseProjectPath}/${id}`);
           }}
           onNewProject={() => setIsCreateModalOpen(true)}
@@ -124,9 +132,17 @@ export function ProjectsMainView() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onSaved={(newProj) => {
-          setProjects((prev) => [newProj, ...prev]);
-          if (newProj?.id || newProj?._id) {
-            setSelectedProjectId(newProj.id || newProj._id);
+          const newId = newProj?.id || newProj?._id;
+          if (newId) {
+            setNotice(null);
+            setProjects((prev) => [
+              newProj,
+              ...prev.filter((p) => (p.id || p._id) !== newId),
+            ]);
+            navigate(`${baseProjectPath}/${newId}`);
+          } else {
+            setNotice('Project created, but its details could not be opened. Refreshing project list.');
+            loadProjects({ forceRefresh: true });
           }
         }}
       />
@@ -141,7 +157,7 @@ export function ProjectsMainView() {
         defaultTeamId={issueCreateDefaults?.teamId}
         defaultProjectId={issueCreateDefaults?.projectId}
         onCreated={() => {
-          loadProjects();
+          loadProjects({ forceRefresh: true });
           refreshIssues();
         }}
       />

@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { IssuesMainView } from './IssuesMainView.jsx';
 import { api } from '../../lib/apiClient.js';
 
@@ -106,7 +106,7 @@ describe('IssuesMainView Direct Issue Deep-Linking', () => {
       priority: 'urgent',
     };
     api.get.mockImplementation((endpoint) => {
-      if (endpoint === '/issues/ENG-99') {
+      if (endpoint === '/issues/ENG-99?workspaceId=ws1') {
         return Promise.resolve({ issue: fetchedIssue });
       }
       return Promise.resolve([]);
@@ -124,7 +124,7 @@ describe('IssuesMainView Direct Issue Deep-Linking', () => {
     );
 
     await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith('/issues/ENG-99');
+      expect(api.get).toHaveBeenCalledWith('/issues/ENG-99?workspaceId=ws1');
       expect(mockSetActiveIssue).toHaveBeenCalledWith(fetchedIssue);
     });
   });
@@ -161,6 +161,140 @@ describe('IssuesMainView Direct Issue Deep-Linking', () => {
     expect(typeof updateFn).toBe('function');
     expect(updateFn('')).toBe('team1');
     expect(updateFn('team1')).toBe('team1');
+  });
+
+  it('shows "Issue not found" with back link when deep-link returns 404', async () => {
+    const err404 = Object.assign(new Error('Not found'), { status: 404 });
+    api.get.mockImplementation((endpoint) => {
+      if (endpoint === '/issues/ENG-404?workspaceId=ws1') {
+        return Promise.reject(err404);
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={['/acme/issues/ENG-404']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/:workspaceSlug/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Issue not found')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to issues' })).toHaveAttribute('href', '/acme/issues');
+    expect(screen.queryByText(/No issues found/i)).not.toBeInTheDocument();
+  });
+
+  it('shows error state and retries deep-link fetch on network/5xx failure', async () => {
+    const fetchedIssue = {
+      id: 'i-500',
+      identifier: 'ENG-500',
+      title: 'Recovered issue',
+      status: 'Todo',
+      priority: 'medium',
+    };
+    let attempts = 0;
+    api.get.mockImplementation((endpoint) => {
+      if (endpoint === '/issues/ENG-500?workspaceId=ws1') {
+        attempts += 1;
+        if (attempts === 1) {
+          return Promise.reject(Object.assign(new Error('Server unavailable'), { status: 503 }));
+        }
+        return Promise.resolve({ issue: fetchedIssue });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={['/acme/issues/ENG-500']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/:workspaceSlug/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Unable to load issue')).toBeInTheDocument();
+    expect(screen.getByText('Server unavailable')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(attempts).toBe(2);
+      expect(mockSetActiveIssue).toHaveBeenCalledWith(fetchedIssue);
+    });
+  });
+
+  it('ignores stale deep-link responses after route switches', async () => {
+    let resolveFirst;
+    let resolveSecond;
+    const firstIssue = { id: 'i-1', identifier: 'ENG-1', title: 'Stale issue', status: 'Todo' };
+    const secondIssue = { id: 'i-2', identifier: 'ENG-2', title: 'Current issue', status: 'Todo' };
+
+    api.get.mockImplementation((endpoint) => {
+      if (endpoint === '/issues/ENG-1?workspaceId=ws1') {
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      if (endpoint === '/issues/ENG-2?workspaceId=ws1') {
+        return new Promise((resolve) => {
+          resolveSecond = resolve;
+        });
+      }
+      return Promise.resolve([]);
+    });
+
+    function RouteSwitcher() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => navigate('/acme/issues/ENG-2')}>
+            Go to ENG-2
+          </button>
+          <Routes>
+            <Route path="/:workspaceSlug/issues/:issueIdentifier" element={<IssuesMainView scope="all" />} />
+          </Routes>
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={['/acme/issues/ENG-1']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <RouteSwitcher />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith('/issues/ENG-1?workspaceId=ws1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to ENG-2' }));
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith('/issues/ENG-2?workspaceId=ws1');
+    });
+
+    await act(async () => {
+      resolveFirst({ issue: firstIssue });
+      await Promise.resolve();
+    });
+
+    expect(mockSetActiveIssue).not.toHaveBeenCalledWith(firstIssue);
+
+    await act(async () => {
+      resolveSecond({ issue: secondIssue });
+      await Promise.resolve();
+    });
+
+    expect(mockSetActiveIssue).toHaveBeenCalledWith(secondIssue);
   });
 
   it('resets teamFilter and assigneeFilter when scope is "all"', () => {

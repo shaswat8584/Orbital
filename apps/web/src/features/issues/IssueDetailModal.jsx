@@ -189,7 +189,9 @@ export function IssueDetailModal({
         if (cancelled) return;
         const inst = res?.integration ?? res?.data?.integration ?? null;
         setGhInstallation(inst);
-        const repos = Object.keys(inst?.repoMappings || {});
+        const repos = Object.keys(inst?.repoMappings || {}).sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: 'base' })
+        );
         setPushRepo((prev) => (repos.includes(prev) ? prev : repos[0] || ''));
       })
       .catch(() => {
@@ -715,7 +717,9 @@ export function IssueDetailModal({
                   onChange={(e) => setPushRepo(e.target.value)}
                   className="h-8 w-full rounded-md border border-border bg-surface px-2 font-mono text-xs text-text-primary focus:border-accent focus:outline-none"
                 >
-                  {Object.keys(ghInstallation.repoMappings || {}).map((repo) => (
+                  {Object.keys(ghInstallation.repoMappings || {})
+                    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+                    .map((repo) => (
                     <option key={repo} value={repo}>
                       {repo}
                     </option>

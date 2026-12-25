@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { env } from '../../../config/env.js';
 import {
   requireAuth,
   requireIssueAccess,
@@ -7,12 +9,26 @@ import {
 } from '../../../middleware/auth.js';
 import * as githubController from './github.controller.js';
 
+const githubPublicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 120,
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many GitHub integration requests. Please try again later.',
+      details: [],
+    },
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Mounted at /api/v1/integrations/github
 export const githubRouter = Router();
 githubRouter.post('/profile', requireAuth, githubController.linkProfile);
 githubRouter.delete('/profile', requireAuth, githubController.unlinkProfile);
-githubRouter.post('/webhook', githubController.webhook);
-githubRouter.get('/callback', githubController.installCallback);
+githubRouter.post('/webhook', githubPublicLimiter, githubController.webhook);
+githubRouter.get('/callback', githubPublicLimiter, githubController.installCallback);
 
 // Mounted at /api/v1/workspaces/:workspaceId/integrations/github
 export const workspaceGithubRouter = Router({ mergeParams: true });

@@ -43,10 +43,10 @@ export async function unlinkProfile(req, res, next) {
 
 export async function getWorkspaceConfig(req, res, next) {
   try {
-    const integration = await githubService.getWorkspaceGithubIntegration(
+    const result = await githubService.getWorkspaceGithubIntegration(
       req.params.workspaceId
     );
-    res.json({ data: { integration } });
+    res.json({ data: result });
   } catch (err) {
     next(err);
   }
@@ -100,7 +100,13 @@ export async function updateWorkspaceConfig(req, res, next) {
 
 export async function disconnectWorkspace(req, res, next) {
   try {
-    await githubService.disconnectWorkspaceGithub(req.params.workspaceId);
+    const installationId = req.query?.installationId
+      ? String(req.query.installationId).trim()
+      : undefined;
+    await githubService.disconnectWorkspaceGithub(
+      req.params.workspaceId,
+      installationId
+    );
     res.json({ data: { message: 'GitHub integration disconnected' } });
   } catch (err) {
     next(err);

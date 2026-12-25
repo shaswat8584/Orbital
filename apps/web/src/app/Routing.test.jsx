@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, Navigate, useParams, Outlet } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, Navigate, useParams, useLocation, Outlet } from 'react-router-dom';
 
 // Mock contexts
 vi.mock('../features/auth/AuthContext.jsx', () => ({
@@ -69,11 +69,24 @@ function TeamRouteVerifier({ tab: explicitTab }) {
 
 function SettingsTabVerifier() {
   const { workspaceSlug, tab } = useParams();
+  const location = useLocation();
   return (
     <div data-testid="route-settings-tab">
       Ws: {workspaceSlug}, Settings Tab: {tab || 'workspace'}
+      <span data-testid="route-location">{`${location.pathname}${location.search}${location.hash}`}</span>
     </div>
   );
+}
+
+function LegacySettingsTestRedirect({ fixedTab }) {
+  const { tab: paramTab } = useParams();
+  const location = useLocation();
+  const tab = fixedTab || paramTab;
+  const suffix = `${location.search || ''}${location.hash || ''}`;
+  if (tab === 'workspace' || !tab) {
+    return <Navigate to={`/focusfox/settings${suffix}`} replace />;
+  }
+  return <Navigate to={`/focusfox/settings/${tab}${suffix}`} replace />;
 }
 
 function InviteVerifier() {
@@ -91,6 +104,10 @@ function MockRoutingHarness({ initialEntries }) {
         <Route path="/login" element={<div data-testid="route-login">Login View</div>} />
         <Route path="/register" element={<div data-testid="route-register">Register View</div>} />
         <Route path="/invite/:token" element={<InviteVerifier />} />
+
+        {/* Static legacy settings routes (must resolve before /:workspaceSlug) */}
+        <Route path="/settings/profile" element={<LegacySettingsTestRedirect fixedTab="profile" />} />
+        <Route path="/settings/members" element={<LegacySettingsTestRedirect fixedTab="members" />} />
 
         {/* Linear-style workspace nested routes */}
         <Route path="/:workspaceSlug" element={<Outlet />}>
@@ -125,6 +142,7 @@ function MockRoutingHarness({ initialEntries }) {
         <Route path="/issues" element={<Navigate to={`/${mockCurrentSlug}/issues`} replace />} />
         <Route path="/my-issues" element={<Navigate to={`/${mockCurrentSlug}/my-issues`} replace />} />
         <Route path="/projects" element={<Navigate to={`/${mockCurrentSlug}/projects`} replace />} />
+        <Route path="/settings/:tab" element={<LegacySettingsTestRedirect />} />
         <Route path="/teams/:teamId" element={<Navigate to={`/${mockCurrentSlug}/team/FOC/all`} replace />} />
         <Route path="*" element={<Navigate to={`/${mockCurrentSlug}`} replace />} />
       </Routes>
@@ -210,6 +228,26 @@ describe('Linear-Style URL Routing & Deep Linking', () => {
 
     render(<MockRoutingHarness initialEntries={['/register']} />);
     expect(screen.getByTestId('route-register')).toBeInTheDocument();
+  });
+
+  it('redirects static "/settings/profile" preserving search and hash', async () => {
+    render(<MockRoutingHarness initialEntries={['/settings/profile?source=email#avatar']} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('route-settings-tab')).toBeInTheDocument();
+      expect(screen.getByTestId('route-location')).toHaveTextContent(
+        '/focusfox/settings/profile?source=email#avatar'
+      );
+    });
+  });
+
+  it('redirects static "/settings/members" preserving search and hash', async () => {
+    render(<MockRoutingHarness initialEntries={['/settings/members?invite=1#pending']} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('route-settings-tab')).toBeInTheDocument();
+      expect(screen.getByTestId('route-location')).toHaveTextContent(
+        '/focusfox/settings/members?invite=1#pending'
+      );
+    });
   });
 
   it('redirects unknown route to workspace overview "/focusfox"', async () => {

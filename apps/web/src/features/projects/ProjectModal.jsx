@@ -143,7 +143,13 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         savedProject = res?.data?.project || res?.project;
       }
 
-      fetchWorkspaceProjects?.({ forceRefresh: true });
+      if (fetchWorkspaceProjects) {
+        try {
+          await fetchWorkspaceProjects({ forceRefresh: true });
+        } catch (refreshErr) {
+          console.warn("Failed to refresh workspace projects cache:", refreshErr);
+        }
+      }
 
       if (onSaved) {
         onSaved(savedProject);

@@ -177,10 +177,12 @@ export async function listInstallationRepositories(
     if (repositories.length >= totalCount) break;
   }
 
-  return repositories.map((r) => ({
-    fullName: r.full_name,
-    name: r.name,
-    private: Boolean(r.private),
-    defaultBranch: r.default_branch || 'main',
-  }));
+  return repositories
+    .map((r) => ({
+      fullName: r.full_name,
+      name: r.name,
+      private: Boolean(r.private),
+      defaultBranch: r.default_branch || 'main',
+    }))
+    .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: 'base' }));
 }

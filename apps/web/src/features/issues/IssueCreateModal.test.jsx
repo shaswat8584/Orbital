@@ -11,31 +11,39 @@ vi.mock('./IssueContext.jsx', () => ({
   }),
 }));
 
-vi.mock('../teams/TeamContext.jsx', () => ({
-  useTeam: () => ({
-    teams: [
-      {
-        id: 'team-1',
-        key: 'ORB',
-        name: 'Orbital Core',
-        statuses: [
-          { name: 'Backlog', category: 'backlog' },
-          { name: 'Todo', category: 'unstarted' },
-          { name: 'In Progress', category: 'started' },
-        ],
-      },
-      {
-        id: 'team-2',
-        key: 'MOB',
-        name: 'Orbital Mobile',
-        statuses: [
-          { name: 'Triage', category: 'unstarted' },
-          { name: 'Developing', category: 'started' },
-        ],
-      },
+const DEFAULT_TEAMS = [
+  {
+    id: 'team-1',
+    key: 'ORB',
+    name: 'Orbital Core',
+    statuses: [
+      { name: 'Backlog', category: 'backlog' },
+      { name: 'Todo', category: 'unstarted' },
+      { name: 'In Progress', category: 'started' },
     ],
-    currentTeam: { id: 'team-1', key: 'ORB', name: 'Orbital Core' },
-  }),
+  },
+  {
+    id: 'team-2',
+    key: 'MOB',
+    name: 'Orbital Mobile',
+    statuses: [
+      { name: 'Triage', category: 'unstarted' },
+      { name: 'Developing', category: 'started' },
+    ],
+  },
+];
+
+let mockTeamContextValue = {
+  teams: DEFAULT_TEAMS,
+  currentTeam: { id: 'team-1', key: 'ORB', name: 'Orbital Core' },
+  loading: false,
+  teamsReady: true,
+  error: null,
+  fetchTeams: vi.fn(),
+};
+
+vi.mock('../teams/TeamContext.jsx', () => ({
+  useTeam: () => mockTeamContextValue,
 }));
 
 import { api } from '../../lib/apiClient.js';
@@ -64,6 +72,14 @@ vi.mock('../../lib/apiClient.js', () => ({
 describe('IssueCreateModal Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTeamContextValue = {
+      teams: DEFAULT_TEAMS,
+      currentTeam: { id: 'team-1', key: 'ORB', name: 'Orbital Core' },
+      loading: false,
+      teamsReady: true,
+      error: null,
+      fetchTeams: vi.fn(),
+    };
     mockWorkspaceContextValue = {
       currentWorkspace: { id: 'ws-1', name: 'Orbital Workspace' },
       workspaceMembers: [
@@ -285,6 +301,62 @@ describe('IssueCreateModal Component', () => {
       expect(projectSelect).toHaveTextContent('Orbital Mobile');
       // team-1 project 'Orbital Web' should NOT be present inside projectSelect
       expect(projectSelect).not.toHaveTextContent('Orbital Web');
+    });
+  });
+
+  it('keeps draft editable and blocks submit while teams load, then submits once ready', async () => {
+    mockTeamContextValue = {
+      teams: [],
+      currentTeam: null,
+      loading: true,
+      teamsReady: false,
+      error: null,
+      fetchTeams: vi.fn(),
+    };
+
+    const { rerender } = render(<IssueCreateModal isOpen={true} onClose={vi.fn()} />);
+
+    const titleInput = screen.getByLabelText(/issue title/i);
+    fireEvent.change(titleInput, { target: { value: 'Draft survives team load' } });
+
+    const teamSelect = screen.getByLabelText(/team/i);
+    expect(teamSelect).toBeDisabled();
+    expect(teamSelect).toHaveTextContent('Loading teams');
+
+    const submitBtn = screen.getByRole('button', { name: /create issue/i });
+    expect(submitBtn).toBeDisabled();
+
+    // Keyboard shortcut must also be blocked while teams load
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    expect(mockCreateIssue).not.toHaveBeenCalled();
+
+    // Teams finish loading
+    mockTeamContextValue = {
+      teams: DEFAULT_TEAMS,
+      currentTeam: { id: 'team-1', key: 'ORB', name: 'Orbital Core' },
+      loading: false,
+      teamsReady: true,
+      error: null,
+      fetchTeams: vi.fn(),
+    };
+    rerender(<IssueCreateModal isOpen={true} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/team/i)).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /create issue/i })).not.toBeDisabled();
+    });
+
+    // Draft title is preserved
+    expect(screen.getByLabelText(/issue title/i)).toHaveValue('Draft survives team load');
+
+    fireEvent.click(screen.getByRole('button', { name: /create issue/i }));
+    await waitFor(() => {
+      expect(mockCreateIssue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          teamId: 'team-1',
+          title: 'Draft survives team load',
+        })
+      );
     });
   });
 });

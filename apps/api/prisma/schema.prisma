@@ -95,10 +95,10 @@ model Workspace {
   projects      Project[]
   issues        Issue[]
   labels        Label[]
-  savedViews         SavedView[]
-  notifications      Notification[]
-  githubInstallation GithubInstallation?
-  issueLinks         IssueLink[]
+  savedViews          SavedView[]
+  notifications       Notification[]
+  githubInstallations GithubInstallation[]
+  issueLinks          IssueLink[]
 
   @@map("workspaces")
 }
@@ -346,7 +346,7 @@ model SavedView {
 
 model GithubInstallation {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId    String    @unique @map("workspace_id") @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
   workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   installationId String    @unique @map("installation_id")
   accountLogin   String    @map("account_login")
@@ -356,6 +356,7 @@ model GithubInstallation {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
+  @@index([workspaceId])
   @@map("github_installations")
 }
 

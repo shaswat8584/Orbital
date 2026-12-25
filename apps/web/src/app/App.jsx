@@ -54,14 +54,17 @@ function LegacyIssueRedirect() {
   return <Navigate to={`/${slug}/issues/${issueIdentifier}`} replace />;
 }
 
-function LegacySettingsRedirect() {
-  const { tab } = useParams();
-  const { currentWorkspace } = useWorkspace();
-  const slug = currentWorkspace?.slug || 'workspace';
+function LegacySettingsRedirect({ fixedTab }) {
+  const { tab: paramTab } = useParams();
+  const location = useLocation();
+  const { currentWorkspace, workspaces } = useWorkspace();
+  const slug = currentWorkspace?.slug || workspaces?.[0]?.slug || 'workspace';
+  const tab = fixedTab || paramTab;
+  const suffix = `${location.search || ''}${location.hash || ''}`;
   if (tab === 'workspace' || !tab) {
-    return <Navigate to={`/${slug}/settings`} replace />;
+    return <Navigate to={`/${slug}/settings${suffix}`} replace />;
   }
-  return <Navigate to={`/${slug}/settings/${tab}`} replace />;
+  return <Navigate to={`/${slug}/settings/${tab}${suffix}`} replace />;
 }
 
 function MainApp() {
@@ -295,12 +298,7 @@ function MainApp() {
         />
         <Route
           path="*"
-          element={
-            <LoginView
-              onSwitchToRegister={() => navigate('/register')}
-              invitePreview={invitePreview}
-            />
-          }
+          element={<Navigate to="/login" replace state={{ from: location.pathname + location.search }} />}
         />
         </Routes>
       </Suspense>
@@ -447,6 +445,16 @@ function MainApp() {
 
         <Suspense fallback={<RouteLoadingSpinner />}>
           <Routes>
+            {/* Static legacy settings routes (must resolve before /:workspaceSlug) */}
+            <Route
+              path="/settings/profile"
+              element={<LegacySettingsRedirect fixedTab="profile" />}
+            />
+            <Route
+              path="/settings/members"
+              element={<LegacySettingsRedirect fixedTab="members" />}
+            />
+
             {/* Linear-Style Workspace & Team Nested Routes */}
           <Route path="/:workspaceSlug" element={<WorkspaceRouteSync />}>
             <Route index element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />

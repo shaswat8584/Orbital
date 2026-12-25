@@ -293,4 +293,180 @@ describe('GithubIntegrationsSettings', () => {
       expect(screen.getByTestId('location-search')).toHaveTextContent('?tab=gh');
     });
   });
+
+  it('sorts mapped and available repositories alphabetically', async () => {
+    api.get.mockImplementation((url) => {
+      if (url.endsWith('/repos')) {
+        return Promise.resolve({
+          repos: [
+            { fullName: 'acme-org/zeta', name: 'zeta', private: false, defaultBranch: 'main' },
+            { fullName: 'acme-org/Alpha', name: 'Alpha', private: false, defaultBranch: 'main' },
+            { fullName: 'acme-org/beta', name: 'beta', private: true, defaultBranch: 'main' },
+          ],
+        });
+      }
+      return Promise.resolve({
+        integration: {
+          ...mockInstallation,
+          repoMappings: {
+            'acme-org/z-mapped': { teamId: 'team-1', syncMode: 'two_way', statusLabels: true },
+            'acme-org/A-mapped': { teamId: 'team-1', syncMode: 'two_way', statusLabels: true },
+            'acme-org/m-mapped': { teamId: 'team-1', syncMode: 'inbound', statusLabels: true },
+          },
+        },
+      });
+    });
+
+    renderSettings();
+
+    const repoSelect = await screen.findByLabelText('Repository name');
+    await waitFor(() => {
+      expect(repoSelect.tagName).toBe('SELECT');
+    });
+
+    const optionTexts = Array.from(repoSelect.querySelectorAll('option')).map(
+      (opt) => opt.textContent
+    );
+    expect(optionTexts).toEqual([
+      'acme-org/Alpha',
+      'acme-org/beta (private)',
+      'acme-org/zeta',
+    ]);
+
+    const mappedCells = screen
+      .getAllByText(/^acme-org\/(A|m|z)-mapped$/)
+      .map((el) => el.textContent);
+    expect(mappedCells).toEqual([
+      'acme-org/A-mapped',
+      'acme-org/m-mapped',
+      'acme-org/z-mapped',
+    ]);
+  });
+
+  it('supports multiple installations: lists all, routes new repo PATCH to owning installation, and disconnects one', async () => {
+    const secondInstallation = {
+      id: 'inst-row-2',
+      workspaceId: 'ws-1',
+      installationId: '111222',
+      accountLogin: 'second-org',
+      defaultTeamId: 'team-2',
+      settings: {
+        publishPermission: 'admins',
+        publishDefault: 'opt_in',
+        deleteBehavior: 'unlink',
+      },
+      repoMappings: {
+        'second-org/mobile': {
+          teamId: 'team-2',
+          syncMode: 'two_way',
+          statusLabels: true,
+        },
+      },
+    };
+
+    api.get.mockImplementation((url) => {
+      if (url.endsWith('/repos')) {
+        return Promise.resolve({
+          repos: [
+            ...mockRepos.map((r) => ({
+              ...r,
+              installationId: '987654',
+              accountLogin: 'acme-org',
+            })),
+            {
+              fullName: 'second-org/mobile',
+              name: 'mobile',
+              private: true,
+              defaultBranch: 'main',
+              installationId: '111222',
+              accountLogin: 'second-org',
+            },
+            {
+              fullName: 'second-org/cli',
+              name: 'cli',
+              private: false,
+              defaultBranch: 'main',
+              installationId: '111222',
+              accountLogin: 'second-org',
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        integration: {
+          ...mockInstallation,
+          repoMappings: {
+            ...mockInstallation.repoMappings,
+            ...secondInstallation.repoMappings,
+          },
+        },
+        integrations: [mockInstallation, secondInstallation],
+      });
+    });
+    api.patch.mockResolvedValue({
+      integration: {
+        ...secondInstallation,
+        repoMappings: {
+          ...secondInstallation.repoMappings,
+          'second-org/cli': {
+            teamId: 'team-1',
+            syncMode: 'two_way',
+            statusLabels: true,
+          },
+        },
+      },
+    });
+    api.delete.mockResolvedValue({});
+
+    renderSettings();
+
+    expect(await screen.findByText('@acme-org')).toBeInTheDocument();
+    expect(screen.getByText('@second-org')).toBeInTheDocument();
+    expect(screen.getByText('Connected (2)')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Connect another account/i })
+    ).toBeInTheDocument();
+
+    // Add repo belonging to second-org and verify PATCH scopes to installation 111222 only
+    const repoSelect = await screen.findByLabelText('Repository name');
+    await waitFor(() => {
+      expect(repoSelect.querySelector('option[value="second-org/cli"]')).toBeTruthy();
+    });
+    fireEvent.change(repoSelect, { target: { value: 'second-org/cli' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add repo/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith(
+        '/workspaces/ws-1/integrations/github',
+        {
+          installationId: '111222',
+          repoMappings: {
+            'second-org/mobile': {
+              teamId: 'team-2',
+              syncMode: 'two_way',
+              statusLabels: true,
+            },
+            'second-org/cli': {
+              teamId: 'team-1',
+              syncMode: 'two_way',
+              statusLabels: true,
+            },
+          },
+        }
+      );
+    });
+
+    // Disconnect only second-org
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect @second-org' }));
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith(
+        '/workspaces/ws-1/integrations/github?installationId=111222'
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('@second-org')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('@acme-org')).toBeInTheDocument();
+  });
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import {
   Table,
   TableHeader,
@@ -42,11 +43,15 @@ const ISSUE_STATUS_MAP = {
 };
 
 export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssue }) {
+  const { fetchWorkspaceProjects } = useWorkspace() || {};
   const [project, setProject] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [issuesLoading, setIssuesLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [statusPending, setStatusPending] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+  const statusRequestIdRef = useRef(0);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -77,18 +82,38 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
   }, [projectId]);
 
   useEffect(() => {
+    setStatusError(null);
     loadProjectDetails();
     loadProjectIssues();
   }, [loadProjectDetails, loadProjectIssues]);
 
   const handleStatusChange = async (newStatus) => {
-    if (!project || project.status === newStatus) return;
+    if (!project || project.status === newStatus || statusPending) return;
+    const requestId = ++statusRequestIdRef.current;
+    setStatusPending(true);
+    setStatusError(null);
     try {
       const pId = project.id || project._id;
       const res = await api.patch(`/projects/${pId}`, { status: newStatus });
-      setProject(res?.project || res?.data?.project || (res && !Array.isArray(res) ? res : null));
+      if (requestId !== statusRequestIdRef.current) return;
+      const updated = res?.project || res?.data?.project || (res && !Array.isArray(res) ? res : null);
+      if (updated) {
+        setProject(updated);
+      }
+      if (fetchWorkspaceProjects) {
+        try {
+          await fetchWorkspaceProjects({ forceRefresh: true });
+        } catch (refreshErr) {
+          console.warn('Failed to refresh workspace projects cache:', refreshErr);
+        }
+      }
     } catch (err) {
-      console.error('Failed to update status:', err);
+      if (requestId !== statusRequestIdRef.current) return;
+      setStatusError(err?.message || 'Failed to update project status');
+    } finally {
+      if (requestId === statusRequestIdRef.current) {
+        setStatusPending(false);
+      }
     }
   };
 
@@ -192,8 +217,9 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
                 <select
                   aria-label="Project status"
                   value={project.status}
+                  disabled={statusPending}
                   onChange={(e) => handleStatusChange(e.target.value)}
-                  className="bg-transparent text-xs font-medium text-inherit focus:outline-none cursor-pointer"
+                  className="bg-transparent text-xs font-medium text-inherit focus:outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {PROJECT_STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value} className="bg-surface text-text-primary">
@@ -203,8 +229,19 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
                 </select>
               </StatusLabel>
             </Status>
+            {statusPending && <Loader2 className="w-3.5 h-3.5 animate-spin text-text-muted" />}
           </div>
         </div>
+
+        {statusError && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{statusError}</span>
+          </div>
+        )}
 
         {project.description && (
           <p className="text-xs text-text-secondary leading-relaxed max-w-3xl whitespace-pre-wrap">

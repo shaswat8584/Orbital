@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -54,7 +54,7 @@ export function WorkspaceProvider({ children }) {
   const requestSeqRef = useRef({});
 
   const fetchWorkspaces = useCallback(async () => {
-    if (!user) {
+    if (!user?.id) {
       setWorkspaces([]);
       setCurrentWorkspace(null);
       membersCacheRef.current = {};
@@ -76,11 +76,16 @@ export function WorkspaceProvider({ children }) {
       const list = Array.isArray(data) ? data : data?.workspaces || data?.data || [];
       setWorkspaces(list);
 
-      // If no current workspace is selected or current is not in list, select first
+      // Preserve currently selected workspace if still in list; fallback to saved ID, then first
       if (list && list.length > 0) {
         const savedWorkspaceId = safeStorage.getItem('orbital_last_workspace_id');
-        const matched = list.find((w) => w.id === savedWorkspaceId) || list[0];
-        setCurrentWorkspace(matched);
+        setCurrentWorkspace((prev) => {
+          if (prev?.id) {
+            const existing = list.find((w) => w.id === prev.id);
+            if (existing) return existing;
+          }
+          return list.find((w) => w.id === savedWorkspaceId) || list[0];
+        });
       } else {
         setCurrentWorkspace(null);
       }
@@ -91,20 +96,20 @@ export function WorkspaceProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     fetchWorkspaces();
   }, [fetchWorkspaces]);
 
-  const selectWorkspace = (workspace) => {
+  const selectWorkspace = useCallback((workspace) => {
     setCurrentWorkspace(workspace);
     if (workspace?.id) {
       safeStorage.setItem('orbital_last_workspace_id', workspace.id);
     }
-  };
+  }, []);
 
-  const createWorkspace = async ({ name, slug }) => {
+  const createWorkspace = useCallback(async ({ name, slug }) => {
     const data = await api.post('/workspaces', { name, slug });
     const ws = data?.workspace || data;
     const membership = data?.membership || {};
@@ -120,7 +125,7 @@ export function WorkspaceProvider({ children }) {
     setWorkspaces((prev) => [newWorkspace, ...prev]);
     selectWorkspace(newWorkspace);
     return { ...newWorkspace, team };
-  };
+  }, [selectWorkspace]);
 
   const fetchWorkspaceMembers = useCallback(async (options) => {
     const wsId =
@@ -440,30 +445,53 @@ export function WorkspaceProvider({ children }) {
   const workspaceProjects = (currentWsId && projectsCache[currentWsId]) || EMPTY_ARRAY;
   const workspaceTeams = (currentWsId && teamsCache[currentWsId]) || EMPTY_ARRAY;
 
+  const value = useMemo(
+    () => ({
+      workspaces,
+      currentWorkspace,
+      loading,
+      selectWorkspace,
+      createWorkspace,
+      fetchWorkspaces,
+      workspaceMembers,
+      workspaceLabels,
+      workspaceProjects,
+      workspaceTeams,
+      fetchWorkspaceMembers,
+      fetchWorkspaceLabels,
+      fetchWorkspaceProjects,
+      fetchWorkspaceTeams,
+      invalidateWorkspaceMembers,
+      invalidateWorkspaceLabels,
+      invalidateWorkspaceProjects,
+      invalidateWorkspaceTeams,
+      invalidateWorkspaceData,
+    }),
+    [
+      workspaces,
+      currentWorkspace,
+      loading,
+      selectWorkspace,
+      createWorkspace,
+      fetchWorkspaces,
+      workspaceMembers,
+      workspaceLabels,
+      workspaceProjects,
+      workspaceTeams,
+      fetchWorkspaceMembers,
+      fetchWorkspaceLabels,
+      fetchWorkspaceProjects,
+      fetchWorkspaceTeams,
+      invalidateWorkspaceMembers,
+      invalidateWorkspaceLabels,
+      invalidateWorkspaceProjects,
+      invalidateWorkspaceTeams,
+      invalidateWorkspaceData,
+    ]
+  );
+
   return (
-    <WorkspaceContext.Provider
-      value={{
-        workspaces,
-        currentWorkspace,
-        loading,
-        selectWorkspace,
-        createWorkspace,
-        fetchWorkspaces,
-        workspaceMembers,
-        workspaceLabels,
-        workspaceProjects,
-        workspaceTeams,
-        fetchWorkspaceMembers,
-        fetchWorkspaceLabels,
-        fetchWorkspaceProjects,
-        fetchWorkspaceTeams,
-        invalidateWorkspaceMembers,
-        invalidateWorkspaceLabels,
-        invalidateWorkspaceProjects,
-        invalidateWorkspaceTeams,
-        invalidateWorkspaceData,
-      }}
-    >
+    <WorkspaceContext.Provider value={value}>
       {children}
     </WorkspaceContext.Provider>
   );

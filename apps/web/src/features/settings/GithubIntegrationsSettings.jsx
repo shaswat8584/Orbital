@@ -44,11 +44,37 @@ const CALLBACK_ERROR_MESSAGES = {
   github_error: 'GitHub returned an error during installation. Try again.',
 };
 
+function normalizeInstallations(res) {
+  const list = res?.integrations ?? res?.data?.integrations;
+  if (Array.isArray(list)) {
+    return list;
+  }
+  const single = res?.integration ?? res?.data?.integration ?? null;
+  return single ? [single] : [];
+}
+
+function upsertInstallation(prev, updated) {
+  if (!updated) return prev;
+  const exists = prev.some(
+    (item) => String(item.installationId) === String(updated.installationId)
+  );
+  const next = exists
+    ? prev.map((item) =>
+        String(item.installationId) === String(updated.installationId) ? updated : item
+      )
+    : [...prev, updated];
+  return [...next].sort((a, b) =>
+    String(a.accountLogin || '').localeCompare(String(b.accountLogin || ''), undefined, {
+      sensitivity: 'base',
+    })
+  );
+}
+
 export function GithubIntegrationsSettings() {
   const { currentWorkspace } = useWorkspace();
   const { teams = [] } = useTeam() || {};
   const [searchParams, setSearchParams] = useSearchParams();
-  const [installation, setInstallation] = useState(null);
+  const [installations, setInstallations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -96,6 +122,9 @@ export function GithubIntegrationsSettings() {
     };
   }, []);
 
+  const installation = installations[0] || null;
+  const hasInstallations = installations.length > 0;
+
   const loadConfig = useCallback(async () => {
     if (!currentWorkspace?.id) return;
     setLoading(true);
@@ -104,12 +133,12 @@ export function GithubIntegrationsSettings() {
       const res = await api.get(
         `/workspaces/${currentWorkspace.id}/integrations/github`
       );
-      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+      setInstallations(normalizeInstallations(res));
     } catch (err) {
       if (err.status !== 404) {
         setError(err.message || 'Failed to load GitHub integration settings.');
       }
-      setInstallation(null);
+      setInstallations([]);
     } finally {
       setLoading(false);
     }
@@ -142,13 +171,13 @@ export function GithubIntegrationsSettings() {
   }, [loadConfig]);
 
   useEffect(() => {
-    if (installation && isAdmin) {
+    if (hasInstallations && isAdmin) {
       loadRepos();
     } else {
       setAvailableRepos([]);
       setReposError(null);
     }
-  }, [installation, isAdmin, loadRepos]);
+  }, [hasInstallations, isAdmin, loadRepos]);
 
   useEffect(() => {
     const status = searchParams.get('github');
@@ -217,9 +246,15 @@ export function GithubIntegrationsSettings() {
           defaultTeamId: newRepoTeamId || teams[0]?.id || null,
         }
       );
-      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+      const updated = res?.integration ?? res?.data?.integration ?? null;
+      if (updated) {
+        setInstallations((prev) => upsertInstallation(prev, updated));
+      } else {
+        await loadConfig();
+      }
       setInstallationIdInput('');
       setAccountLoginInput('');
+      setShowManualConnect(false);
       showNotice('GitHub App connected.');
     } catch (err) {
       setError(err.message || 'Failed to connect GitHub App.');
@@ -228,13 +263,22 @@ export function GithubIntegrationsSettings() {
     }
   };
 
-  const handleDisconnect = async () => {
+  const handleDisconnect = async (targetInstallationId) => {
     if (!currentWorkspace?.id) return;
     setSaving(true);
     setError(null);
     try {
-      await api.delete(`/workspaces/${currentWorkspace.id}/integrations/github`);
-      setInstallation(null);
+      const query = targetInstallationId
+        ? `?installationId=${encodeURIComponent(targetInstallationId)}`
+        : '';
+      await api.delete(`/workspaces/${currentWorkspace.id}/integrations/github${query}`);
+      if (targetInstallationId) {
+        setInstallations((prev) =>
+          prev.filter((item) => String(item.installationId) !== String(targetInstallationId))
+        );
+      } else {
+        setInstallations([]);
+      }
       showNotice('GitHub App disconnected.');
     } catch (err) {
       setError(err.message || 'Failed to disconnect GitHub App.');
@@ -252,7 +296,10 @@ export function GithubIntegrationsSettings() {
         `/workspaces/${currentWorkspace.id}/integrations/github`,
         updates
       );
-      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+      const updated = res?.integration ?? res?.data?.integration ?? null;
+      if (updated) {
+        setInstallations((prev) => upsertInstallation(prev, updated));
+      }
       if (message) showNotice(message);
     } catch (err) {
       setError(err.message || 'Failed to save GitHub settings.');
@@ -266,13 +313,57 @@ export function GithubIntegrationsSettings() {
     ...(installation?.settings || {}),
   };
 
-  const repoMappings = useMemo(
-    () => installation?.repoMappings || {},
-    [installation?.repoMappings]
+  const repoMappings = useMemo(() => {
+    const merged = {};
+    for (const inst of installations) {
+      Object.assign(merged, inst?.repoMappings || {});
+    }
+    return merged;
+  }, [installations]);
+
+  const findInstallationForRepo = useCallback(
+    (repoFullName) => {
+      const byMapping = installations.find(
+        (inst) =>
+          inst?.repoMappings &&
+          Object.prototype.hasOwnProperty.call(inst.repoMappings, repoFullName)
+      );
+      if (byMapping) return byMapping;
+
+      const repoMeta = availableRepos.find((r) => r.fullName === repoFullName);
+      if (repoMeta?.installationId) {
+        const byId = installations.find(
+          (inst) => String(inst.installationId) === String(repoMeta.installationId)
+        );
+        if (byId) return byId;
+      }
+
+      const owner = repoFullName.split('/')[0]?.toLowerCase();
+      if (owner) {
+        const byOwner = installations.find(
+          (inst) => String(inst.accountLogin || '').toLowerCase() === owner
+        );
+        if (byOwner) return byOwner;
+      }
+
+      return installations[0] || null;
+    },
+    [installations, availableRepos]
   );
-  const mappedEntries = Object.entries(repoMappings);
+  const mappedEntries = useMemo(
+    () =>
+      Object.entries(repoMappings).sort(([a], [b]) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+      ),
+    [repoMappings]
+  );
   const unmappedRepos = useMemo(
-    () => availableRepos.filter((r) => !repoMappings[r.fullName]),
+    () =>
+      availableRepos
+        .filter((r) => !repoMappings[r.fullName])
+        .sort((a, b) =>
+          a.fullName.localeCompare(b.fullName, undefined, { sensitivity: 'base' })
+        ),
     [availableRepos, repoMappings]
   );
 
@@ -298,10 +389,11 @@ export function GithubIntegrationsSettings() {
   ]);
 
   const handleSettingChange = (key, value) => {
-    patchInstallation(
-      { settings: { ...settings, [key]: value } },
-      'Policy settings saved.'
-    );
+    const payload = { settings: { ...settings, [key]: value } };
+    if (installation?.installationId) {
+      payload.installationId = installation.installationId;
+    }
+    patchInstallation(payload, 'Policy settings saved.');
   };
 
   const handleAddRepo = (e) => {
@@ -311,8 +403,10 @@ export function GithubIntegrationsSettings() {
       setError('Enter a repository in owner/repo format.');
       return;
     }
+    const targetInst = findInstallationForRepo(repo);
+    const targetMappings = targetInst?.repoMappings || {};
     const updatedMappings = {
-      ...repoMappings,
+      ...targetMappings,
       [repo]: {
         teamId: newRepoTeamId || teams[0]?.id || '',
         syncMode: 'two_way',
@@ -320,27 +414,40 @@ export function GithubIntegrationsSettings() {
       },
     };
     setNewRepoName('');
-    patchInstallation(
-      { repoMappings: updatedMappings },
-      `Mapped ${repo}.`
-    );
+    const payload = { repoMappings: updatedMappings };
+    if (targetInst?.installationId) {
+      payload.installationId = targetInst.installationId;
+    }
+    patchInstallation(payload, `Mapped ${repo}.`);
   };
 
   const handleUpdateRepo = (repoFullName, patch) => {
+    const targetInst = findInstallationForRepo(repoFullName);
+    const targetMappings = targetInst?.repoMappings || {};
     const updatedMappings = {
-      ...repoMappings,
+      ...targetMappings,
       [repoFullName]: {
-        ...(repoMappings[repoFullName] || {}),
+        ...(targetMappings[repoFullName] || {}),
         ...patch,
       },
     };
-    patchInstallation({ repoMappings: updatedMappings }, `Updated ${repoFullName}.`);
+    const payload = { repoMappings: updatedMappings };
+    if (targetInst?.installationId) {
+      payload.installationId = targetInst.installationId;
+    }
+    patchInstallation(payload, `Updated ${repoFullName}.`);
   };
 
   const handleRemoveRepo = (repoFullName) => {
-    const updatedMappings = { ...repoMappings };
+    const targetInst = findInstallationForRepo(repoFullName);
+    const targetMappings = targetInst?.repoMappings || {};
+    const updatedMappings = { ...targetMappings };
     delete updatedMappings[repoFullName];
-    patchInstallation({ repoMappings: updatedMappings }, `Removed ${repoFullName}.`);
+    const payload = { repoMappings: updatedMappings };
+    if (targetInst?.installationId) {
+      payload.installationId = targetInst.installationId;
+    }
+    patchInstallation(payload, `Removed ${repoFullName}.`);
   };
 
   const handleImportIssues = async (repoFullName, teamId) => {
@@ -411,10 +518,13 @@ export function GithubIntegrationsSettings() {
           <div className="flex items-center gap-2.5">
             <Github className="h-4 w-4 text-text-primary" />
             <h2 className="text-sm font-medium text-text-primary">GitHub App</h2>
-            {installation ? (
+            {hasInstallations ? (
               <Status status="online">
                 <StatusIndicator />
-                <StatusLabel>Connected</StatusLabel>
+                <StatusLabel>
+                  Connected
+                  {installations.length > 1 ? ` (${installations.length})` : ''}
+                </StatusLabel>
               </Status>
             ) : (
               <Status status="unstarted">
@@ -424,29 +534,132 @@ export function GithubIntegrationsSettings() {
             )}
           </div>
 
-          {installation && isAdmin && (
+          {hasInstallations && isAdmin && (
             <button
               type="button"
-              onClick={handleDisconnect}
-              disabled={saving}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+              onClick={handleStartConnect}
+              disabled={connecting || saving}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
             >
-              <Unlink className="h-3.5 w-3.5" />
-              <span>Disconnect</span>
+              {connecting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              <span>Connect another account</span>
             </button>
           )}
         </div>
 
-        {installation ? (
-          <div className="flex flex-wrap items-center gap-3 text-xs text-text-secondary">
-            <span>Account</span>
-            <Pill className="font-mono tabular-nums text-text-primary">
-              @{installation.accountLogin}
-            </Pill>
-            <span className="text-text-muted">Installation ID</span>
-            <Pill className="font-mono tabular-nums text-text-muted">
-              {installation.installationId}
-            </Pill>
+        {hasInstallations ? (
+          <div className="space-y-3">
+            <div className="divide-y divide-border rounded-md border border-border bg-background">
+              {installations.map((inst) => (
+                <div
+                  key={inst.installationId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-3 text-text-secondary">
+                    <Pill className="font-mono tabular-nums text-text-primary">
+                      @{inst.accountLogin}
+                    </Pill>
+                    <span className="text-text-muted">Installation ID</span>
+                    <Pill className="font-mono tabular-nums text-text-muted">
+                      {inst.installationId}
+                    </Pill>
+                  </div>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDisconnect(inst.installationId)}
+                      disabled={saving}
+                      aria-label={`Disconnect @${inst.accountLogin}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      <span>Disconnect</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {isAdmin && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowManualConnect((prev) => !prev)}
+                  aria-expanded={showManualConnect}
+                  className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-text-primary"
+                >
+                  {showManualConnect ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>Manual connect</span>
+                </button>
+
+                {showManualConnect && (
+                  <form
+                    onSubmit={handleConnect}
+                    className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  >
+                    <div>
+                      <label
+                        htmlFor="gh-installation-id"
+                        className="mb-1 block text-xs font-medium text-text-secondary"
+                      >
+                        Installation ID
+                      </label>
+                      <input
+                        id="gh-installation-id"
+                        type="text"
+                        required
+                        value={installationIdInput}
+                        onChange={(e) => setInstallationIdInput(e.target.value)}
+                        placeholder="12345678"
+                        className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="gh-account-login"
+                        className="mb-1 block text-xs font-medium text-text-secondary"
+                      >
+                        GitHub org or user
+                      </label>
+                      <input
+                        id="gh-account-login"
+                        type="text"
+                        required
+                        value={accountLoginInput}
+                        onChange={(e) => setAccountLoginInput(e.target.value)}
+                        placeholder="acme-org"
+                        className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex items-end">
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50 sm:w-auto"
+                      >
+                        {saving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>Save connection</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         ) : isAdmin ? (
           <div className="space-y-4">

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   List,
   LayoutGrid,
   Plus,
   Search,
   CheckCircle2,
+  Loader2,
   X,
   Tag,
 } from 'lucide-react';
@@ -27,11 +28,14 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, fetchWorkspaceLabels } = useWorkspace();
   const { teams, currentTeam } = useTeam();
   const resolvedTeamParam = teamId || paramTeamId || teamKey;
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [workspaceLabels, setWorkspaceLabels] = useState([]);
+  const [deepLinkState, setDeepLinkState] = useState('idle'); // 'idle' | 'loading' | 'missing' | 'error'
+  const [deepLinkError, setDeepLinkError] = useState(null);
+  const [deepLinkRetryNonce, setDeepLinkRetryNonce] = useState(0);
 
   const {
     issues,
@@ -53,18 +57,31 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     setAssigneeFilter,
     labelFilter,
     setLabelFilter,
+    page = 1,
+    setPage = () => {},
+    limit = 50,
+    setLimit = () => {},
+    pagination = { total: issues.length, page: 1, limit: 50, totalPages: 1 },
   } = useIssues();
 
-  const loadLabels = useCallback(async () => {
+  const loadLabels = useCallback(async (force = false) => {
     if (!currentWorkspace?.id) return;
     try {
-      const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
-      setWorkspaceLabels(Array.isArray(res) ? res : res?.data || []);
+      if (typeof fetchWorkspaceLabels === 'function') {
+        const list = await fetchWorkspaceLabels({
+          workspaceId: currentWorkspace.id,
+          forceRefresh: force,
+        });
+        setWorkspaceLabels(Array.isArray(list) ? list : []);
+      } else {
+        const res = await api.get(`/workspaces/${currentWorkspace.id}/labels`);
+        setWorkspaceLabels(Array.isArray(res) ? res : res?.data || []);
+      }
     } catch (err) {
       console.error('Failed to load labels:', err);
       setWorkspaceLabels([]);
     }
-  }, [currentWorkspace?.id]);
+  }, [currentWorkspace?.id, fetchWorkspaceLabels]);
 
   useEffect(() => {
     loadLabels();
@@ -72,47 +89,85 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   // Synchronize URL issueIdentifier with activeIssue
   useEffect(() => {
-    if (issueIdentifier) {
-      const idUpper = issueIdentifier.toUpperCase();
-      if (
-        activeIssue?.identifier?.toUpperCase() === idUpper ||
-        activeIssue?.id === issueIdentifier ||
-        activeIssue?._id === issueIdentifier
-      ) {
-        return;
+    if (!issueIdentifier) {
+      setDeepLinkState('idle');
+      setDeepLinkError(null);
+      if (activeIssue) {
+        setActiveIssue(null);
       }
-
-      const found = issues.find(
-        (i) =>
-          i.identifier?.toUpperCase() === idUpper ||
-          i.id === issueIdentifier ||
-          i._id === issueIdentifier
-      );
-
-      if (found) {
-        setActiveIssue(found);
-      } else {
-        let isMounted = true;
-        api
-          .get(`/issues/${issueIdentifier}`)
-          .then((res) => {
-            const issueData = res?.issue || res;
-            if (isMounted && issueData) {
-              setActiveIssue(issueData);
-            }
-          })
-          .catch((err) => {
-            console.error('Failed to load issue by deep-link:', err);
-          });
-
-        return () => {
-          isMounted = false;
-        };
-      }
-    } else if (!issueIdentifier && activeIssue) {
-      setActiveIssue(null);
+      return;
     }
-  }, [issueIdentifier, issues, activeIssue, setActiveIssue]);
+
+    const idUpper = issueIdentifier.toUpperCase();
+    if (
+      activeIssue?.identifier?.toUpperCase() === idUpper ||
+      activeIssue?.id === issueIdentifier ||
+      activeIssue?._id === issueIdentifier
+    ) {
+      setDeepLinkState('idle');
+      setDeepLinkError(null);
+      return;
+    }
+
+    const found = issues.find(
+      (i) =>
+        i.identifier?.toUpperCase() === idUpper ||
+        i.id === issueIdentifier ||
+        i._id === issueIdentifier
+    );
+
+    if (found) {
+      setDeepLinkState('idle');
+      setDeepLinkError(null);
+      setActiveIssue(found);
+      return;
+    }
+
+    if (!currentWorkspace?.id) {
+      setDeepLinkState('loading');
+      setDeepLinkError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setDeepLinkState('loading');
+    setDeepLinkError(null);
+
+    const wsQuery = `?workspaceId=${encodeURIComponent(currentWorkspace.id)}`;
+    api
+      .get(`/issues/${issueIdentifier}${wsQuery}`)
+      .then((res) => {
+        if (cancelled) return;
+        const issueData = res?.issue || res;
+        if (issueData) {
+          setDeepLinkState('idle');
+          setActiveIssue(issueData);
+        } else {
+          setDeepLinkState('missing');
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err?.status === 404) {
+          setDeepLinkState('missing');
+          setDeepLinkError(null);
+        } else {
+          setDeepLinkState('error');
+          setDeepLinkError(err?.message || 'Failed to load issue.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    issueIdentifier,
+    issues,
+    activeIssue,
+    setActiveIssue,
+    currentWorkspace?.id,
+    deepLinkRetryNonce,
+  ]);
 
   // Handle scope and team synchronization
   useEffect(() => {
@@ -153,6 +208,21 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       setAssigneeFilter('');
     }
   };
+
+  const parentListPath = issueIdentifier
+    ? location.pathname.replace(
+        new RegExp(`/${issueIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+        ''
+      ) || (workspaceSlug ? `/${workspaceSlug}/issues` : '/issues')
+    : workspaceSlug
+      ? `/${workspaceSlug}/issues`
+      : '/issues';
+
+  const matchesRouteIssue =
+    !issueIdentifier ||
+    activeIssue?.identifier?.toUpperCase() === issueIdentifier.toUpperCase() ||
+    activeIssue?.id === issueIdentifier ||
+    activeIssue?._id === issueIdentifier;
 
   const getPageTitle = () => {
     if (scope === 'my-issues') return 'My Issues';
@@ -366,7 +436,101 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       </div>
 
       {/* Main Content Area */}
-      <div>{viewMode === 'list' ? <IssueListView /> : <IssueBoardView />}</div>
+      <div>
+        {issueIdentifier && deepLinkState === 'loading' ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-surface p-12 text-xs text-text-muted">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <span>Loading issue</span>
+          </div>
+        ) : issueIdentifier && deepLinkState === 'missing' ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface p-12 text-center">
+            <p className="text-sm font-medium text-text-primary">Issue not found</p>
+            <p className="text-xs text-text-muted">
+              <span className="font-mono tabular-nums">{issueIdentifier}</span> does not exist or you do not have access to it.
+            </p>
+            <Link
+              to={parentListPath}
+              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
+            >
+              Back to issues
+            </Link>
+          </div>
+        ) : issueIdentifier && deepLinkState === 'error' ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface p-12 text-center">
+            <p className="text-sm font-medium text-text-primary">Unable to load issue</p>
+            <p className="text-xs text-danger">
+              {deepLinkError || 'A network error occurred while loading this issue.'}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDeepLinkRetryNonce((n) => n + 1)}
+                className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+              >
+                Retry
+              </button>
+              <Link
+                to={parentListPath}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
+              >
+                Back to issues
+              </Link>
+            </div>
+          </div>
+        ) : viewMode === 'list' ? (
+          <IssueListView />
+        ) : (
+          <IssueBoardView />
+        )}
+      </div>
+
+      {/* Pagination & Page Size */}
+      {(pagination.total > 0 || issues.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-text-muted">
+          <div className="flex items-center gap-2">
+            <label htmlFor="issues-per-page">Per page</label>
+            <select
+              id="issues-per-page"
+              value={limit}
+              onChange={(e) => setLimit(Number(e.target.value))}
+              className="h-8 rounded-md border border-border bg-surface px-2 font-mono text-xs tabular-nums text-text-primary focus:border-accent focus:outline-none"
+            >
+              {[10, 25, 50, 100].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+            <span className="font-mono tabular-nums">
+              {pagination.total} total
+            </span>
+          </div>
+
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="h-8 rounded-md border border-border bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="font-mono tabular-nums text-text-secondary">
+                Page {page} of {pagination.totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                className="h-8 rounded-md border border-border bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Modals */}
       <IssueCreateModal
@@ -375,7 +539,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         onClose={() => setCreateModalOpen(false)}
       />
 
-      {activeIssue && (
+      {activeIssue && matchesRouteIssue && (
         <IssueDetailModal
           issue={activeIssue}
           issues={issues}
@@ -391,8 +555,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           onClose={() => {
             setActiveIssue(null);
             if (issueIdentifier) {
-              const parentPath = location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '');
-              navigate(parentPath || (workspaceSlug ? `/${workspaceSlug}/issues` : '/issues'));
+              navigate(parentListPath);
             }
           }}
         />
@@ -402,7 +565,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         isOpen={labelModalOpen}
         onClose={() => {
           setLabelModalOpen(false);
-          loadLabels();
+          loadLabels(true);
         }}
       />
     </div>

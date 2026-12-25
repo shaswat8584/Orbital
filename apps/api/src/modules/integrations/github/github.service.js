@@ -19,6 +19,12 @@ const DEFAULT_SETTINGS = {
   deleteBehavior: 'unlink',
 };
 
+function parseGhDate(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function mergeSettings(base, updates) {
   return {
     ...DEFAULT_SETTINGS,
@@ -121,12 +127,60 @@ export async function unlinkGithubProfile(userId) {
   return serialize(user);
 }
 
-export async function getWorkspaceGithubIntegration(workspaceId) {
-  const installation = await prisma.githubInstallation.findUnique({
+async function getWorkspaceInstallations(workspaceId) {
+  const rows = await prisma.githubInstallation.findMany({
     where: { workspaceId },
   });
-  if (!installation) return null;
-  return serialize(installation);
+  return rows.sort((a, b) =>
+    String(a.accountLogin || '').localeCompare(String(b.accountLogin || ''), undefined, {
+      sensitivity: 'base',
+    })
+  );
+}
+
+async function findInstallationForRepo(workspaceId, repoFullName) {
+  const installations = await getWorkspaceInstallations(workspaceId);
+  if (installations.length === 0) return null;
+
+  if (repoFullName) {
+    const exactMatch = installations.find(
+      (inst) => inst.repoMappings && Object.prototype.hasOwnProperty.call(inst.repoMappings, repoFullName)
+    );
+    if (exactMatch) return exactMatch;
+
+    const owner = String(repoFullName).split('/')[0]?.toLowerCase();
+    if (owner) {
+      const ownerMatch = installations.find(
+        (inst) => String(inst.accountLogin || '').toLowerCase() === owner
+      );
+      if (ownerMatch) return ownerMatch;
+    }
+  }
+
+  return installations[0];
+}
+
+export async function getWorkspaceGithubIntegration(workspaceId) {
+  const installations = await getWorkspaceInstallations(workspaceId);
+  if (installations.length === 0) {
+    return { integration: null, integrations: [] };
+  }
+
+  const serializedList = installations.map(serialize);
+  const mergedRepoMappings = {};
+  for (const inst of serializedList) {
+    if (inst.repoMappings && typeof inst.repoMappings === 'object') {
+      Object.assign(mergedRepoMappings, inst.repoMappings);
+    }
+  }
+
+  return {
+    integration: {
+      ...serializedList[0],
+      repoMappings: mergedRepoMappings,
+    },
+    integrations: serializedList,
+  };
 }
 
 export async function connectWorkspaceGithub({
@@ -139,27 +193,21 @@ export async function connectWorkspaceGithub({
 }) {
   await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
 
-  const ownerCheck = await prisma.githubInstallation.findUnique({
+  const existing = await prisma.githubInstallation.findUnique({
     where: { installationId },
-    select: { workspaceId: true },
   });
-  if (ownerCheck && ownerCheck.workspaceId !== workspaceId) {
+  if (existing && existing.workspaceId !== workspaceId) {
     const error = new Error('This GitHub installation is already linked to another workspace');
     error.statusCode = 409;
     error.code = 'INSTALLATION_ALREADY_LINKED';
     throw error;
   }
 
-  const existing = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
-
   const mergedSettings = mergeSettings(existing?.settings, settings);
 
   const installation = await prisma.githubInstallation.upsert({
-    where: { workspaceId },
+    where: { installationId },
     update: {
-      installationId,
       accountLogin,
       ...(defaultTeamId !== undefined ? { defaultTeamId } : {}),
       ...(repoMappings !== undefined ? { repoMappings } : {}),
@@ -178,10 +226,22 @@ export async function connectWorkspaceGithub({
   return serialize(installation);
 }
 
-export async function updateWorkspaceGithub({ workspaceId, defaultTeamId, repoMappings, settings }) {
-  const existing = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
+export async function updateWorkspaceGithub({
+  workspaceId,
+  installationId,
+  defaultTeamId,
+  repoMappings,
+  settings,
+}) {
+  let existing = null;
+  if (installationId) {
+    existing = await prisma.githubInstallation.findFirst({
+      where: { workspaceId, installationId },
+    });
+  } else {
+    const installations = await getWorkspaceInstallations(workspaceId);
+    existing = installations[0] || null;
+  }
 
   if (!existing) {
     const error = new Error('GitHub integration is not connected for this workspace');
@@ -198,24 +258,36 @@ export async function updateWorkspaceGithub({ workspaceId, defaultTeamId, repoMa
   if (settings !== undefined) data.settings = mergeSettings(existing.settings, settings);
 
   const updated = await prisma.githubInstallation.update({
-    where: { workspaceId },
+    where: { id: existing.id },
     data,
   });
 
   return serialize(updated);
 }
 
-export async function disconnectWorkspaceGithub(workspaceId) {
-  const existing = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
-  if (!existing) {
+export async function disconnectWorkspaceGithub(workspaceId, installationId) {
+  if (installationId) {
+    const existing = await prisma.githubInstallation.findFirst({
+      where: { workspaceId, installationId },
+    });
+    if (!existing) {
+      const error = new Error('GitHub installation not found for this workspace');
+      error.statusCode = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+    await prisma.githubInstallation.delete({ where: { id: existing.id } });
+    return { success: true };
+  }
+
+  const installations = await getWorkspaceInstallations(workspaceId);
+  if (installations.length === 0) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
-  await prisma.githubInstallation.delete({ where: { workspaceId } });
+  await prisma.githubInstallation.deleteMany({ where: { workspaceId } });
   return { success: true };
 }
 
@@ -248,9 +320,7 @@ export async function pushIssueToGithub({
   actorId,
   actorRole = 'member',
 }) {
-  const installation = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
+  const installation = await findInstallationForRepo(workspaceId, repoFullName);
   if (!installation) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
@@ -432,11 +502,6 @@ export async function retryIssueGithubSync({ issueId, workspaceId, actorId, acto
 export async function syncIssueUpdateToGithub({ issue }) {
   if (!issue?.id || !issue?.workspaceId) return;
   try {
-    const installation = await prisma.githubInstallation.findUnique({
-      where: { workspaceId: issue.workspaceId },
-    });
-    if (!installation) return;
-
     const links = await prisma.issueLink.findMany({
       where: {
         workspaceId: issue.workspaceId,
@@ -457,6 +522,9 @@ export async function syncIssueUpdateToGithub({ issue }) {
     });
 
     for (const link of links) {
+      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      if (!installation) continue;
+
       const mapping = getRepoMapping(installation, link.repoFullName);
       if (mapping && mapping.syncMode !== 'two_way') continue;
       if (!link.issueNumber) continue;
@@ -510,14 +578,6 @@ export async function syncIssueUpdateToGithub({ issue }) {
 export async function syncIssueDeleteToGithub({ issue }) {
   if (!issue?.id || !issue?.workspaceId) return;
   try {
-    const installation = await prisma.githubInstallation.findUnique({
-      where: { workspaceId: issue.workspaceId },
-    });
-    if (!installation) return;
-
-    const deleteBehavior = installation.settings?.deleteBehavior || 'unlink';
-    if (deleteBehavior !== 'close_not_planned') return;
-
     const links = await prisma.issueLink.findMany({
       where: {
         workspaceId: issue.workspaceId,
@@ -529,6 +589,10 @@ export async function syncIssueDeleteToGithub({ issue }) {
 
     for (const link of links) {
       if (!link.issueNumber) continue;
+      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      if (!installation) continue;
+      const deleteBehavior = installation.settings?.deleteBehavior || 'unlink';
+      if (deleteBehavior !== 'close_not_planned') continue;
       try {
         await githubClient.updateGithubIssue({
           installationId: installation.installationId,
@@ -551,11 +615,6 @@ export async function syncIssueDeleteToGithub({ issue }) {
 export async function syncCommentToGithub({ issue, comment, authorName }) {
   if (!issue?.id || !issue?.workspaceId || !comment?.body) return;
   try {
-    const installation = await prisma.githubInstallation.findUnique({
-      where: { workspaceId: issue.workspaceId },
-    });
-    if (!installation) return;
-
     const links = await prisma.issueLink.findMany({
       where: {
         workspaceId: issue.workspaceId,
@@ -568,6 +627,8 @@ export async function syncCommentToGithub({ issue, comment, authorName }) {
     const formatted = formatSyncedCommentBody(authorName, comment.body);
 
     for (const link of links) {
+      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      if (!installation) continue;
       const mapping = getRepoMapping(installation, link.repoFullName);
       if (mapping && mapping.syncMode !== 'two_way') continue;
       if (!link.issueNumber) continue;
@@ -655,6 +716,10 @@ async function importSingleGithubIssue({ installation, repoFullName, teamId, ghI
       data: { issueCounter: { increment: 1 } },
     });
 
+    const ghCreatedAt = parseGhDate(ghIssue.created_at);
+    const ghUpdatedAt = parseGhDate(ghIssue.updated_at) || ghCreatedAt;
+    const ghClosedAt = parseGhDate(ghIssue.closed_at);
+
     const issue = await tx.issue.create({
       data: {
         workspaceId: installation.workspaceId,
@@ -669,7 +734,9 @@ async function importSingleGithubIssue({ installation, repoFullName, teamId, ghI
         priority: 'none',
         creatorId,
         assigneeId: mappedAssignee?.id || null,
-        completedAt: targetCategory === 'completed' ? new Date() : null,
+        ...(ghCreatedAt ? { createdAt: ghCreatedAt } : {}),
+        ...(ghUpdatedAt ? { updatedAt: ghUpdatedAt } : {}),
+        completedAt: targetCategory === 'completed' ? (ghClosedAt || new Date()) : null,
       },
     });
 
@@ -709,9 +776,7 @@ export async function importGithubIssues({
   includeClosed = false,
   actorId,
 }) {
-  const installation = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
+  const installation = await findInstallationForRepo(workspaceId, repoFullName);
   if (!installation) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
@@ -897,7 +962,7 @@ export async function handleGithubWebhook({ event, payload }) {
         statusId: statusObj?.id || existingLink.issue.statusId,
         completedAt:
           targetCategory === 'completed'
-            ? existingLink.issue.completedAt || new Date()
+            ? parseGhDate(ghIssue.closed_at) || existingLink.issue.completedAt || new Date()
             : null,
       };
       if (payload.action === 'assigned' || payload.action === 'unassigned') {
@@ -1097,18 +1162,45 @@ export async function handleGithubInstallCallback({
 }
 
 export async function listWorkspaceGithubRepos(workspaceId) {
-  const installation = await prisma.githubInstallation.findUnique({
-    where: { workspaceId },
-  });
-  if (!installation) {
+  const installations = await getWorkspaceInstallations(workspaceId);
+  if (installations.length === 0) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
     error.code = 'GITHUB_NOT_CONNECTED';
     throw error;
   }
 
-  const repos = await githubClient.listInstallationRepositories(
-    installation.installationId
+  const settled = await Promise.allSettled(
+    installations.map(async (inst) => {
+      const repos = await githubClient.listInstallationRepositories(inst.installationId);
+      return repos.map((repo) => ({
+        ...repo,
+        installationId: inst.installationId,
+        accountLogin: inst.accountLogin,
+      }));
+    })
+  );
+
+  const byFullName = new Map();
+  let hadSuccess = false;
+  for (const result of settled) {
+    if (result.status === 'fulfilled') {
+      hadSuccess = true;
+      for (const repo of result.value) {
+        if (!byFullName.has(repo.fullName)) {
+          byFullName.set(repo.fullName, repo);
+        }
+      }
+    }
+  }
+
+  if (!hadSuccess) {
+    const firstFailure = settled.find((r) => r.status === 'rejected');
+    throw firstFailure?.reason || new Error('Failed to load GitHub repositories');
+  }
+
+  const repos = [...byFullName.values()].sort((a, b) =>
+    a.fullName.localeCompare(b.fullName, undefined, { sensitivity: 'base' })
   );
   return { repos };
 }

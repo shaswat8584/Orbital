@@ -4,6 +4,11 @@ import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/database/connection.js';
 import prisma from '../src/database/prisma.js';
 import { generateDefaultTeamKey } from '../src/modules/teams/team.service.js';
+import {
+  RESERVED_SLUGS,
+  createWorkspaceSchema,
+  updateWorkspaceSchema,
+} from '../src/modules/workspaces/workspace.validation.js';
 
 describe('Workspace & Membership Isolation', () => {
   let ownerAgent;
@@ -41,6 +46,15 @@ describe('Workspace & Membership Isolation', () => {
       where: { email: { startsWith: 'ws_test_' } },
     }).catch(() => {});
     await disconnectDB();
+  });
+
+  it('rejects reserved workspace slugs in create and update schemas', () => {
+    for (const slug of RESERVED_SLUGS) {
+      expect(createWorkspaceSchema.safeParse({ name: 'Test Workspace', slug }).success).toBe(false);
+      expect(updateWorkspaceSchema.safeParse({ slug }).success).toBe(false);
+    }
+    expect(createWorkspaceSchema.safeParse({ name: 'Test Workspace', slug: 'acme-corp' }).success).toBe(true);
+    expect(updateWorkspaceSchema.safeParse({ slug: 'SETTINGS' }).success).toBe(false);
   });
 
   it('allows authenticated user to create a workspace, assigns owner role, and auto-provisions default team', async () => {

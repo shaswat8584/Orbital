@@ -78,34 +78,85 @@ const prismaMock = vi.hoisted(() => {
     },
     githubInstallation: {
       findUnique: vi.fn(async ({ where }) => {
-        if (!state.installation) return null;
-        if (where.workspaceId && state.installation.workspaceId === where.workspaceId) {
-          return state.installation;
+        const list = state.installations || (state.installation ? [state.installation] : []);
+        if (where.installationId) {
+          return list.find((i) => i.installationId === where.installationId) || null;
         }
-        if (where.installationId && state.installation.installationId === where.installationId) {
-          return state.installation;
+        if (where.workspaceId) {
+          return list.find((i) => i.workspaceId === where.workspaceId) || null;
         }
         return null;
       }),
-      upsert: vi.fn(async ({ create, update }) => {
-        state.installation = {
-          id: 'inst-row-1',
+      findFirst: vi.fn(async ({ where }) => {
+        const list = state.installations || (state.installation ? [state.installation] : []);
+        return (
+          list.find(
+            (i) =>
+              (!where.workspaceId || i.workspaceId === where.workspaceId) &&
+              (!where.installationId || i.installationId === where.installationId)
+          ) || null
+        );
+      }),
+      findMany: vi.fn(async ({ where }) => {
+        const list = state.installations || (state.installation ? [state.installation] : []);
+        return list.filter((i) => !where?.workspaceId || i.workspaceId === where.workspaceId);
+      }),
+      upsert: vi.fn(async ({ where, create, update }) => {
+        const list = state.installations || (state.installation ? [state.installation] : []);
+        const idx = list.findIndex((i) =>
+          where.installationId
+            ? i.installationId === where.installationId
+            : i.workspaceId === where.workspaceId
+        );
+        if (idx >= 0) {
+          const updated = { ...list[idx], ...update, updatedAt: new Date() };
+          list[idx] = updated;
+          if (state.installations) state.installations = list;
+          state.installation = list[0] || null;
+          return updated;
+        }
+        const created = {
+          id: `inst-row-${list.length + 1}`,
           createdAt: new Date(),
           updatedAt: new Date(),
-          ...(state.installation || create),
-          ...update,
+          ...create,
         };
-        return state.installation;
+        if (state.installations) {
+          state.installations.push(created);
+        } else {
+          state.installation = created;
+        }
+        return created;
       }),
-      update: vi.fn(async ({ data }) => {
+      update: vi.fn(async ({ where, data }) => {
+        if (state.installations) {
+          const idx = state.installations.findIndex((i) => i.id === where.id);
+          if (idx >= 0) {
+            state.installations[idx] = { ...state.installations[idx], ...data, updatedAt: new Date() };
+            return state.installations[idx];
+          }
+        }
         state.installation = { ...state.installation, ...data, updatedAt: new Date() };
         return state.installation;
       }),
-      delete: vi.fn(async () => {
+      delete: vi.fn(async ({ where }) => {
+        if (state.installations) {
+          state.installations = state.installations.filter((i) => i.id !== where?.id);
+          return {};
+        }
         state.installation = null;
         return {};
       }),
-      deleteMany: vi.fn(async () => {
+      deleteMany: vi.fn(async ({ where }) => {
+        if (state.installations) {
+          const before = state.installations.length;
+          state.installations = state.installations.filter(
+            (i) =>
+              (where?.workspaceId ? i.workspaceId !== where.workspaceId : false) &&
+              (where?.installationId ? i.installationId !== where.installationId : false)
+          );
+          return { count: before - state.installations.length };
+        }
         state.installation = null;
         return { count: 1 };
       }),
@@ -761,23 +812,26 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     );
 
     // 1. Valid callback fetches installation account login & redirects connected
+    // Reconnecting the existing installationId preserves defaultTeamId and repoMappings
+    const existingInstId = state.installation.installationId;
     fetchMock.mockImplementation(async (url) => {
-      if (String(url).includes('/app/installations/55555')) {
-        return new Response(JSON.stringify({ id: 55555, account: { login: 'acme-real' } }), {
-          status: 200,
-        });
+      if (String(url).includes(`/app/installations/${existingInstId}`)) {
+        return new Response(
+          JSON.stringify({ id: Number(existingInstId), account: { login: 'acme-real' } }),
+          { status: 200 }
+        );
       }
       return new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 });
     });
 
     const okRes = await request(app)
       .get('/api/v1/integrations/github/callback')
-      .query({ installation_id: '55555', state: validState });
+      .query({ installation_id: existingInstId, state: validState });
     expect(okRes.status).toBe(302);
     expect(okRes.headers.location).toBe(
       `${env.WEB_ORIGIN}/acme/settings/integrations?github=connected`
     );
-    expect(state.installation.installationId).toBe('55555');
+    expect(state.installation.installationId).toBe(existingInstId);
     expect(state.installation.accountLogin).toBe('acme-real');
     expect(state.installation.defaultTeamId).toBe(TEAM_ID);
     expect(state.installation.repoMappings).toEqual({
@@ -852,8 +906,22 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       .set('Authorization', 'Bearer orb_test_key');
     expect(reposRes.status).toBe(200);
     expect(reposRes.body.data.repos).toEqual([
-      { fullName: 'acme-org/api', name: 'api', private: true, defaultBranch: 'main' },
-      { fullName: 'acme-org/web', name: 'web', private: false, defaultBranch: 'main' },
+      {
+        fullName: 'acme-org/api',
+        name: 'api',
+        private: true,
+        defaultBranch: 'main',
+        installationId: state.installation.installationId,
+        accountLogin: state.installation.accountLogin,
+      },
+      {
+        fullName: 'acme-org/web',
+        name: 'web',
+        private: false,
+        defaultBranch: 'main',
+        installationId: state.installation.installationId,
+        accountLogin: state.installation.accountLogin,
+      },
     ]);
 
     state.installation = null;
@@ -862,5 +930,68 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       .set('Authorization', 'Bearer orb_test_key');
     expect(discRes.status).toBe(404);
     expect(discRes.body.error?.code).toBe('GITHUB_NOT_CONNECTED');
+  });
+
+  it('supports multiple installations per workspace with merged repoMappings, per-repo routing, and single disconnect', async () => {
+    state.installations = [
+      {
+        id: 'inst-row-1',
+        workspaceId: WS_ID,
+        installationId: '10001',
+        accountLogin: 'beta-org',
+        defaultTeamId: TEAM_ID,
+        repoMappings: {
+          'beta-org/api': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
+        },
+        settings: { publishPermission: 'admins', publishDefault: 'opt_in', deleteBehavior: 'unlink' },
+      },
+      {
+        id: 'inst-row-2',
+        workspaceId: WS_ID,
+        installationId: '10002',
+        accountLogin: 'Alpha-Org',
+        defaultTeamId: TEAM_ID,
+        repoMappings: {
+          'Alpha-Org/web': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
+        },
+        settings: { publishPermission: 'admins', publishDefault: 'opt_in', deleteBehavior: 'unlink' },
+      },
+    ];
+
+    try {
+      const cfgRes = await request(app)
+        .get(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+        .set('Authorization', 'Bearer orb_test_key');
+
+      expect(cfgRes.status).toBe(200);
+      expect(cfgRes.body.data.integrations.map((i) => i.accountLogin)).toEqual([
+        'Alpha-Org',
+        'beta-org',
+      ]);
+      expect(cfgRes.body.data.integration.repoMappings).toHaveProperty('Alpha-Org/web');
+      expect(cfgRes.body.data.integration.repoMappings).toHaveProperty('beta-org/api');
+
+      const patchRes = await request(app)
+        .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+        .set('Authorization', 'Bearer orb_test_key')
+        .send({
+          installationId: '10001',
+          repoMappings: {
+            'beta-org/api': { teamId: TEAM_ID, syncMode: 'inbound', statusLabels: false },
+          },
+        });
+      expect(patchRes.status).toBe(200);
+      expect(state.installations[0].repoMappings['beta-org/api'].syncMode).toBe('inbound');
+      expect(state.installations[1].repoMappings['Alpha-Org/web'].syncMode).toBe('two_way');
+
+      const delRes = await request(app)
+        .delete(`/api/v1/workspaces/${WS_ID}/integrations/github?installationId=10002`)
+        .set('Authorization', 'Bearer orb_test_key');
+      expect(delRes.status).toBe(200);
+      expect(state.installations).toHaveLength(1);
+      expect(state.installations[0].installationId).toBe('10001');
+    } finally {
+      delete state.installations;
+    }
   });
 });

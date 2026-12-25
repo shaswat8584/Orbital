@@ -5,6 +5,7 @@ import { requireAuth } from "../../middleware/auth.js";
 import { createServiceAdapter } from "./serviceAdapter.js";
 
 const router = express.Router();
+// shortcut: in-memory SSE sessions assume a single API instance; switch to sticky sessions or a shared store when scaling horizontally.
 const activeSessions = new Map();
 
 router.use(requireAuth);

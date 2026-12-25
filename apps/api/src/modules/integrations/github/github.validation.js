@@ -27,6 +27,7 @@ export const connectGithubSchema = z.object({
 });
 
 export const updateGithubConfigSchema = z.object({
+  installationId: z.string().trim().min(1).optional(),
   defaultTeamId: z.string().uuid().nullable().optional(),
   repoMappings: z.record(z.string().min(3), repoMappingSchema).optional(),
   settings: githubSettingsSchema.partial().optional(),
