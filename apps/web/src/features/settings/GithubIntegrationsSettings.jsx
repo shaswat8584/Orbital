@@ -245,7 +245,7 @@ export function GithubIntegrationsSettings() {
     }
   }, [teams, newRepoTeamId]);
 
-  const handleStartConnect = async () => {
+  const handleStartInstallNew = async () => {
     if (!currentWorkspace?.id) return;
     setConnecting(true);
     setError(null);
@@ -269,7 +269,7 @@ export function GithubIntegrationsSettings() {
     }
   };
 
-  const handleStartOAuthPicker = async () => {
+  const handleStartConnect = async () => {
     if (!currentWorkspace?.id) return;
     setConnecting(true);
     setError(null);
@@ -278,15 +278,31 @@ export function GithubIntegrationsSettings() {
         `/workspaces/${currentWorkspace.id}/integrations/github/oauth-url`
       );
       const url = res?.url ?? res?.data?.url;
+      if (url) {
+        window.location.assign(url);
+        return;
+      }
+    } catch (err) {
+      if (err?.status !== 503 && err?.code !== 'GITHUB_NOT_CONFIGURED') {
+        setError(err.message || 'Failed to start GitHub connection.');
+        setConnecting(false);
+        return;
+      }
+    }
+    try {
+      const res = await api.get(
+        `/workspaces/${currentWorkspace.id}/integrations/github/install-url`
+      );
+      const url = res?.url ?? res?.data?.url;
       if (!url) {
-        setError('GitHub OAuth picker is not configured.');
+        setError('GitHub App install URL is not configured.');
         return;
       }
       window.location.assign(url);
     } catch (err) {
       setError(
         err.message ||
-          'GitHub OAuth credentials are not configured on the server.'
+          'GitHub App is not configured for 1-click install. Use manual connect below.'
       );
     } finally {
       setConnecting(false);
@@ -621,16 +637,27 @@ export function GithubIntegrationsSettings() {
                 Choose any account or organization where Orbital Sync is installed.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPickerToken(null);
-                setPickerAccounts([]);
-              }}
-              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartInstallNew}
+                disabled={connecting}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Install on another account</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerToken(null);
+                  setPickerAccounts([]);
+                }}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              >
+                Close
+              </button>
+            </div>
           </div>
 
           {pickerLoading ? (
@@ -707,12 +734,12 @@ export function GithubIntegrationsSettings() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleStartOAuthPicker}
+                onClick={handleStartInstallNew}
                 disabled={connecting || saving}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
               >
-                <Link2 className="h-3.5 w-3.5" />
-                <span>Link existing account</span>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Install on new account</span>
               </button>
               <button
                 type="button"
@@ -723,7 +750,7 @@ export function GithubIntegrationsSettings() {
                 {connecting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Plus className="h-3.5 w-3.5" />
+                  <Link2 className="h-3.5 w-3.5" />
                 )}
                 <span>Connect another account</span>
               </button>
@@ -850,12 +877,12 @@ export function GithubIntegrationsSettings() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleStartOAuthPicker}
+                  onClick={handleStartInstallNew}
                   disabled={connecting || saving}
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
                 >
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>Link existing account</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Install on new account</span>
                 </button>
                 <button
                   type="button"

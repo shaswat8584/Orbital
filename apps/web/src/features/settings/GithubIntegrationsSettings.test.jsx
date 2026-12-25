@@ -204,8 +204,13 @@ describe('GithubIntegrationsSettings', () => {
     });
   });
 
-  it('starts 1-click GitHub connect and toggles manual connect fallback', async () => {
+  it('starts OAuth picker first, falls back to install-url on 503, and toggles manual connect fallback', async () => {
     api.get.mockImplementation((url) => {
+      if (url.endsWith('/oauth-url')) {
+        const err = new Error('GitHub OAuth not configured');
+        err.status = 503;
+        return Promise.reject(err);
+      }
       if (url.endsWith('/install-url')) {
         return Promise.resolve({
           url: 'https://github.com/apps/orbital-app/installations/new?state=abc',
@@ -254,6 +259,11 @@ describe('GithubIntegrationsSettings', () => {
 
   it('shows error banner when GitHub App install URL is not configured', async () => {
     api.get.mockImplementation((url) => {
+      if (url.endsWith('/oauth-url')) {
+        const err = new Error('GitHub OAuth not configured');
+        err.status = 503;
+        return Promise.reject(err);
+      }
       if (url.endsWith('/install-url')) {
         return Promise.reject(new Error('GitHub App slug is not configured'));
       }
