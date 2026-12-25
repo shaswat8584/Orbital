@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
-import { User, Settings, Users, Bot } from 'lucide-react';
+import { User, Settings, Users, Bot, Plug } from 'lucide-react';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { UserProfileSettingsView } from '../profile/UserProfileSettingsView.jsx';
 import { WorkspaceSettingsView } from '../workspace/WorkspaceSettingsView.jsx';
 import { WorkspaceMembersView } from '../workspace/WorkspaceMembersView.jsx';
 import { ApiKeysSettingsView } from './ApiKeysSettingsView.jsx';
+import { GithubIntegrationsSettings } from './GithubIntegrationsSettings.jsx';
 import { Pill } from '../../components/kibo-ui/index.js';
 
 export function SettingsMainView({ initialTab }) {
@@ -19,12 +20,13 @@ export function SettingsMainView({ initialTab }) {
 
   const getTabFromPath = () => {
     // 1. Direct param from route like /:workspaceSlug/settings/:tab or /settings/:tab
-    if (routeTab && ['profile', 'workspace', 'members', 'api-keys'].includes(routeTab)) {
+    if (routeTab && ['profile', 'workspace', 'members', 'api-keys', 'integrations'].includes(routeTab)) {
       return routeTab;
     }
     // 2. Check path segments (supporting both scoped /:slug/settings/... and flat legacy /settings/...)
     const p = location.pathname;
     if (p.endsWith('/members') || p.includes('/members') || p.includes('/settings/members')) return 'members';
+    if (p.endsWith('/integrations') || p.includes('/settings/integrations')) return 'integrations';
     if (p.endsWith('/api-keys') || p.includes('/api-keys') || p.includes('/settings/api-keys')) return 'api-keys';
     if (p.endsWith('/profile') || p.includes('/profile') || p.includes('/settings/profile')) return 'profile';
     if (p.endsWith('/settings/workspace') || p.includes('/workspace')) return 'workspace';
@@ -51,6 +53,7 @@ export function SettingsMainView({ initialTab }) {
     { id: 'workspace', label: 'Workspace Details', icon: Settings },
     { id: 'members', label: 'Members & Access', icon: Users },
     { id: 'api-keys', label: 'API Keys & MCP', icon: Bot },
+    { id: 'integrations', label: 'Integrations', icon: Plug },
     { id: 'profile', label: 'My Profile', icon: User },
   ];
 
@@ -92,6 +95,7 @@ export function SettingsMainView({ initialTab }) {
         {activeTab === 'workspace' && <WorkspaceSettingsView />}
         {activeTab === 'members' && <WorkspaceMembersView />}
         {activeTab === 'api-keys' && <ApiKeysSettingsView />}
+        {activeTab === 'integrations' && <GithubIntegrationsSettings />}
       </div>
     </div>
   );

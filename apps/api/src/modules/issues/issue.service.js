@@ -2,8 +2,13 @@ import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
+import {
+  pushIssueToGithub,
+  syncIssueDeleteToGithub,
+  syncIssueUpdateToGithub,
+} from '../integrations/github/github.service.js';
 
-export async function createIssue({ workspaceId, teamId, creatorId, data }) {
+export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 'member', data }) {
   const team = await prisma.team.findFirst({
     where: { id: teamId, workspaceId },
     include: { statuses: { orderBy: { position: 'asc' } } },
@@ -140,6 +145,7 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
         team: { select: { id: true, name: true, key: true, statuses: true } },
         project: { select: { id: true, name: true, status: true, targetDate: true } },
         labels: { select: { id: true, name: true, color: true, teamId: true } },
+        links: true,
       },
     });
 
@@ -174,6 +180,25 @@ export async function createIssue({ workspaceId, teamId, creatorId, data }) {
     });
   }
 
+  // Best-effort outbound GitHub sync on create when requested
+  if (data.syncToGithub && data.githubRepo) {
+    try {
+      const link = await pushIssueToGithub({
+        issueId: issue.id,
+        workspaceId,
+        repoFullName: data.githubRepo,
+        actorId: creatorId,
+        actorRole,
+      });
+      issue.links = link ? [link] : [];
+    } catch (err) {
+      if (err?.statusCode === 403 || err?.code === 'FORBIDDEN') {
+        throw err;
+      }
+      console.warn('Best-effort GitHub issue creation sync failed:', err.message);
+    }
+  }
+
   return formatIssueOutput(issue);
 }
 
@@ -198,6 +223,7 @@ export async function getIssueById(issueId, workspaceId) {
       },
       project: { select: { id: true, name: true, status: true, targetDate: true } },
       labels: { select: { id: true, name: true, color: true, teamId: true } },
+      links: true,
     },
   });
 
@@ -437,8 +463,12 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
       },
       project: { select: { id: true, name: true, status: true, targetDate: true } },
       labels: { select: { id: true, name: true, color: true, teamId: true } },
+      links: true,
     },
   });
+
+  // Best-effort outbound GitHub sync on update
+  await syncIssueUpdateToGithub({ issue: updatedIssue });
 
   return formatIssueOutput(updatedIssue);
 }
@@ -456,6 +486,9 @@ export async function deleteIssue(issueId, workspaceId) {
     error.code = 'NOT_FOUND';
     throw error;
   }
+
+  // Best-effort outbound GitHub delete handling (before local delete removes IssueLink cascade)
+  await syncIssueDeleteToGithub({ issue });
 
   await prisma.issue.delete({
     where: { id: issue.id },
@@ -535,6 +568,7 @@ export async function listIssues({
         team: { select: { id: true, name: true, key: true } },
         project: { select: { id: true, name: true, status: true, targetDate: true } },
         labels: { select: { id: true, name: true, color: true, teamId: true } },
+        links: true,
       },
     }),
   ]);

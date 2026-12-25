@@ -12,6 +12,8 @@ export const createIssueSchema = z.object({
   projectId: z.string().trim().min(1).nullable().optional(),
   labelIds: z.array(z.string().trim().min(1)).optional().default([]),
   dueDate: z.string().datetime().nullable().optional(),
+  githubRepo: z.string().trim().min(1).optional(),
+  syncToGithub: z.boolean().optional(),
 });
 
 export const updateIssueSchema = z.object({
@@ -23,6 +25,8 @@ export const updateIssueSchema = z.object({
   projectId: z.string().trim().min(1).nullable().optional(),
   labelIds: z.array(z.string().trim().min(1)).optional(),
   dueDate: z.string().datetime().nullable().optional(),
+  githubRepo: z.string().trim().min(1).optional(),
+  syncToGithub: z.boolean().optional(),
 });
 
 export const listIssuesQuerySchema = z.object({

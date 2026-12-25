@@ -234,8 +234,11 @@ describe('IssueCreateModal Component', () => {
     // Project Orbital Mobile (team-2) should NOT be present since selectedTeamId is team-1
     expect(screen.queryByText('Orbital Mobile')).not.toBeInTheDocument();
 
-    // ZERO un-cached api.get calls should have been made
-    expect(api.get).not.toHaveBeenCalled();
+    // ZERO un-cached members, labels, or projects api.get calls should have been made
+    const cachedCalls = api.get.mock.calls.filter((call) =>
+      /\/(members|labels|projects)/.test(String(call[0]))
+    );
+    expect(cachedCalls).toHaveLength(0);
   });
 
   it('resets form state when reopened with isOpen=true', () => {

@@ -18,6 +18,7 @@ import viewRouter from './modules/views/view.routes.js';
 import notificationRouter from './modules/notifications/notification.routes.js';
 import apiKeyRouter from './modules/apiKeys/apiKey.routes.js';
 import mcpRouter from './modules/mcp/mcp.routes.js';
+import githubRouter from './modules/integrations/github/github.routes.js';
 
 const app = express();
 
@@ -44,7 +45,14 @@ app.use(
 );
 
 // Body parsers
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 
@@ -113,6 +121,7 @@ v1Router.use('/saved-views', viewRouter);
 v1Router.use('/notifications', notificationRouter);
 v1Router.use('/api-keys', apiKeyRouter);
 v1Router.use('/mcp', mcpRouter);
+v1Router.use('/integrations/github', githubRouter);
 
 app.use('/api/v1', v1Router);
 

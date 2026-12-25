@@ -53,8 +53,11 @@ model User {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email     String   @unique
   name      String
-  avatarUrl   String?  @map("avatar_url")
-  preferences Json     @default("{\"theme\":\"dark\"}")
+  avatarUrl      String?  @map("avatar_url")
+  githubId       String?  @unique @map("github_id")
+  githubUsername String?  @unique @map("github_username")
+  githubAvatar   String?  @map("github_avatar")
+  preferences    Json     @default("{\"theme\":\"dark\"}")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -92,8 +95,10 @@ model Workspace {
   projects      Project[]
   issues        Issue[]
   labels        Label[]
-  savedViews    SavedView[]
-  notifications Notification[]
+  savedViews         SavedView[]
+  notifications      Notification[]
+  githubInstallation GithubInstallation?
+  issueLinks         IssueLink[]
 
   @@map("workspaces")
 }
@@ -234,6 +239,7 @@ model Issue {
   labels         Label[]        @relation("IssueLabels")
   comments       Comment[]
   activities     Activity[]
+  links          IssueLink[]
 
   @@unique([teamId, sequenceNumber])
   @@unique([workspaceId, identifier])
@@ -336,5 +342,46 @@ model SavedView {
 
   @@index([workspaceId, userId])
   @@map("saved_views")
+}
+
+model GithubInstallation {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId    String    @unique @map("workspace_id") @db.Uuid
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  installationId String    @unique @map("installation_id")
+  accountLogin   String    @map("account_login")
+  defaultTeamId  String?   @map("default_team_id") @db.Uuid
+  repoMappings   Json      @default("{}") @map("repo_mappings")
+  settings       Json      @default("{\"publishPermission\":\"admins\",\"publishDefault\":\"opt_in\",\"deleteBehavior\":\"unlink\"}")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("github_installations")
+}
+
+model IssueLink {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issueId      String    @map("issue_id") @db.Uuid
+  issue        Issue     @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  provider     String
+  type         String
+  externalId   String    @map("external_id")
+  repoFullName String    @map("repo_full_name")
+  issueNumber  Int?      @map("issue_number")
+  title        String
+  url          String
+  state        String
+  contentHash  String?   @map("content_hash")
+  syncError    String?   @map("sync_error")
+  lastSyncedAt DateTime? @map("last_synced_at")
+  metadata     Json      @default("{}")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([provider, type, externalId])
+  @@index([workspaceId, issueId])
+  @@map("issue_links")
 }
 

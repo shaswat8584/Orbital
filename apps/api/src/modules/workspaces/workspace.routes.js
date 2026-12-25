@@ -7,6 +7,7 @@ import { workspaceProjectsRouter } from '../projects/project.routes.js';
 import { workspaceSearchRouter } from '../search/search.routes.js';
 import { workspaceViewsRouter } from '../views/view.routes.js';
 import { workspaceNotificationsRouter } from '../notifications/notification.routes.js';
+import { workspaceGithubRouter } from '../integrations/github/github.routes.js';
 import {
   requireAuth,
   requireWorkspaceMember,
@@ -132,5 +133,8 @@ router.use('/:workspaceId/saved-views', workspaceViewsRouter);
 
 // Workspace-scoped notifications
 router.use('/:workspaceId/notifications', workspaceNotificationsRouter);
+
+// Workspace-scoped GitHub integration
+router.use('/:workspaceId/integrations/github', workspaceGithubRouter);
 
 export default router;

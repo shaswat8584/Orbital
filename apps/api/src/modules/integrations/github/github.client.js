@@ -1,0 +1,141 @@
+import { Buffer } from 'node:buffer';
+import crypto from 'crypto';
+
+function getAppConfig() {
+  return {
+    appId: process.env.GITHUB_APP_ID || '',
+    privateKey: (process.env.GITHUB_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    webhookSecret: process.env.GITHUB_WEBHOOK_SECRET || '',
+    appSlug: process.env.GITHUB_APP_SLUG || '',
+  };
+}
+
+export function isGithubAppConfigured() {
+  const { appId, privateKey } = getAppConfig();
+  return Boolean(appId && privateKey);
+}
+
+function base64url(input) {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+export function createGithubAppJwt() {
+  const { appId, privateKey } = getAppConfig();
+  if (!appId || !privateKey) {
+    const err = new Error('GitHub App credentials are not configured');
+    err.statusCode = 503;
+    err.code = 'GITHUB_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64url(
+    JSON.stringify({
+      iat: now - 60,
+      exp: now + 9 * 60,
+      iss: appId,
+    })
+  );
+
+  const signingInput = `${header}.${payload}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(signingInput);
+  const signature = signer
+    .sign(privateKey, 'base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+
+  return `${signingInput}.${signature}`;
+}
+
+async function githubFetch(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    const err = new Error(`GitHub API error (${response.status}): ${text || response.statusText}`);
+    err.statusCode = response.status;
+    err.code = 'GITHUB_API_ERROR';
+    throw err;
+  }
+
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+export async function getInstallationAccessToken(installationId) {
+  const jwt = createGithubAppJwt();
+  const data = await githubFetch(
+    `https://api.github.com/app/installations/${installationId}/access_tokens`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+      },
+    }
+  );
+  return data.token;
+}
+
+export async function createGithubIssue({ installationId, repoFullName, title, body = '', labels = [] }) {
+  const token = await getInstallationAccessToken(installationId);
+  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ title, body, labels }),
+  });
+}
+
+export async function updateGithubIssue({ installationId, repoFullName, issueNumber, patch = {} }) {
+  const token = await getInstallationAccessToken(installationId);
+  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues/${issueNumber}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function createGithubComment({ installationId, repoFullName, issueNumber, body }) {
+  const token = await getInstallationAccessToken(installationId);
+  return githubFetch(
+    `https://api.github.com/repos/${repoFullName}/issues/${issueNumber}/comments`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ body }),
+    }
+  );
+}
+
+export async function listGithubIssues({
+  installationId,
+  repoFullName,
+  state = 'open',
+  perPage = 100,
+  page = 1,
+}) {
+  const token = await getInstallationAccessToken(installationId);
+  const query = new URLSearchParams({
+    state,
+    per_page: String(perPage),
+    page: String(page),
+  });
+  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues?${query.toString()}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}

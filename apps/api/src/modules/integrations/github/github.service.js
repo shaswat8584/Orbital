@@ -1,0 +1,994 @@
+import prisma from '../../../database/prisma.js';
+import { isValidUUID, serialize } from '../../../database/utils.js';
+import * as githubClient from './github.client.js';
+import {
+  canPublishToGithub,
+  computeContentHash,
+  formatSyncedCommentBody,
+  isBotEcho,
+  mapGithubToOrbitalCategory,
+  mapOrbitalCategoryToGithub,
+} from './github.utils.js';
+
+const DEFAULT_SETTINGS = {
+  publishPermission: 'admins',
+  publishDefault: 'opt_in',
+  deleteBehavior: 'unlink',
+};
+
+function mergeSettings(base, updates) {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(base && typeof base === 'object' ? base : {}),
+    ...(updates && typeof updates === 'object' ? updates : {}),
+  };
+}
+
+function getRepoMapping(installation, repoFullName) {
+  const mappings = installation?.repoMappings || {};
+  return mappings[repoFullName] || null;
+}
+
+function findStatusForCategory(statuses = [], category = 'unstarted') {
+  return (
+    statuses.find((s) => s.category === category) ||
+    statuses.find((s) => s.category === 'unstarted') ||
+    statuses[0] ||
+    null
+  );
+}
+
+async function resolveUserByGithubLogin(login, workspaceId) {
+  if (!login) return null;
+  const user = await prisma.user.findUnique({
+    where: { githubUsername: login },
+  });
+  if (!user || !workspaceId) return null;
+
+  const membership = await prisma.workspaceMembership.findUnique({
+    where: {
+      workspaceId_userId: {
+        workspaceId,
+        userId: user.id,
+      },
+    },
+    select: { id: true },
+  });
+  return membership ? user : null;
+}
+
+async function validateMappedTeams({ workspaceId, defaultTeamId, repoMappings }) {
+  const teamIds = new Set();
+  if (defaultTeamId) teamIds.add(defaultTeamId);
+  if (repoMappings && typeof repoMappings === 'object') {
+    for (const mapping of Object.values(repoMappings)) {
+      if (mapping?.teamId) teamIds.add(mapping.teamId);
+    }
+  }
+  if (teamIds.size === 0) return;
+
+  const idList = [...teamIds];
+  const validTeams = await prisma.team.findMany({
+    where: { id: { in: idList }, workspaceId },
+    select: { id: true },
+  });
+  if (validTeams.length !== idList.length) {
+    const error = new Error('One or more mapped teams do not belong to this workspace');
+    error.statusCode = 400;
+    error.code = 'INVALID_TEAM';
+    throw error;
+  }
+}
+
+async function resolveWorkspaceFallbackCreator(workspaceId) {
+  const ownerMembership = await prisma.workspaceMembership.findFirst({
+    where: { workspaceId, role: 'owner' },
+    select: { userId: true },
+  });
+  if (ownerMembership) return ownerMembership.userId;
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { createdById: true },
+  });
+  return workspace?.createdById || null;
+}
+
+export async function linkGithubProfile({ userId, githubId, githubUsername, githubAvatar = null }) {
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      githubId: githubId || undefined,
+      githubUsername: githubUsername.replace(/^@/, '').trim(),
+      githubAvatar: githubAvatar ?? undefined,
+    },
+  });
+  return serialize(user);
+}
+
+export async function unlinkGithubProfile(userId) {
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      githubId: null,
+      githubUsername: null,
+      githubAvatar: null,
+    },
+  });
+  return serialize(user);
+}
+
+export async function getWorkspaceGithubIntegration(workspaceId) {
+  const installation = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+  if (!installation) return null;
+  return serialize(installation);
+}
+
+export async function connectWorkspaceGithub({
+  workspaceId,
+  installationId,
+  accountLogin,
+  defaultTeamId = null,
+  repoMappings = {},
+  settings = {},
+}) {
+  await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
+
+  const ownerCheck = await prisma.githubInstallation.findUnique({
+    where: { installationId },
+    select: { workspaceId: true },
+  });
+  if (ownerCheck && ownerCheck.workspaceId !== workspaceId) {
+    const error = new Error('This GitHub installation is already linked to another workspace');
+    error.statusCode = 409;
+    error.code = 'INSTALLATION_ALREADY_LINKED';
+    throw error;
+  }
+
+  const existing = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+
+  const mergedSettings = mergeSettings(existing?.settings, settings);
+
+  const installation = await prisma.githubInstallation.upsert({
+    where: { workspaceId },
+    update: {
+      installationId,
+      accountLogin,
+      defaultTeamId,
+      repoMappings,
+      settings: mergedSettings,
+    },
+    create: {
+      workspaceId,
+      installationId,
+      accountLogin,
+      defaultTeamId,
+      repoMappings,
+      settings: mergedSettings,
+    },
+  });
+
+  return serialize(installation);
+}
+
+export async function updateWorkspaceGithub({ workspaceId, defaultTeamId, repoMappings, settings }) {
+  const existing = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+
+  if (!existing) {
+    const error = new Error('GitHub integration is not connected for this workspace');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
+
+  const data = {};
+  if (defaultTeamId !== undefined) data.defaultTeamId = defaultTeamId;
+  if (repoMappings !== undefined) data.repoMappings = repoMappings;
+  if (settings !== undefined) data.settings = mergeSettings(existing.settings, settings);
+
+  const updated = await prisma.githubInstallation.update({
+    where: { workspaceId },
+    data,
+  });
+
+  return serialize(updated);
+}
+
+export async function disconnectWorkspaceGithub(workspaceId) {
+  const existing = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+  if (!existing) {
+    const error = new Error('GitHub integration is not connected for this workspace');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+  await prisma.githubInstallation.delete({ where: { workspaceId } });
+  return { success: true };
+}
+
+export async function listIssueLinks({ issueId, workspaceId }) {
+  const isUUID = isValidUUID(issueId);
+  const issue = await prisma.issue.findFirst({
+    where: isUUID
+      ? { id: issueId, workspaceId }
+      : { identifier: issueId.toUpperCase(), workspaceId },
+    select: { id: true },
+  });
+  if (!issue) {
+    const error = new Error('Issue not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const links = await prisma.issueLink.findMany({
+    where: { issueId: issue.id, workspaceId },
+    orderBy: { createdAt: 'desc' },
+  });
+  return links.map(serialize);
+}
+
+export async function pushIssueToGithub({
+  issueId,
+  workspaceId,
+  repoFullName,
+  actorId,
+  actorRole = 'member',
+}) {
+  const installation = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+  if (!installation) {
+    const error = new Error('GitHub integration is not connected for this workspace');
+    error.statusCode = 404;
+    error.code = 'GITHUB_NOT_CONNECTED';
+    throw error;
+  }
+
+  if (!canPublishToGithub(actorRole, installation.settings)) {
+    const error = new Error('You do not have permission to publish issues to GitHub');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  const isUUID = isValidUUID(issueId);
+  const issue = await prisma.issue.findFirst({
+    where: isUUID
+      ? { id: issueId, workspaceId }
+      : { identifier: issueId.toUpperCase(), workspaceId },
+  });
+  if (!issue) {
+    const error = new Error('Issue not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const existingLink = await prisma.issueLink.findFirst({
+    where: {
+      workspaceId,
+      issueId: issue.id,
+      provider: 'github',
+      type: 'issue',
+      repoFullName,
+    },
+  });
+
+  const mapping = getRepoMapping(installation, repoFullName);
+  const { state, state_reason, label } = mapOrbitalCategoryToGithub(issue.statusCategory);
+  const labels = mapping?.statusLabels === false ? [] : [label];
+  const contentHash = computeContentHash({
+    title: issue.title,
+    description: issue.description,
+    statusCategory: issue.statusCategory,
+  });
+
+  try {
+    let ghIssue;
+    if (existingLink && existingLink.issueNumber) {
+      ghIssue = await githubClient.updateGithubIssue({
+        installationId: installation.installationId,
+        repoFullName,
+        issueNumber: existingLink.issueNumber,
+        patch: {
+          title: issue.title,
+          body: issue.description || '',
+          state,
+          ...(state_reason ? { state_reason } : {}),
+        },
+      });
+    } else {
+      ghIssue = await githubClient.createGithubIssue({
+        installationId: installation.installationId,
+        repoFullName,
+        title: issue.title,
+        body: issue.description || '',
+        labels,
+      });
+      if (state === 'closed' && ghIssue?.number) {
+        ghIssue = await githubClient.updateGithubIssue({
+          installationId: installation.installationId,
+          repoFullName,
+          issueNumber: ghIssue.number,
+          patch: { state: 'closed', state_reason: state_reason || 'completed' },
+        });
+      }
+    }
+
+    const externalId = `${repoFullName}#${ghIssue.number}`;
+    const link = existingLink
+      ? await prisma.issueLink.update({
+          where: { id: existingLink.id },
+          data: {
+            externalId,
+            issueNumber: ghIssue.number,
+            title: ghIssue.title || issue.title,
+            url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
+            state: ghIssue.state || state,
+            contentHash,
+            syncError: null,
+            lastSyncedAt: new Date(),
+          },
+        })
+      : await prisma.issueLink.create({
+          data: {
+            workspaceId,
+            issueId: issue.id,
+            provider: 'github',
+            type: 'issue',
+            externalId,
+            repoFullName,
+            issueNumber: ghIssue.number,
+            title: ghIssue.title || issue.title,
+            url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
+            state: ghIssue.state || state,
+            contentHash,
+            syncError: null,
+            lastSyncedAt: new Date(),
+            metadata: { pushedBy: actorId || null },
+          },
+        });
+
+    return serialize(link);
+  } catch (err) {
+    const syncError = err.message || 'GitHub sync failed';
+    const pendingExternalId = existingLink?.externalId || `${repoFullName}#pending:${issue.id}`;
+
+    const failedLink = existingLink
+      ? await prisma.issueLink.update({
+          where: { id: existingLink.id },
+          data: { syncError },
+        })
+      : await prisma.issueLink.create({
+          data: {
+            workspaceId,
+            issueId: issue.id,
+            provider: 'github',
+            type: 'issue',
+            externalId: pendingExternalId,
+            repoFullName,
+            issueNumber: null,
+            title: issue.title,
+            url: `https://github.com/${repoFullName}/issues`,
+            state: 'pending',
+            contentHash,
+            syncError,
+            lastSyncedAt: null,
+            metadata: { pushedBy: actorId || null },
+          },
+        });
+
+    return serialize(failedLink);
+  }
+}
+
+export async function retryIssueGithubSync({ issueId, workspaceId, actorId, actorRole = 'member' }) {
+  const isUUID = isValidUUID(issueId);
+  const issue = await prisma.issue.findFirst({
+    where: isUUID
+      ? { id: issueId, workspaceId }
+      : { identifier: issueId.toUpperCase(), workspaceId },
+    include: { links: { where: { provider: 'github', type: 'issue' } } },
+  });
+  if (!issue) {
+    const error = new Error('Issue not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const targetLink =
+    issue.links.find((l) => Boolean(l.syncError)) || issue.links[0] || null;
+  if (!targetLink) {
+    const error = new Error('No GitHub link found to retry for this issue');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  return pushIssueToGithub({
+    issueId: issue.id,
+    workspaceId,
+    repoFullName: targetLink.repoFullName,
+    actorId,
+    actorRole,
+  });
+}
+
+export async function syncIssueUpdateToGithub({ issue }) {
+  if (!issue?.id || !issue?.workspaceId) return;
+  try {
+    const installation = await prisma.githubInstallation.findUnique({
+      where: { workspaceId: issue.workspaceId },
+    });
+    if (!installation) return;
+
+    const links = await prisma.issueLink.findMany({
+      where: {
+        workspaceId: issue.workspaceId,
+        issueId: issue.id,
+        provider: 'github',
+        type: 'issue',
+      },
+    });
+    if (links.length === 0) return;
+
+    const { state, state_reason, label: statusLabel } = mapOrbitalCategoryToGithub(
+      issue.statusCategory
+    );
+    const contentHash = computeContentHash({
+      title: issue.title,
+      description: issue.description,
+      statusCategory: issue.statusCategory,
+    });
+
+    for (const link of links) {
+      const mapping = getRepoMapping(installation, link.repoFullName);
+      if (mapping && mapping.syncMode !== 'two_way') continue;
+      if (!link.issueNumber) continue;
+      if (link.contentHash === contentHash && !link.syncError) continue;
+
+      const patch = {
+        title: issue.title,
+        body: issue.description || '',
+        state,
+        ...(state_reason ? { state_reason } : {}),
+      };
+      if (mapping?.statusLabels !== false && statusLabel) {
+        const existingLabels = Array.isArray(link.metadata?.labels)
+          ? link.metadata.labels.filter((l) => !String(l).toLowerCase().startsWith('status:'))
+          : [];
+        patch.labels = [...existingLabels, statusLabel];
+      }
+
+      try {
+        const ghIssue = await githubClient.updateGithubIssue({
+          installationId: installation.installationId,
+          repoFullName: link.repoFullName,
+          issueNumber: link.issueNumber,
+          patch,
+        });
+        await prisma.issueLink.update({
+          where: { id: link.id },
+          data: {
+            title: ghIssue?.title || issue.title,
+            state: ghIssue?.state || state,
+            contentHash,
+            syncError: null,
+            lastSyncedAt: new Date(),
+            ...(patch.labels
+              ? { metadata: { ...(link.metadata || {}), labels: patch.labels } }
+              : {}),
+          },
+        });
+      } catch (err) {
+        await prisma.issueLink.update({
+          where: { id: link.id },
+          data: { syncError: err.message || 'GitHub update sync failed' },
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Best-effort GitHub issue update sync skipped:', err.message);
+  }
+}
+
+export async function syncIssueDeleteToGithub({ issue }) {
+  if (!issue?.id || !issue?.workspaceId) return;
+  try {
+    const installation = await prisma.githubInstallation.findUnique({
+      where: { workspaceId: issue.workspaceId },
+    });
+    if (!installation) return;
+
+    const deleteBehavior = installation.settings?.deleteBehavior || 'unlink';
+    if (deleteBehavior !== 'close_not_planned') return;
+
+    const links = await prisma.issueLink.findMany({
+      where: {
+        workspaceId: issue.workspaceId,
+        issueId: issue.id,
+        provider: 'github',
+        type: 'issue',
+      },
+    });
+
+    for (const link of links) {
+      if (!link.issueNumber) continue;
+      try {
+        await githubClient.updateGithubIssue({
+          installationId: installation.installationId,
+          repoFullName: link.repoFullName,
+          issueNumber: link.issueNumber,
+          patch: {
+            state: 'closed',
+            state_reason: 'not_planned',
+          },
+        });
+      } catch (err) {
+        console.warn(`Failed to close GitHub issue ${link.externalId}:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.warn('Best-effort GitHub delete sync skipped:', err.message);
+  }
+}
+
+export async function syncCommentToGithub({ issue, comment, authorName }) {
+  if (!issue?.id || !issue?.workspaceId || !comment?.body) return;
+  try {
+    const installation = await prisma.githubInstallation.findUnique({
+      where: { workspaceId: issue.workspaceId },
+    });
+    if (!installation) return;
+
+    const links = await prisma.issueLink.findMany({
+      where: {
+        workspaceId: issue.workspaceId,
+        issueId: issue.id,
+        provider: 'github',
+        type: 'issue',
+      },
+    });
+
+    const formatted = formatSyncedCommentBody(authorName, comment.body);
+
+    for (const link of links) {
+      const mapping = getRepoMapping(installation, link.repoFullName);
+      if (mapping && mapping.syncMode !== 'two_way') continue;
+      if (!link.issueNumber) continue;
+
+      try {
+        await githubClient.createGithubComment({
+          installationId: installation.installationId,
+          repoFullName: link.repoFullName,
+          issueNumber: link.issueNumber,
+          body: formatted,
+        });
+      } catch (err) {
+        await prisma.issueLink.update({
+          where: { id: link.id },
+          data: { syncError: err.message || 'GitHub comment sync failed' },
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Best-effort GitHub comment sync skipped:', err.message);
+  }
+}
+
+async function importSingleGithubIssue({ installation, repoFullName, teamId, ghIssue, fallbackCreatorId }) {
+  const externalId = `${repoFullName}#${ghIssue.number}`;
+  const existingLink = await prisma.issueLink.findUnique({
+    where: {
+      provider_type_externalId: {
+        provider: 'github',
+        type: 'issue',
+        externalId,
+      },
+    },
+  });
+  if (existingLink) {
+    return { status: 'skipped', link: serialize(existingLink) };
+  }
+
+  const team = await prisma.team.findFirst({
+    where: { id: teamId, workspaceId: installation.workspaceId },
+    include: { statuses: { orderBy: { position: 'asc' } } },
+  });
+  if (!team) {
+    const error = new Error('Mapped team not found in this workspace');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  const targetCategory = mapGithubToOrbitalCategory(
+    ghIssue.state,
+    ghIssue.state_reason,
+    ghIssue.labels
+  );
+  const statusObj = findStatusForCategory(team.statuses, targetCategory);
+
+  const mappedCreator = await resolveUserByGithubLogin(
+    ghIssue.user?.login,
+    installation.workspaceId
+  );
+  const creatorId = mappedCreator?.id || fallbackCreatorId || team.createdById;
+
+  const firstAssigneeLogin = ghIssue.assignee?.login || ghIssue.assignees?.[0]?.login || null;
+  const mappedAssignee = firstAssigneeLogin
+    ? await resolveUserByGithubLogin(firstAssigneeLogin, installation.workspaceId)
+    : null;
+
+  const contentHash = computeContentHash({
+    title: ghIssue.title,
+    description: ghIssue.body || '',
+    statusCategory: targetCategory,
+  });
+
+  const metadata = {};
+  if (ghIssue.user?.login && !mappedCreator) {
+    metadata.unmappedCreator = `@${ghIssue.user.login}`;
+  }
+  if (firstAssigneeLogin && !mappedAssignee) {
+    metadata.unmappedAssignee = `@${firstAssigneeLogin}`;
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const teamRecord = await tx.team.update({
+      where: { id: team.id },
+      data: { issueCounter: { increment: 1 } },
+    });
+
+    const issue = await tx.issue.create({
+      data: {
+        workspaceId: installation.workspaceId,
+        teamId: team.id,
+        sequenceNumber: teamRecord.issueCounter,
+        identifier: `${teamRecord.key}-${teamRecord.issueCounter}`,
+        title: (ghIssue.title || 'Untitled GitHub issue').slice(0, 250),
+        description: ghIssue.body || '',
+        statusName: statusObj?.name || 'Todo',
+        statusCategory: statusObj?.category || targetCategory,
+        statusId: statusObj?.id || null,
+        priority: 'none',
+        creatorId,
+        assigneeId: mappedAssignee?.id || null,
+        completedAt: targetCategory === 'completed' ? new Date() : null,
+      },
+    });
+
+    const link = await tx.issueLink.create({
+      data: {
+        workspaceId: installation.workspaceId,
+        issueId: issue.id,
+        provider: 'github',
+        type: 'issue',
+        externalId,
+        repoFullName,
+        issueNumber: ghIssue.number,
+        title: ghIssue.title || '',
+        url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
+        state: ghIssue.state || 'open',
+        contentHash,
+        syncError: null,
+        lastSyncedAt: new Date(),
+        metadata,
+      },
+    });
+
+    return { issue, link };
+  });
+
+  return {
+    status: 'imported',
+    issue: serialize(result.issue),
+    link: serialize(result.link),
+  };
+}
+
+export async function importGithubIssues({
+  workspaceId,
+  repoFullName,
+  teamId,
+  includeClosed = false,
+  actorId,
+}) {
+  const installation = await prisma.githubInstallation.findUnique({
+    where: { workspaceId },
+  });
+  if (!installation) {
+    const error = new Error('GitHub integration is not connected for this workspace');
+    error.statusCode = 404;
+    error.code = 'GITHUB_NOT_CONNECTED';
+    throw error;
+  }
+
+  const mapping = getRepoMapping(installation, repoFullName);
+  const targetTeamId = teamId || mapping?.teamId || installation.defaultTeamId;
+  if (!targetTeamId) {
+    const error = new Error('No team mapped for this repository');
+    error.statusCode = 400;
+    error.code = 'MISSING_TEAM_MAPPING';
+    throw error;
+  }
+
+  const fallbackCreatorId = actorId || (await resolveWorkspaceFallbackCreator(workspaceId));
+  const rawIssues = await githubClient.listGithubIssues({
+    installationId: installation.installationId,
+    repoFullName,
+    state: includeClosed ? 'all' : 'open',
+  });
+
+  // Filter out pull requests (GitHub /issues returns PRs too)
+  const ghIssues = (rawIssues || []).filter((item) => !item.pull_request);
+
+  let imported = 0;
+  let skipped = 0;
+  for (const ghIssue of ghIssues) {
+    const outcome = await importSingleGithubIssue({
+      installation,
+      repoFullName,
+      teamId: targetTeamId,
+      ghIssue,
+      fallbackCreatorId,
+    });
+    if (outcome.status === 'imported') imported++;
+    else skipped++;
+  }
+
+  return {
+    repoFullName,
+    teamId: targetTeamId,
+    imported,
+    skipped,
+    total: ghIssues.length,
+  };
+}
+
+export async function handleGithubWebhook({ event, payload }) {
+  if (!payload || typeof payload !== 'object') {
+    return { handled: false, reason: 'empty_payload' };
+  }
+
+  if (event === 'installation' && payload.action === 'deleted') {
+    const installationId = payload.installation?.id
+      ? String(payload.installation.id)
+      : null;
+    if (installationId) {
+      await prisma.githubInstallation.deleteMany({
+        where: { installationId },
+      });
+    }
+    return { handled: true, event: 'installation.deleted' };
+  }
+
+  if (isBotEcho(payload.sender)) {
+    return { handled: false, reason: 'bot_echo' };
+  }
+
+  const installationId = payload.installation?.id
+    ? String(payload.installation.id)
+    : null;
+  if (!installationId) {
+    return { handled: false, reason: 'missing_installation_id' };
+  }
+
+  const installation = await prisma.githubInstallation.findUnique({
+    where: { installationId },
+  });
+  if (!installation) {
+    return { handled: false, reason: 'unknown_installation' };
+  }
+
+  const repoFullName = payload.repository?.full_name;
+  if (!repoFullName) {
+    return { handled: false, reason: 'missing_repository' };
+  }
+
+  const mapping = getRepoMapping(installation, repoFullName);
+  if (mapping?.syncMode === 'off') {
+    return { handled: false, reason: 'sync_disabled' };
+  }
+
+  if (event === 'issues' && payload.issue) {
+    const ghIssue = payload.issue;
+    const externalId = `${repoFullName}#${ghIssue.number}`;
+    const existingLink = await prisma.issueLink.findUnique({
+      where: {
+        provider_type_externalId: {
+          provider: 'github',
+          type: 'issue',
+          externalId,
+        },
+      },
+      include: {
+        issue: {
+          include: {
+            team: { include: { statuses: { orderBy: { position: 'asc' } } } },
+          },
+        },
+      },
+    });
+
+    const supportedActions = new Set([
+      'opened',
+      'edited',
+      'closed',
+      'reopened',
+      'labeled',
+      'unlabeled',
+      'assigned',
+      'unassigned',
+    ]);
+    if (!supportedActions.has(payload.action)) {
+      return { handled: false, reason: 'ignored_action' };
+    }
+
+    if (!existingLink && payload.action === 'opened') {
+      const targetTeamId = mapping?.teamId || installation.defaultTeamId;
+      if (!targetTeamId) {
+        return { handled: false, reason: 'no_team_mapping' };
+      }
+      const fallbackCreatorId = await resolveWorkspaceFallbackCreator(installation.workspaceId);
+      const outcome = await importSingleGithubIssue({
+        installation,
+        repoFullName,
+        teamId: targetTeamId,
+        ghIssue,
+        fallbackCreatorId,
+      });
+      return { handled: true, action: 'created', ...outcome };
+    }
+
+    if (existingLink && existingLink.issue) {
+      const targetCategory = mapGithubToOrbitalCategory(
+        ghIssue.state,
+        ghIssue.state_reason,
+        ghIssue.labels
+      );
+      const contentHash = computeContentHash({
+        title: ghIssue.title,
+        description: ghIssue.body || '',
+        statusCategory: targetCategory,
+      });
+
+      if (existingLink.contentHash === contentHash && payload.action !== 'assigned' && payload.action !== 'unassigned') {
+        return { handled: false, reason: 'duplicate_content', externalId };
+      }
+
+      const statusObj = findStatusForCategory(
+        existingLink.issue.team?.statuses || [],
+        targetCategory
+      );
+
+      const firstAssigneeLogin = ghIssue.assignee?.login || ghIssue.assignees?.[0]?.login || null;
+      const mappedAssignee = firstAssigneeLogin
+        ? await resolveUserByGithubLogin(firstAssigneeLogin, installation.workspaceId)
+        : null;
+
+      const updatedMetadata = { ...(existingLink.metadata || {}) };
+      if (firstAssigneeLogin && !mappedAssignee) {
+        updatedMetadata.unmappedAssignee = `@${firstAssigneeLogin}`;
+      } else {
+        delete updatedMetadata.unmappedAssignee;
+      }
+
+      const issueUpdate = {
+        title: (ghIssue.title || existingLink.issue.title).slice(0, 250),
+        description: ghIssue.body ?? existingLink.issue.description,
+        statusCategory: statusObj?.category || targetCategory,
+        statusName: statusObj?.name || existingLink.issue.statusName,
+        statusId: statusObj?.id || existingLink.issue.statusId,
+        completedAt:
+          targetCategory === 'completed'
+            ? existingLink.issue.completedAt || new Date()
+            : null,
+      };
+      if (payload.action === 'assigned' || payload.action === 'unassigned') {
+        issueUpdate.assigneeId = mappedAssignee?.id || null;
+      }
+
+      await prisma.$transaction([
+        prisma.issue.update({
+          where: { id: existingLink.issue.id },
+          data: issueUpdate,
+        }),
+        prisma.issueLink.update({
+          where: { id: existingLink.id },
+          data: {
+            title: ghIssue.title || existingLink.title,
+            state: ghIssue.state || existingLink.state,
+            contentHash,
+            syncError: null,
+            lastSyncedAt: new Date(),
+            metadata: updatedMetadata,
+          },
+        }),
+      ]);
+
+      return { handled: true, action: 'updated', externalId };
+    }
+
+    return { handled: false, reason: 'link_not_found' };
+  }
+
+  if (event === 'issue_comment' && payload.action === 'created' && payload.issue && payload.comment) {
+    const externalId = `${repoFullName}#${payload.issue.number}`;
+    const existingLink = await prisma.issueLink.findUnique({
+      where: {
+        provider_type_externalId: {
+          provider: 'github',
+          type: 'issue',
+          externalId,
+        },
+      },
+    });
+    if (!existingLink) {
+      return { handled: false, reason: 'link_not_found' };
+    }
+
+    const ghCommentId = payload.comment?.id ? String(payload.comment.id) : null;
+    const prevMetadata = existingLink.metadata && typeof existingLink.metadata === 'object'
+      ? existingLink.metadata
+      : {};
+    const prevSyncedIds = Array.isArray(prevMetadata.syncedCommentIds)
+      ? prevMetadata.syncedCommentIds
+      : [];
+
+    if (ghCommentId && prevSyncedIds.includes(ghCommentId)) {
+      return { handled: false, reason: 'duplicate_comment', externalId };
+    }
+
+    const mappedAuthor = await resolveUserByGithubLogin(
+      payload.comment.user?.login,
+      installation.workspaceId
+    );
+    const authorId =
+      mappedAuthor?.id || (await resolveWorkspaceFallbackCreator(installation.workspaceId));
+
+    const commentBody = mappedAuthor
+      ? payload.comment.body
+      : `**@${payload.comment.user?.login || 'github'}** (via GitHub):\n\n${payload.comment.body}`;
+
+    const nextSyncedIds = ghCommentId
+      ? [...prevSyncedIds, ghCommentId].slice(-100)
+      : prevSyncedIds;
+
+    const comment = await prisma.comment.create({
+      data: {
+        issueId: existingLink.issueId,
+        userId: authorId,
+        body: commentBody,
+      },
+    });
+
+    if (ghCommentId) {
+      await prisma.issueLink.update({
+        where: { id: existingLink.id },
+        data: {
+          metadata: {
+            ...prevMetadata,
+            syncedCommentIds: nextSyncedIds,
+          },
+        },
+      });
+    }
+
+    return { handled: true, action: 'comment_created', commentId: comment.id };
+  }
+
+  return { handled: false, reason: 'ignored_event' };
+}

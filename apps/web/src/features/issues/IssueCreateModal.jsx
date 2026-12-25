@@ -16,7 +16,9 @@ import {
   Folder,
   Tag,
   Users,
+  Github,
 } from "lucide-react";
+import { api } from "../../lib/apiClient.js";
 import { useIssues } from "./IssueContext.jsx";
 import { useTeam } from "../teams/TeamContext.jsx";
 import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
@@ -56,6 +58,9 @@ export function IssueCreateModal({
   const [priority, setPriority] = useState("none");
   const [assigneeId, setAssigneeId] = useState("");
   const [selectedLabelIds, setSelectedLabelIds] = useState([]);
+  const [ghInstallation, setGhInstallation] = useState(null);
+  const [syncToGithub, setSyncToGithub] = useState(false);
+  const [githubRepo, setGithubRepo] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -105,13 +110,48 @@ export function IssueCreateModal({
     }
   }, [isOpen, defaultProjectId]);
 
-  // Ensure workspace members, labels, and projects are loaded (cached in context)
+  // Reset GitHub state whenever the active workspace changes
   useEffect(() => {
-    if (isOpen && currentWorkspace?.id) {
-      fetchWorkspaceMembers?.();
-      fetchWorkspaceLabels?.();
-      fetchWorkspaceProjects?.();
-    }
+    setGhInstallation(null);
+    setGithubRepo("");
+    setSyncToGithub(false);
+  }, [currentWorkspace?.id]);
+
+  // Ensure workspace members, labels, projects, and GitHub config are loaded
+  useEffect(() => {
+    if (!isOpen || !currentWorkspace?.id) return;
+    let cancelled = false;
+    fetchWorkspaceMembers?.();
+    fetchWorkspaceLabels?.();
+    fetchWorkspaceProjects?.();
+    api
+      .get(`/workspaces/${currentWorkspace.id}/integrations/github`)
+      .then((res) => {
+        if (cancelled) return;
+        const inst = res?.integration ?? res?.data?.integration ?? null;
+        setGhInstallation(inst);
+        const entries = Object.entries(inst?.repoMappings || {}).filter(
+          ([, cfg]) => cfg?.syncMode === "two_way",
+        );
+        if (entries.length > 0) {
+          setGithubRepo((prev) =>
+            entries.some(([repo]) => repo === prev) ? prev : entries[0][0],
+          );
+          setSyncToGithub(inst?.settings?.publishDefault === "opt_out");
+        } else {
+          setGithubRepo("");
+          setSyncToGithub(false);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGhInstallation(null);
+        setGithubRepo("");
+        setSyncToGithub(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [
     isOpen,
     currentWorkspace?.id,
@@ -233,6 +273,12 @@ export function IssueCreateModal({
     try {
       let created = null;
       if (createIssue) {
+        const isAdmin =
+          currentWorkspace?.role === "owner" ||
+          currentWorkspace?.role === "admin";
+        const canPublish =
+          ghInstallation &&
+          (ghInstallation.settings?.publishPermission !== "admins" || isAdmin);
         created = await createIssue({
           teamId: selectedTeamId,
           title: title.trim(),
@@ -244,6 +290,9 @@ export function IssueCreateModal({
           labelIds: selectedLabelIds.map((l) =>
             typeof l === "object" ? l.id || l._id : l,
           ),
+          ...(canPublish && syncToGithub && githubRepo
+            ? { syncToGithub: true, githubRepo }
+            : {}),
         });
       }
 
@@ -589,6 +638,52 @@ export function IssueCreateModal({
                 )}
               </div>
             </div>
+
+            {/* Publish to GitHub */}
+            {(() => {
+              const twoWayRepos = Object.entries(
+                ghInstallation?.repoMappings || {},
+              ).filter(([, cfg]) => cfg?.syncMode === "two_way");
+              const isAdmin =
+                currentWorkspace?.role === "owner" ||
+                currentWorkspace?.role === "admin";
+              const canPublish =
+                twoWayRepos.length > 0 &&
+                (ghInstallation?.settings?.publishPermission !== "admins" ||
+                  isAdmin);
+              if (!canPublish) return null;
+
+              return (
+                <div className="space-y-2 border-t border-border pt-4">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] font-medium text-text-secondary">
+                    <span className="flex items-center gap-2">
+                      <Github className="h-3.5 w-3.5 text-text-muted" />
+                      <span>Publish to GitHub</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={syncToGithub}
+                      onChange={(e) => setSyncToGithub(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-border bg-background accent-accent"
+                    />
+                  </label>
+                  {syncToGithub && (
+                    <select
+                      aria-label="GitHub repository"
+                      value={githubRepo}
+                      onChange={(e) => setGithubRepo(e.target.value)}
+                      className="h-8 w-full rounded-md border border-border bg-surface px-3 font-mono text-xs text-text-primary focus:border-accent focus:outline-none"
+                    >
+                      {twoWayRepos.map(([repo]) => (
+                        <option key={repo} value={repo}>
+                          {repo}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

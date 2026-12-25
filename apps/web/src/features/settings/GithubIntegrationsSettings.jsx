@@ -1,0 +1,627 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Github,
+  Loader2,
+  Plus,
+  Trash2,
+  Download,
+  Unlink,
+  Link2,
+} from 'lucide-react';
+import { api } from '../../lib/apiClient.js';
+import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { useTeam } from '../teams/TeamContext.jsx';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableEmpty,
+  Pill,
+  Status,
+  StatusIndicator,
+  StatusLabel,
+} from '../../components/kibo-ui/index.js';
+
+const DEFAULT_SETTINGS = {
+  publishPermission: 'admins',
+  publishDefault: 'opt_in',
+  deleteBehavior: 'unlink',
+};
+
+export function GithubIntegrationsSettings() {
+  const { currentWorkspace } = useWorkspace();
+  const { teams = [] } = useTeam() || {};
+  const [installation, setInstallation] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [importingRepo, setImportingRepo] = useState(null);
+  const [includeClosed, setIncludeClosed] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  // Connect installation form
+  const [installationIdInput, setInstallationIdInput] = useState('');
+  const [accountLoginInput, setAccountLoginInput] = useState('');
+
+  // Add repo mapping form
+  const [newRepoName, setNewRepoName] = useState('');
+  const [newRepoTeamId, setNewRepoTeamId] = useState('');
+
+  const isAdmin =
+    currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
+
+  const loadConfig = useCallback(async () => {
+    if (!currentWorkspace?.id) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get(
+        `/workspaces/${currentWorkspace.id}/integrations/github`
+      );
+      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+    } catch (err) {
+      if (err.status !== 404) {
+        setError(err.message || 'Failed to load GitHub integration settings.');
+      }
+      setInstallation(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentWorkspace?.id]);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  useEffect(() => {
+    if (!newRepoTeamId && teams.length > 0) {
+      setNewRepoTeamId(teams[0].id || teams[0]._id || '');
+    }
+  }, [teams, newRepoTeamId]);
+
+  const showNotice = (message) => {
+    setNotice(message);
+    setTimeout(() => setNotice(null), 4000);
+  };
+
+  const handleConnect = async (e) => {
+    e.preventDefault();
+    if (!currentWorkspace?.id || !installationIdInput.trim() || !accountLoginInput.trim()) {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.post(
+        `/workspaces/${currentWorkspace.id}/integrations/github/connect`,
+        {
+          installationId: installationIdInput.trim(),
+          accountLogin: accountLoginInput.trim(),
+          defaultTeamId: newRepoTeamId || teams[0]?.id || null,
+        }
+      );
+      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+      setInstallationIdInput('');
+      setAccountLoginInput('');
+      showNotice('GitHub App connected.');
+    } catch (err) {
+      setError(err.message || 'Failed to connect GitHub App.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    if (!currentWorkspace?.id) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api.delete(`/workspaces/${currentWorkspace.id}/integrations/github`);
+      setInstallation(null);
+      showNotice('GitHub App disconnected.');
+    } catch (err) {
+      setError(err.message || 'Failed to disconnect GitHub App.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const patchInstallation = async (updates, message) => {
+    if (!currentWorkspace?.id) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.patch(
+        `/workspaces/${currentWorkspace.id}/integrations/github`,
+        updates
+      );
+      setInstallation(res?.integration ?? res?.data?.integration ?? null);
+      if (message) showNotice(message);
+    } catch (err) {
+      setError(err.message || 'Failed to save GitHub settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...(installation?.settings || {}),
+  };
+
+  const repoMappings = installation?.repoMappings || {};
+  const mappedEntries = Object.entries(repoMappings);
+
+  const handleSettingChange = (key, value) => {
+    patchInstallation(
+      { settings: { ...settings, [key]: value } },
+      'Policy settings saved.'
+    );
+  };
+
+  const handleAddRepo = (e) => {
+    e.preventDefault();
+    const repo = newRepoName.trim();
+    if (!repo || !repo.includes('/')) {
+      setError('Enter a repository in owner/repo format.');
+      return;
+    }
+    const updatedMappings = {
+      ...repoMappings,
+      [repo]: {
+        teamId: newRepoTeamId || teams[0]?.id || '',
+        syncMode: 'two_way',
+        statusLabels: true,
+      },
+    };
+    setNewRepoName('');
+    patchInstallation(
+      { repoMappings: updatedMappings },
+      `Mapped ${repo}.`
+    );
+  };
+
+  const handleUpdateRepo = (repoFullName, patch) => {
+    const updatedMappings = {
+      ...repoMappings,
+      [repoFullName]: {
+        ...(repoMappings[repoFullName] || {}),
+        ...patch,
+      },
+    };
+    patchInstallation({ repoMappings: updatedMappings }, `Updated ${repoFullName}.`);
+  };
+
+  const handleRemoveRepo = (repoFullName) => {
+    const updatedMappings = { ...repoMappings };
+    delete updatedMappings[repoFullName];
+    patchInstallation({ repoMappings: updatedMappings }, `Removed ${repoFullName}.`);
+  };
+
+  const handleImportIssues = async (repoFullName, teamId) => {
+    if (!currentWorkspace?.id) return;
+    setImportingRepo(repoFullName);
+    setError(null);
+    try {
+      const res = await api.post(
+        `/workspaces/${currentWorkspace.id}/integrations/github/import`,
+        {
+          repoFullName,
+          teamId,
+          includeClosed,
+        }
+      );
+      const count = res?.importedCount ?? res?.imported ?? res?.count ?? 0;
+      showNotice(`Imported ${count} issue${count === 1 ? '' : 's'} from ${repoFullName}.`);
+    } catch (err) {
+      setError(err.message || `Failed to import issues from ${repoFullName}.`);
+    } finally {
+      setImportingRepo(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
+        <Loader2 className="h-4 w-4 animate-spin text-accent" />
+        <span>Loading GitHub integration</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      <div>
+        <h1 className="text-xl font-medium tracking-tight text-text-primary">
+          Integrations
+        </h1>
+        <p className="mt-1 text-xs text-text-secondary">
+          Connect GitHub repositories for two-way issue and comment synchronization.
+        </p>
+      </div>
+
+      {error && (
+        <Status
+          status="danger"
+          className="w-full justify-start px-3 py-2 whitespace-normal"
+        >
+          <StatusIndicator />
+          <StatusLabel>{error}</StatusLabel>
+        </Status>
+      )}
+
+      {notice && (
+        <Status
+          status="online"
+          className="w-full justify-start px-3 py-2 whitespace-normal"
+        >
+          <StatusIndicator />
+          <StatusLabel>{notice}</StatusLabel>
+        </Status>
+      )}
+
+      {/* Connection card */}
+      <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="flex items-center gap-2.5">
+            <Github className="h-4 w-4 text-text-primary" />
+            <h2 className="text-sm font-medium text-text-primary">GitHub App</h2>
+            {installation ? (
+              <Status status="online">
+                <StatusIndicator />
+                <StatusLabel>Connected</StatusLabel>
+              </Status>
+            ) : (
+              <Status status="unstarted">
+                <StatusIndicator />
+                <StatusLabel>Not connected</StatusLabel>
+              </Status>
+            )}
+          </div>
+
+          {installation && isAdmin && (
+            <button
+              type="button"
+              onClick={handleDisconnect}
+              disabled={saving}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+            >
+              <Unlink className="h-3.5 w-3.5" />
+              <span>Disconnect</span>
+            </button>
+          )}
+        </div>
+
+        {installation ? (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-text-secondary">
+            <span>Account</span>
+            <Pill className="font-mono tabular-nums text-text-primary">
+              @{installation.accountLogin}
+            </Pill>
+            <span className="text-text-muted">Installation ID</span>
+            <Pill className="font-mono tabular-nums text-text-muted">
+              {installation.installationId}
+            </Pill>
+          </div>
+        ) : isAdmin ? (
+          <form onSubmit={handleConnect} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="gh-installation-id"
+                className="mb-1 block text-xs font-medium text-text-secondary"
+              >
+                Installation ID
+              </label>
+              <input
+                id="gh-installation-id"
+                type="text"
+                required
+                value={installationIdInput}
+                onChange={(e) => setInstallationIdInput(e.target.value)}
+                placeholder="12345678"
+                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="gh-account-login"
+                className="mb-1 block text-xs font-medium text-text-secondary"
+              >
+                GitHub org or user
+              </label>
+              <input
+                id="gh-account-login"
+                type="text"
+                required
+                value={accountLoginInput}
+                onChange={(e) => setAccountLoginInput(e.target.value)}
+                placeholder="acme-org"
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50 sm:w-auto"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                <span>Connect GitHub</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-xs text-text-muted">
+            Ask a workspace owner or admin to connect a GitHub App installation.
+          </p>
+        )}
+      </div>
+
+      {/* Policy controls & repository mappings */}
+      {installation && (
+        <>
+          <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
+            <h2 className="text-sm font-medium text-text-primary">Sync policies</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="gh-publish-permission"
+                  className="mb-1.5 block text-xs font-medium text-text-secondary"
+                >
+                  Who can publish
+                </label>
+                <select
+                  id="gh-publish-permission"
+                  disabled={!isAdmin || saving}
+                  value={settings.publishPermission}
+                  onChange={(e) =>
+                    handleSettingChange('publishPermission', e.target.value)
+                  }
+                  className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  <option value="admins">Admins only</option>
+                  <option value="all_members">All members</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="gh-publish-default"
+                  className="mb-1.5 block text-xs font-medium text-text-secondary"
+                >
+                  Publish default
+                </label>
+                <select
+                  id="gh-publish-default"
+                  disabled={!isAdmin || saving}
+                  value={settings.publishDefault}
+                  onChange={(e) =>
+                    handleSettingChange('publishDefault', e.target.value)
+                  }
+                  className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  <option value="opt_in">Opt-in per issue</option>
+                  <option value="opt_out">Publish by default</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="gh-delete-behavior"
+                  className="mb-1.5 block text-xs font-medium text-text-secondary"
+                >
+                  On issue delete
+                </label>
+                <select
+                  id="gh-delete-behavior"
+                  disabled={!isAdmin || saving}
+                  value={settings.deleteBehavior}
+                  onChange={(e) =>
+                    handleSettingChange('deleteBehavior', e.target.value)
+                  }
+                  className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  <option value="unlink">Unlink only</option>
+                  <option value="close_not_planned">Close as not planned</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-medium text-text-primary">
+                  Repository mappings
+                </h2>
+                <p className="mt-0.5 text-xs text-text-muted">
+                  Map GitHub repositories to Orbital teams and configure sync direction.
+                </p>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={includeClosed}
+                  onChange={(e) => setIncludeClosed(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-border bg-background accent-accent"
+                />
+                <span>Include closed</span>
+              </label>
+            </div>
+
+            {isAdmin && (
+              <form onSubmit={handleAddRepo} className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={newRepoName}
+                  onChange={(e) => setNewRepoName(e.target.value)}
+                  placeholder="owner/repo"
+                  aria-label="Repository name"
+                  className="h-9 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+                />
+                <select
+                  value={newRepoTeamId}
+                  onChange={(e) => setNewRepoTeamId(e.target.value)}
+                  aria-label="Team for repository"
+                  className="h-9 rounded-md border border-border bg-background px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
+                >
+                  {teams.map((t) => (
+                    <option key={t.id || t._id} value={t.id || t._id}>
+                      {t.name} ({t.key})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={saving || !newRepoName.trim()}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add repo</span>
+                </button>
+              </form>
+            )}
+
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Repository</TableHead>
+                  <TableHead>Team</TableHead>
+                  <TableHead>Sync mode</TableHead>
+                  <TableHead>Status labels</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {mappedEntries.length === 0 ? (
+                  <TableEmpty colSpan={5}>
+                    <span className="text-xs text-text-muted">
+                      No repositories mapped yet.
+                    </span>
+                  </TableEmpty>
+                ) : (
+                  mappedEntries.map(([repoFullName, cfg]) => {
+                    const team = teams.find(
+                      (t) => (t.id || t._id) === cfg.teamId
+                    );
+                    const isImporting = importingRepo === repoFullName;
+
+                    return (
+                      <TableRow key={repoFullName}>
+                        <TableCell>
+                          <Pill className="font-mono text-[11px] text-text-primary">
+                            {repoFullName}
+                          </Pill>
+                        </TableCell>
+                        <TableCell>
+                          <select
+                            aria-label={`Team for ${repoFullName}`}
+                            disabled={!isAdmin || saving}
+                            value={cfg.teamId || ''}
+                            onChange={(e) =>
+                              handleUpdateRepo(repoFullName, {
+                                teamId: e.target.value,
+                              })
+                            }
+                            className="h-8 rounded-md border border-border bg-background px-2 text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                          >
+                            {teams.map((t) => (
+                              <option key={t.id || t._id} value={t.id || t._id}>
+                                {t.name} ({t.key})
+                              </option>
+                            ))}
+                            {!team && cfg.teamId && (
+                              <option value={cfg.teamId}>{cfg.teamId}</option>
+                            )}
+                          </select>
+                        </TableCell>
+                        <TableCell>
+                          <select
+                            aria-label={`Sync mode for ${repoFullName}`}
+                            disabled={!isAdmin || saving}
+                            value={cfg.syncMode || 'two_way'}
+                            onChange={(e) =>
+                              handleUpdateRepo(repoFullName, {
+                                syncMode: e.target.value,
+                              })
+                            }
+                            className="h-8 rounded-md border border-border bg-background px-2 text-xs text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                          >
+                            <option value="two_way">Two-way</option>
+                            <option value="inbound">Inbound only</option>
+                            <option value="off">Off</option>
+                          </select>
+                        </TableCell>
+                        <TableCell>
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+                            <input
+                              type="checkbox"
+                              aria-label={`Status labels for ${repoFullName}`}
+                              disabled={!isAdmin || saving}
+                              checked={Boolean(cfg.statusLabels)}
+                              onChange={(e) =>
+                                handleUpdateRepo(repoFullName, {
+                                  statusLabels: e.target.checked,
+                                })
+                              }
+                              className="h-3.5 w-3.5 rounded border-border bg-background accent-accent"
+                            />
+                            <span>{cfg.statusLabels ? 'On' : 'Off'}</span>
+                          </label>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleImportIssues(repoFullName, cfg.teamId)
+                                }
+                                disabled={isImporting}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                              >
+                                {isImporting ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                                ) : (
+                                  <Download className="h-3.5 w-3.5 text-text-muted" />
+                                )}
+                                <span>Import open issues</span>
+                              </button>
+                            )}
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveRepo(repoFullName)}
+                                disabled={saving}
+                                aria-label={`Remove ${repoFullName}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-text-muted transition-colors hover:bg-surface-hover hover:text-danger disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default GithubIntegrationsSettings;

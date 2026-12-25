@@ -195,9 +195,9 @@ describe('Comment Management', () => {
     const postRes = await outsiderAgent
       .post(`/api/v1/issues/${issue.id}/comments`)
       .send({ body: 'Outsider comment' });
-    expect(postRes.status).toBe(403);
+    expect(postRes.status).toBe(404);
 
     const getRes = await outsiderAgent.get(`/api/v1/issues/${issue.id}/comments`);
-    expect(getRes.status).toBe(403);
+    expect(getRes.status).toBe(404);
   });
 });

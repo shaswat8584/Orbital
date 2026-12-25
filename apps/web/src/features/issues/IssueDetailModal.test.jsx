@@ -162,9 +162,9 @@ describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
     // Mobile App (team t2) should NOT be in Project options for issue on team t1
     expect(screen.queryByText('Mobile App')).not.toBeInTheDocument();
 
-    // ZERO un-cached workspace members or projects calls should have been made
+    // ZERO un-cached workspace members, labels, or projects calls should have been made
     const workspaceCalls = api.get.mock.calls.filter((call) =>
-      call[0].includes('/workspaces/')
+      /\/workspaces\/.*\/(members|labels|projects)/.test(String(call[0]))
     );
     expect(workspaceCalls).toHaveLength(0);
   });

@@ -13,7 +13,10 @@ import {
   User,
   Folder,
   Tag,
+  Github,
+  RefreshCw,
 } from 'lucide-react';
+import { api } from '../../lib/apiClient.js';
 import { useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -23,7 +26,7 @@ import { IssueActivityTimeline } from '../comments/IssueActivityTimeline.jsx';
 import { AcceptanceCriteriaList } from './AcceptanceCriteriaList.jsx';
 import { StatusPill } from './StatusPill.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
-import { AvatarStack, Pill } from '../../components/kibo-ui/index.js';
+import { AvatarStack, Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
 const RichDocumentEditor = React.lazy(() =>
   import('../../components/common/RichDocumentEditor.jsx')
 );
@@ -69,6 +72,11 @@ export function IssueDetailModal({
   const [deleting, setDeleting] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [ghLinks, setGhLinks] = useState(issue?.links || []);
+  const [ghInstallation, setGhInstallation] = useState(null);
+  const [pushRepo, setPushRepo] = useState('');
+  const [ghBusy, setGhBusy] = useState(false);
+  const [ghError, setGhError] = useState(null);
   const [error, setError] = useState(null);
   const copyTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
@@ -152,13 +160,46 @@ export function IssueDetailModal({
     });
   }, [workspaceProjects, issueTeamId, projectId]);
 
-  // Ensure workspace members, labels, and projects are loaded (cached in context)
+  // Reset GitHub state whenever the active workspace changes
   useEffect(() => {
-    if (issue && currentWorkspace?.id) {
-      fetchWorkspaceMembers?.();
-      fetchWorkspaceLabels?.();
-      fetchWorkspaceProjects?.();
-    }
+    setGhInstallation(null);
+    setPushRepo('');
+  }, [currentWorkspace?.id]);
+
+  // Ensure workspace members, labels, projects, and GitHub links are loaded
+  useEffect(() => {
+    if (!issue || !currentWorkspace?.id) return;
+    let cancelled = false;
+    fetchWorkspaceMembers?.();
+    fetchWorkspaceLabels?.();
+    fetchWorkspaceProjects?.();
+    setGhLinks(issue.links || []);
+    setGhError(null);
+    api
+      .get(`/issues/${issue.id}/links`)
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : res?.links || res?.data || [];
+        setGhLinks(list);
+      })
+      .catch(() => {});
+    api
+      .get(`/workspaces/${currentWorkspace.id}/integrations/github`)
+      .then((res) => {
+        if (cancelled) return;
+        const inst = res?.integration ?? res?.data?.integration ?? null;
+        setGhInstallation(inst);
+        const repos = Object.keys(inst?.repoMappings || {});
+        setPushRepo((prev) => (repos.includes(prev) ? prev : repos[0] || ''));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGhInstallation(null);
+        setPushRepo('');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [issue, currentWorkspace?.id, fetchWorkspaceMembers, fetchWorkspaceLabels, fetchWorkspaceProjects]);
 
   if (!issue) return null;
@@ -225,6 +266,51 @@ export function IssueDetailModal({
       setCopiedLink(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
+  const handlePushToGithub = async () => {
+    if (!issue?.id || !pushRepo) return;
+    setGhBusy(true);
+    setGhError(null);
+    try {
+      const res = await api.post(`/issues/${issue.id}/links/github`, {
+        repoFullName: pushRepo,
+      });
+      const link = res?.link || res?.data?.link || res;
+      if (link) {
+        setGhLinks((prev) => [
+          ...prev.filter((l) => l.externalId !== link.externalId),
+          link,
+        ]);
+      }
+    } catch (err) {
+      setGhError(err.message || 'Failed to push issue to GitHub.');
+    } finally {
+      setGhBusy(false);
+    }
+  };
+
+  const handleRetryGithubSync = async () => {
+    if (!issue?.id) return;
+    setGhBusy(true);
+    setGhError(null);
+    try {
+      const res = await api.post(`/issues/${issue.id}/links/github/retry`);
+      const link = res?.link || res?.data?.link || res;
+      if (link) {
+        setGhLinks((prev) =>
+          prev.map((l) =>
+            l.provider === 'github' || l.externalId === link.externalId
+              ? link
+              : l
+          )
+        );
+      }
+    } catch (err) {
+      setGhError(err.message || 'Retry failed.');
+    } finally {
+      setGhBusy(false);
     }
   };
 
@@ -555,6 +641,103 @@ export function IssueDetailModal({
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Linked GitHub */}
+          <div className="space-y-2 border-t border-border pt-4">
+            <label className="text-text-muted text-[11px] font-medium flex items-center gap-1.5">
+              <Github className="w-3.5 h-3.5 text-text-muted" />
+              <span>Linked GitHub</span>
+            </label>
+
+            {ghError && (
+              <p className="text-[11px] text-warning">{ghError}</p>
+            )}
+
+            {ghLinks.filter((l) => l.provider === 'github').length > 0 ? (
+              <div className="space-y-2">
+                {ghLinks
+                  .filter((l) => l.provider === 'github')
+                  .map((link) => (
+                    <div
+                      key={link.id || link.externalId}
+                      className="rounded-md border border-border bg-surface p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-w-0 truncate"
+                        >
+                          <Pill className="font-mono text-[10px] tabular-nums text-text-primary hover:border-accent">
+                            #{link.issueNumber || link.externalId?.split('#')[1] || 'GH'}
+                          </Pill>
+                        </a>
+                        {link.syncError ? (
+                          <Status status="warning">
+                            <StatusIndicator />
+                            <StatusLabel>Sync failed</StatusLabel>
+                          </Status>
+                        ) : (
+                          <Status status="online">
+                            <StatusIndicator />
+                            <StatusLabel>Synced</StatusLabel>
+                          </Status>
+                        )}
+                      </div>
+                      <p className="truncate font-mono text-[10px] text-text-muted">
+                        {link.externalId}
+                      </p>
+                      {link.syncError && (
+                        <button
+                          type="button"
+                          onClick={handleRetryGithubSync}
+                          disabled={ghBusy}
+                          className="inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background text-[11px] font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                        >
+                          {ghBusy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3 w-3" />
+                          )}
+                          <span>Retry sync</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            ) : ghInstallation && Object.keys(ghInstallation.repoMappings || {}).length > 0 ? (
+              <div className="space-y-2">
+                <select
+                  aria-label="GitHub repository to push"
+                  value={pushRepo}
+                  onChange={(e) => setPushRepo(e.target.value)}
+                  className="h-8 w-full rounded-md border border-border bg-surface px-2 font-mono text-xs text-text-primary focus:border-accent focus:outline-none"
+                >
+                  {Object.keys(ghInstallation.repoMappings || {}).map((repo) => (
+                    <option key={repo} value={repo}>
+                      {repo}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handlePushToGithub}
+                  disabled={ghBusy || !pushRepo}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-surface text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                >
+                  {ghBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Github className="h-3.5 w-3.5" />
+                  )}
+                  <span>Push to GitHub</span>
+                </button>
+              </div>
+            ) : (
+              <span className="text-[11px] text-text-muted/60">No linked issues</span>
+            )}
           </div>
 
           {/* Metadata Footer */}

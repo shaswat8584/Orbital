@@ -153,8 +153,8 @@ describe('Core Issue Management', () => {
 
   it('rejects unauthorized access by non-workspace user', async () => {
     const res = await outsiderAgent.get(`/api/v1/issues/${createdIssueId}`);
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
   });
 
   it('filters issues by status and priority', async () => {

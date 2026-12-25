@@ -169,11 +169,27 @@ export function IssueBoardView() {
                         navigate(`${basePath}/${issue.identifier || issue.id}`);
                       }}
                     >
-                      {/* Top row: Identifier and Priority */}
+                      {/* Top row: Identifier, GitHub badge, and Priority */}
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-muted transition-colors group-hover:text-text-primary">
-                          {issue.identifier || 'ISSUE'}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-text-muted transition-colors group-hover:text-text-primary">
+                            {issue.identifier || 'ISSUE'}
+                          </span>
+                          {issue.links?.length > 0 && (() => {
+                            const ghLink = issue.links.find((l) => l.provider === 'github') || issue.links[0];
+                            return (
+                              <Pill
+                                title={ghLink.syncError || `Synced with ${ghLink.externalId}`}
+                                className="px-1.5 py-0 font-mono text-[10px] tabular-nums text-text-secondary"
+                              >
+                                <StatusIndicator
+                                  color={ghLink.syncError ? '#F0883E' : '#3FB950'}
+                                />
+                                <span>#{ghLink.issueNumber || ghLink.externalId?.split('#')[1] || 'GH'}</span>
+                              </Pill>
+                            );
+                          })()}
+                        </div>
                         <PriorityBadge priority={issue.priority} showLabel={false} />
                       </div>
 

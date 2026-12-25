@@ -22,6 +22,7 @@ export async function createIssue(req, res, next) {
       workspaceId: req.team.workspaceId,
       teamId: req.team._id,
       creatorId: req.user._id,
+      actorRole: req.membership?.role,
       data: parseResult.data,
     });
 

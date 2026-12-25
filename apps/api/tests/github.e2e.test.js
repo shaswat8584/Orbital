@@ -1,0 +1,727 @@
+import crypto from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+
+const WEBHOOK_SECRET = 'test-webhook-secret-12345';
+const APP_SLUG = 'orbital-sync';
+const WS_ID = '11111111-1111-4111-8111-111111111111';
+const TEAM_ID = '22222222-2222-4222-8222-222222222222';
+const OWNER_ID = '33333333-3333-4333-8333-333333333333';
+const ADMIN_ID = '44444444-4444-4444-8444-444444444444';
+const MEMBER_ID = '55555555-5555-4555-8555-555555555555';
+const ISSUE_ID = '66666666-6666-4666-8666-666666666666';
+
+const state = vi.hoisted(() => ({
+  currentUser: null,
+  memberships: [],
+  installation: null,
+  team: null,
+  issues: [],
+  links: [],
+  users: [],
+}));
+
+const prismaMock = vi.hoisted(() => {
+  const mock = {
+    $transaction: vi.fn(async (cb) => cb(mock)),
+    apiKey: {
+      findUnique: vi.fn(async () => ({
+        id: 'key-1',
+        keyHash: 'hash',
+        expiresAt: null,
+        user: state.currentUser,
+      })),
+      update: vi.fn(async () => ({})),
+    },
+    user: {
+      findUnique: vi.fn(async ({ where }) => {
+        if (where.id) return state.users.find((u) => u.id === where.id) || null;
+        if (where.githubUsername) {
+          return state.users.find((u) => u.githubUsername === where.githubUsername) || null;
+        }
+        return null;
+      }),
+      update: vi.fn(async ({ where, data }) => {
+        const u = state.users.find((x) => x.id === where.id);
+        Object.assign(u, data);
+        return u;
+      }),
+    },
+    workspace: {
+      findUnique: vi.fn(async ({ where }) =>
+        where.id === WS_ID ? { id: WS_ID, createdById: OWNER_ID } : null
+      ),
+    },
+    workspaceMembership: {
+      findUnique: vi.fn(async ({ where }) => {
+        const pair = where.workspaceId_userId;
+        if (!pair) return null;
+        return (
+          state.memberships.find(
+            (m) => m.workspaceId === pair.workspaceId && m.userId === pair.userId
+          ) || null
+        );
+      }),
+      findFirst: vi.fn(async ({ where }) => {
+        return (
+          state.memberships.find(
+            (m) =>
+              (!where.workspaceId || m.workspaceId === where.workspaceId) &&
+              (!where.userId || m.userId === where.userId) &&
+              (!where.role || m.role === where.role)
+          ) || null
+        );
+      }),
+      findMany: vi.fn(async ({ where }) =>
+        state.memberships.filter((m) => m.userId === where.userId)
+      ),
+    },
+    githubInstallation: {
+      findUnique: vi.fn(async ({ where }) => {
+        if (!state.installation) return null;
+        if (where.workspaceId && state.installation.workspaceId === where.workspaceId) {
+          return state.installation;
+        }
+        if (where.installationId && state.installation.installationId === where.installationId) {
+          return state.installation;
+        }
+        return null;
+      }),
+      upsert: vi.fn(async ({ create, update }) => {
+        state.installation = {
+          id: 'inst-row-1',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...(state.installation || create),
+          ...update,
+        };
+        return state.installation;
+      }),
+      update: vi.fn(async ({ data }) => {
+        state.installation = { ...state.installation, ...data, updatedAt: new Date() };
+        return state.installation;
+      }),
+      delete: vi.fn(async () => {
+        state.installation = null;
+        return {};
+      }),
+      deleteMany: vi.fn(async () => {
+        state.installation = null;
+        return { count: 1 };
+      }),
+    },
+    team: {
+      findMany: vi.fn(async ({ where }) => {
+        if (!state.team) return [];
+        const ids = where.id?.in;
+        if (ids && !ids.includes(state.team.id)) return [];
+        if (where.workspaceId && state.team.workspaceId !== where.workspaceId) return [];
+        return [state.team];
+      }),
+      findFirst: vi.fn(async ({ where }) => {
+        if (state.team && where.id === state.team.id) return state.team;
+        return null;
+      }),
+      update: vi.fn(async ({ data }) => {
+        if (data.issueCounter?.increment) {
+          state.team.issueCounter += data.issueCounter.increment;
+        }
+        return state.team;
+      }),
+    },
+    issue: {
+      findFirst: vi.fn(async ({ where, include }) => {
+        const found =
+          state.issues.find(
+            (i) =>
+              (!where.id || i.id === where.id) &&
+              (!where.identifier || i.identifier === where.identifier) &&
+              (!where.workspaceId || i.workspaceId === where.workspaceId)
+          ) || null;
+        if (!found) return null;
+        if (include?.links) {
+          return {
+            ...found,
+            links: state.links.filter((l) => l.issueId === found.id),
+          };
+        }
+        return found;
+      }),
+      findMany: vi.fn(async ({ where }) =>
+        state.issues.filter(
+          (i) =>
+            (!where.identifier || i.identifier === where.identifier) &&
+            (!where.workspaceId?.in || where.workspaceId.in.includes(i.workspaceId))
+        )
+      ),
+      create: vi.fn(async ({ data }) => {
+        const issue = {
+          id: `issue-${state.issues.length + 1}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...data,
+        };
+        state.issues.push(issue);
+        return issue;
+      }),
+      delete: vi.fn(async ({ where }) => {
+        state.issues = state.issues.filter((i) => i.id !== where.id);
+        state.links = state.links.filter((l) => l.issueId !== where.id);
+        return { id: where.id };
+      }),
+    },
+    comment: {
+      create: vi.fn(async ({ data }) => ({
+        id: 'comment-1',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        ...data,
+        user: state.users.find((u) => u.id === data.userId) || state.currentUser,
+      })),
+    },
+    activity: {
+      create: vi.fn(async ({ data }) => ({ id: 'act-1', createdAt: new Date(), ...data })),
+    },
+    notification: {
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async ({ data }) => ({ id: 'notif-1', createdAt: new Date(), ...data })),
+      findMany: vi.fn(async () => []),
+    },
+    issueLink: {
+      findUnique: vi.fn(async ({ where, include }) => {
+        const key = where.provider_type_externalId;
+        if (!key) return null;
+        const found =
+          state.links.find(
+            (l) =>
+              l.provider === key.provider &&
+              l.type === key.type &&
+              l.externalId === key.externalId
+          ) || null;
+        if (!found) return null;
+        if (include?.issue) {
+          const issue = state.issues.find((i) => i.id === found.issueId) || null;
+          return {
+            ...found,
+            issue: issue
+              ? { ...issue, team: state.team }
+              : null,
+          };
+        }
+        return found;
+      }),
+      findFirst: vi.fn(async ({ where }) => {
+        return (
+          state.links.find(
+            (l) =>
+              (!where.workspaceId || l.workspaceId === where.workspaceId) &&
+              (!where.issueId || l.issueId === where.issueId) &&
+              (!where.provider || l.provider === where.provider) &&
+              (!where.type || l.type === where.type) &&
+              (!where.repoFullName || l.repoFullName === where.repoFullName)
+          ) || null
+        );
+      }),
+      findMany: vi.fn(async ({ where }) => {
+        return state.links.filter(
+          (l) =>
+            (!where.workspaceId || l.workspaceId === where.workspaceId) &&
+            (!where.issueId || l.issueId === where.issueId) &&
+            (!where.provider || l.provider === where.provider) &&
+            (!where.type || l.type === where.type)
+        );
+      }),
+      create: vi.fn(async ({ data }) => {
+        const link = {
+          id: `link-${state.links.length + 1}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...data,
+        };
+        state.links.push(link);
+        return link;
+      }),
+      update: vi.fn(async ({ where, data }) => {
+        const idx = state.links.findIndex((l) => l.id === where.id);
+        state.links[idx] = { ...state.links[idx], ...data, updatedAt: new Date() };
+        return state.links[idx];
+      }),
+    },
+  };
+  return mock;
+});
+
+vi.mock('../src/database/prisma.js', () => ({ default: prismaMock }));
+
+import app from '../src/app.js';
+
+function signWebhook(bodyObj, secret = WEBHOOK_SECRET) {
+  const raw = JSON.stringify(bodyObj);
+  const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
+  return { raw, sig };
+}
+
+function resetFixture() {
+  state.users = [
+    { id: OWNER_ID, name: 'Ada Lovelace', email: 'ada@orbital.dev', githubUsername: 'adalovelace' },
+    { id: ADMIN_ID, name: 'Grace Hopper', email: 'grace@orbital.dev', githubUsername: null },
+    { id: MEMBER_ID, name: 'Alan Turing', email: 'alan@orbital.dev', githubUsername: null },
+  ];
+  state.currentUser = state.users[1]; // admin by default
+  state.memberships = [
+    { id: 'm-1', workspaceId: WS_ID, userId: OWNER_ID, role: 'owner' },
+    { id: 'm-2', workspaceId: WS_ID, userId: ADMIN_ID, role: 'admin' },
+    { id: 'm-3', workspaceId: WS_ID, userId: MEMBER_ID, role: 'member' },
+  ];
+  state.team = {
+    id: TEAM_ID,
+    workspaceId: WS_ID,
+    key: 'ENG',
+    issueCounter: 1,
+    createdById: OWNER_ID,
+    statuses: [
+      { id: 'st-1', name: 'Backlog', category: 'backlog', position: 0 },
+      { id: 'st-2', name: 'Todo', category: 'unstarted', position: 1 },
+      { id: 'st-3', name: 'In Progress', category: 'started', position: 2 },
+      { id: 'st-4', name: 'Done', category: 'completed', position: 3 },
+      { id: 'st-5', name: 'Canceled', category: 'canceled', position: 4 },
+    ],
+  };
+  state.installation = {
+    id: 'inst-row-1',
+    workspaceId: WS_ID,
+    installationId: '98765',
+    accountLogin: 'acme-org',
+    defaultTeamId: TEAM_ID,
+    repoMappings: {
+      'acme-org/api': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
+    },
+    settings: {
+      publishPermission: 'admins',
+      publishDefault: 'opt_in',
+      deleteBehavior: 'unlink',
+    },
+  };
+  state.issues = [
+    {
+      id: ISSUE_ID,
+      workspaceId: WS_ID,
+      teamId: TEAM_ID,
+      sequenceNumber: 1,
+      identifier: 'ENG-1',
+      title: 'Fix webhook retry backoff',
+      description: 'Add exponential backoff',
+      statusName: 'In Progress',
+      statusCategory: 'started',
+      statusId: 'st-3',
+      priority: 'high',
+      creatorId: OWNER_ID,
+      assigneeId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+  state.links = [];
+}
+
+describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
+  const originalFetch = globalThis.fetch;
+  const savedEnv = {
+    GITHUB_APP_ID: process.env.GITHUB_APP_ID,
+    GITHUB_APP_SLUG: process.env.GITHUB_APP_SLUG,
+    GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET,
+    GITHUB_PRIVATE_KEY: process.env.GITHUB_PRIVATE_KEY,
+  };
+  let fetchMock;
+
+  beforeAll(() => {
+    const { privateKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    process.env.GITHUB_APP_ID = '123456';
+    process.env.GITHUB_APP_SLUG = APP_SLUG;
+    process.env.GITHUB_WEBHOOK_SECRET = WEBHOOK_SECRET;
+    process.env.GITHUB_PRIVATE_KEY = privateKey;
+  });
+
+  afterAll(() => {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetFixture();
+    fetchMock = vi.fn(async (url) => {
+      if (String(url).includes('/access_tokens')) {
+        return new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 });
+      }
+      return new Response(
+        JSON.stringify({
+          number: 42,
+          title: 'Fix webhook retry backoff',
+          html_url: 'https://github.com/acme-org/api/issues/42',
+          state: 'open',
+        }),
+        { status: 201 }
+      );
+    });
+    globalThis.fetch = fetchMock;
+  });
+
+  it('rejects invalid HMAC webhook signature with 401', async () => {
+    const payload = { action: 'opened', issue: { number: 1, title: 'Hack' } };
+    const res = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', 'sha256=deadbeef')
+      .send(JSON.stringify(payload));
+
+    expect(res.status).toBe(401);
+    expect(res.body.error?.code).toBe('INVALID_SIGNATURE');
+  });
+
+  it('rejects missing X-Hub-Signature-256 header with 401', async () => {
+    const res = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .send(JSON.stringify({ action: 'opened' }));
+
+    expect(res.status).toBe(401);
+    expect(res.body.error?.code).toBe('INVALID_SIGNATURE');
+  });
+
+  it('imports signed issues.opened and deduplicates repeated opens and unchanged edits', async () => {
+    const payload = {
+      action: 'opened',
+      sender: { login: 'octocat', type: 'User' },
+      installation: { id: 98765 },
+      repository: { full_name: 'acme-org/api' },
+      issue: {
+        number: 99,
+        title: 'Bug from GitHub',
+        body: 'Steps to reproduce',
+        state: 'open',
+        state_reason: null,
+        html_url: 'https://github.com/acme-org/api/issues/99',
+        labels: [{ name: 'status:in-progress' }],
+        user: { login: 'octocat' },
+        assignee: { login: 'stranger' },
+      },
+    };
+    const { raw, sig } = signWebhook(payload);
+
+    const res = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', sig)
+      .send(raw);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.handled).toBe(true);
+    expect(res.body.data.issue.statusCategory).toBe('started');
+    expect(res.body.data.issue.creatorId).toBe(OWNER_ID);
+    expect(res.body.data.issue.assigneeId).toBeNull();
+    expect(res.body.data.link.metadata).toEqual({
+      unmappedCreator: '@octocat',
+      unmappedAssignee: '@stranger',
+    });
+
+    // Duplicate issues.opened is skipped
+    const dupRes = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', sig)
+      .send(raw);
+
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body.data.handled).toBe(false);
+    expect(dupRes.body.data.reason).toBe('duplicate_content');
+    expect(state.issues).toHaveLength(2);
+
+    // Unchanged issues.edited with identical contentHash is skipped
+    const editPayload = { ...payload, action: 'edited' };
+    const { raw: editRaw, sig: editSig } = signWebhook(editPayload);
+    const editRes = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', editSig)
+      .send(editRaw);
+
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.data.handled).toBe(false);
+    expect(editRes.body.data.reason).toBe('duplicate_content');
+  });
+
+  it('handles installation.deleted webhook and removes workspace installation', async () => {
+    const payload = {
+      action: 'deleted',
+      installation: { id: 98765 },
+      sender: { login: 'octocat', type: 'User' },
+    };
+    const { raw, sig } = signWebhook(payload);
+
+    const res = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'installation')
+      .set('X-Hub-Signature-256', sig)
+      .send(raw);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ handled: true, event: 'installation.deleted' });
+    expect(state.installation).toBeNull();
+  });
+
+  it('respects syncMode off (ignores inbound) and inbound (skips outbound comments)', async () => {
+    state.installation.repoMappings['acme-org/api'].syncMode = 'off';
+    const payload = {
+      action: 'opened',
+      sender: { login: 'octocat', type: 'User' },
+      installation: { id: 98765 },
+      repository: { full_name: 'acme-org/api' },
+      issue: { number: 12, title: 'Ignored', state: 'open' },
+    };
+    const { raw, sig } = signWebhook(payload);
+
+    const offRes = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', sig)
+      .send(raw);
+    expect(offRes.status).toBe(200);
+    expect(offRes.body.data).toEqual({ handled: false, reason: 'sync_disabled' });
+
+    state.installation.repoMappings['acme-org/api'].syncMode = 'inbound';
+    state.links.push({
+      id: 'link-in-1',
+      workspaceId: WS_ID,
+      issueId: ISSUE_ID,
+      provider: 'github',
+      type: 'issue',
+      externalId: 'acme-org/api#42',
+      repoFullName: 'acme-org/api',
+      issueNumber: 42,
+      state: 'open',
+      syncError: null,
+    });
+
+    const commentRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/comments`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ body: 'Should stay local only' });
+    expect(commentRes.status).toBe(201);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores bot-echo webhooks to prevent sync loops', async () => {
+    const payload = {
+      action: 'edited',
+      sender: { login: `${APP_SLUG}[bot]`, type: 'Bot' },
+      installation: { id: 98765 },
+      repository: { full_name: 'acme-org/api' },
+      issue: { number: 42, title: 'Echo' },
+    };
+    const { raw, sig } = signWebhook(payload);
+
+    const res = await request(app)
+      .post('/api/v1/integrations/github/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-GitHub-Event', 'issues')
+      .set('X-Hub-Signature-256', sig)
+      .send(raw);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ handled: false, reason: 'bot_echo' });
+    expect(state.issues).toHaveLength(1);
+  });
+
+  it('pushes Orbital issue to GitHub on success and records retryable syncError on failure', async () => {
+    // 1. Success path
+    const okRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ repoFullName: 'acme-org/api' });
+
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.data.link.issueNumber).toBe(42);
+    expect(okRes.body.data.link.syncError).toBeNull();
+
+    // 2. Failure path keeps Orbital issue & stores syncError
+    state.links = [];
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 })
+    );
+    fetchMock.mockImplementationOnce(async () => new Response('Bad Gateway', { status: 502 }));
+
+    const failRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ repoFullName: 'acme-org/api' });
+
+    expect(failRes.status).toBe(201);
+    expect(state.issues).toHaveLength(1);
+    expect(failRes.body.data.link.syncError).toContain('502');
+
+    // 3. Retry succeeds and clears syncError
+    const retryRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/links/github/retry`)
+      .set('Authorization', 'Bearer orb_test_key');
+
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.data.link.issueNumber).toBe(42);
+    expect(retryRes.body.data.link.syncError).toBeNull();
+  });
+
+  it('formats outbound synced comments via POST /issues/:id/comments', async () => {
+    state.currentUser = state.users[0]; // Ada Lovelace
+    state.links.push({
+      id: 'link-1',
+      workspaceId: WS_ID,
+      issueId: ISSUE_ID,
+      provider: 'github',
+      type: 'issue',
+      externalId: 'acme-org/api#42',
+      repoFullName: 'acme-org/api',
+      issueNumber: 42,
+      state: 'open',
+      syncError: null,
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/comments`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ body: 'Shipped the fix' });
+
+    expect(res.status).toBe(201);
+    const commentCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/issues/42/comments'));
+    expect(commentCall).toBeTruthy();
+    const sentBody = JSON.parse(commentCall[1].body);
+    expect(sentBody.body).toBe('**Ada Lovelace** (via Orbital):\n\nShipped the fix');
+  });
+
+  it('respects deleteBehavior setting via DELETE /issues/:id (unlink vs close_not_planned)', async () => {
+    state.links.push({
+      id: 'link-1',
+      workspaceId: WS_ID,
+      issueId: ISSUE_ID,
+      provider: 'github',
+      type: 'issue',
+      externalId: 'acme-org/api#42',
+      repoFullName: 'acme-org/api',
+      issueNumber: 42,
+      state: 'open',
+      syncError: null,
+    });
+
+    // unlink -> no GH PATCH
+    state.installation.settings.deleteBehavior = 'unlink';
+    const unlinkRes = await request(app)
+      .delete(`/api/v1/issues/${ISSUE_ID}`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(unlinkRes.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // close_not_planned -> PATCH closed/not_planned
+    resetFixture();
+    state.links.push({
+      id: 'link-2',
+      workspaceId: WS_ID,
+      issueId: ISSUE_ID,
+      provider: 'github',
+      type: 'issue',
+      externalId: 'acme-org/api#42',
+      repoFullName: 'acme-org/api',
+      issueNumber: 42,
+      state: 'open',
+      syncError: null,
+    });
+    state.installation.settings.deleteBehavior = 'close_not_planned';
+    const closeRes = await request(app)
+      .delete(`/api/v1/issues/${ISSUE_ID}`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(closeRes.status).toBe(200);
+    const patchCall = fetchMock.mock.calls.find(([, opts]) => opts?.method === 'PATCH');
+    expect(patchCall).toBeTruthy();
+    expect(JSON.parse(patchCall[1].body)).toEqual({
+      state: 'closed',
+      state_reason: 'not_planned',
+    });
+  });
+
+  it('links and unlinks GitHub profile on /integrations/github/profile', async () => {
+    state.currentUser = state.users[2]; // Alan Turing
+    const linkRes = await request(app)
+      .post('/api/v1/integrations/github/profile')
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ githubId: 'gh-99', githubUsername: '@alanturing' });
+
+    expect(linkRes.status).toBe(200);
+    expect(linkRes.body.data.user.githubUsername).toBe('alanturing');
+
+    const unlinkRes = await request(app)
+      .delete('/api/v1/integrations/github/profile')
+      .set('Authorization', 'Bearer orb_test_key');
+
+    expect(unlinkRes.status).toBe(200);
+    expect(unlinkRes.body.data.user.githubUsername).toBeNull();
+  });
+
+  it('enforces publishPermission admins on push and retry endpoints', async () => {
+    state.currentUser = state.users[2]; // member
+    state.links.push({
+      id: 'link-err',
+      workspaceId: WS_ID,
+      issueId: ISSUE_ID,
+      provider: 'github',
+      type: 'issue',
+      externalId: 'acme-org/api#pending:1',
+      repoFullName: 'acme-org/api',
+      issueNumber: null,
+      state: 'pending',
+      syncError: 'Bad Gateway',
+    });
+
+    const pushRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ repoFullName: 'acme-org/api' });
+    expect(pushRes.status).toBe(403);
+
+    const retryRes = await request(app)
+      .post(`/api/v1/issues/${ISSUE_ID}/links/github/retry`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(retryRes.status).toBe(403);
+  });
+
+  it('enforces owner/admin role guard on PATCH /workspaces/:workspaceId/integrations/github', async () => {
+    state.currentUser = state.users[2]; // member
+    const memberRes = await request(app)
+      .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ settings: { publishPermission: 'all_members' } });
+
+    expect(memberRes.status).toBe(403);
+
+    state.currentUser = state.users[1]; // admin
+    const adminRes = await request(app)
+      .patch(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ settings: { publishPermission: 'all_members' } });
+
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.data.integration.settings.publishPermission).toBe('all_members');
+  });
+});

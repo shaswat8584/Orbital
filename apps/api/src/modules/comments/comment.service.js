@@ -2,6 +2,7 @@ import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
+import { syncCommentToGithub } from '../integrations/github/github.service.js';
 
 export async function createComment({ workspaceId, issueId, authorId, body }) {
   const isUUID = isValidUUID(issueId);
@@ -76,6 +77,13 @@ export async function createComment({ workspaceId, issueId, authorId, body }) {
       body: body.trim().slice(0, 100),
     });
   }
+
+  // Best-effort outbound GitHub comment sync
+  await syncCommentToGithub({
+    issue,
+    comment,
+    authorName: comment.user?.name || 'Unknown',
+  });
 
   return formatComment(comment);
 }

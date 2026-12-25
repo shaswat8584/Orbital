@@ -256,6 +256,22 @@ export function IssueListView() {
                         {issue.title}
                       </span>
 
+                      {/* GitHub Link Status Pill */}
+                      {issue.links?.length > 0 && (() => {
+                        const ghLink = issue.links.find((l) => l.provider === 'github') || issue.links[0];
+                        return (
+                          <Pill
+                            title={ghLink.syncError || `Synced with ${ghLink.externalId}`}
+                            className="hidden shrink-0 px-1.5 py-0 font-mono text-[10px] tabular-nums text-text-secondary md:inline-flex"
+                          >
+                            <StatusIndicator
+                              color={ghLink.syncError ? '#F0883E' : '#3FB950'}
+                            />
+                            <span>#{ghLink.issueNumber || ghLink.externalId?.split('#')[1] || 'GH'}</span>
+                          </Pill>
+                        );
+                      })()}
+
                       {/* Project */}
                       {issue.projectId && (
                         <Pill className="hidden shrink-0 px-1.5 py-0 text-[10px] font-normal text-text-secondary md:inline-flex">
