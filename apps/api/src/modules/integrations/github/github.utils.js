@@ -80,7 +80,7 @@ export function formatSyncedCommentBody(authorName, body) {
 
 export function canPublishToGithub(role, settings = {}) {
   const permission = settings?.publishPermission || 'admins';
-  if (permission === 'all_members' || permission === 'members') {
+  if (permission === 'all_members') {
     return ['owner', 'admin', 'member'].includes(role);
   }
   return ['owner', 'admin'].includes(role);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Github,
@@ -74,9 +74,26 @@ export function GithubIntegrationsSettings() {
   const isAdmin =
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
 
+  const noticeTimerRef = useRef(null);
+  const skipInitialLoadRef = useRef(searchParams.get('github') === 'connected');
+
   const showNotice = useCallback((message) => {
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
     setNotice(message);
-    setTimeout(() => setNotice(null), 4000);
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
   }, []);
 
   const loadConfig = useCallback(async () => {
@@ -117,6 +134,10 @@ export function GithubIntegrationsSettings() {
   }, [currentWorkspace?.id]);
 
   useEffect(() => {
+    if (skipInitialLoadRef.current) {
+      skipInitialLoadRef.current = false;
+      return;
+    }
     loadConfig();
   }, [loadConfig]);
 

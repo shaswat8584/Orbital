@@ -133,8 +133,8 @@ export async function connectWorkspaceGithub({
   workspaceId,
   installationId,
   accountLogin,
-  defaultTeamId = null,
-  repoMappings = {},
+  defaultTeamId,
+  repoMappings,
   settings = {},
 }) {
   await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
@@ -161,16 +161,16 @@ export async function connectWorkspaceGithub({
     update: {
       installationId,
       accountLogin,
-      defaultTeamId,
-      repoMappings,
+      ...(defaultTeamId !== undefined ? { defaultTeamId } : {}),
+      ...(repoMappings !== undefined ? { repoMappings } : {}),
       settings: mergedSettings,
     },
     create: {
       workspaceId,
       installationId,
       accountLogin,
-      defaultTeamId,
-      repoMappings,
+      defaultTeamId: defaultTeamId ?? null,
+      repoMappings: repoMappings ?? {},
       settings: mergedSettings,
     },
   });

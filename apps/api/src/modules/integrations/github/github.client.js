@@ -57,6 +57,7 @@ export function createGithubAppJwt() {
 async function githubFetch(url, options = {}) {
   const response = await fetch(url, {
     ...options,
+    signal: options.signal || globalThis.AbortSignal?.timeout(10000),
     headers: {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
@@ -148,17 +149,34 @@ export async function getGithubInstallation(installationId) {
   });
 }
 
-export async function listInstallationRepositories(installationId, { perPage = 100 } = {}) {
+export async function listInstallationRepositories(
+  installationId,
+  { perPage = 100, maxPages = 5 } = {}
+) {
   const token = await getInstallationAccessToken(installationId);
-  const query = new URLSearchParams({ per_page: String(perPage) });
-  const data = await githubFetch(
-    `https://api.github.com/installation/repositories?${query.toString()}`,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-    }
-  );
-  const repositories = Array.isArray(data?.repositories) ? data.repositories : [];
+  const repositories = [];
+
+  for (let page = 1; page <= maxPages; page++) {
+    const query = new URLSearchParams({
+      per_page: String(perPage),
+      page: String(page),
+    });
+    const data = await githubFetch(
+      `https://api.github.com/installation/repositories?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    const batch = Array.isArray(data?.repositories) ? data.repositories : [];
+    if (batch.length === 0) break;
+
+    repositories.push(...batch);
+    const totalCount =
+      typeof data?.total_count === 'number' ? data.total_count : repositories.length;
+    if (repositories.length >= totalCount) break;
+  }
+
   return repositories.map((r) => ({
     fullName: r.full_name,
     name: r.name,

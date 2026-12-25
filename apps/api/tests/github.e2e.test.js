@@ -779,6 +779,10 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     );
     expect(state.installation.installationId).toBe('55555');
     expect(state.installation.accountLogin).toBe('acme-real');
+    expect(state.installation.defaultTeamId).toBe(TEAM_ID);
+    expect(state.installation.repoMappings).toEqual({
+      'acme-org/api': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
+    });
 
     // 2. Invalid state
     const badStateRes = await request(app)
