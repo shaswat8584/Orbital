@@ -31,7 +31,11 @@ const RichDocumentEditor = React.lazy(() =>
   import('../../components/common/RichDocumentEditor.jsx')
 );
 
-export function IssueDetailModal({
+export function IssueDetailModal(props) {
+  return props.issue ? <IssueDetails key={props.issue.id || props.issue._id} {...props} /> : null;
+}
+
+function IssueDetails({
   issue,
   onClose,
   issues = [],
@@ -49,8 +53,12 @@ export function IssueDetailModal({
     fetchWorkspaceProjects,
   } = useWorkspace() || {};
 
-  const [title, setTitle] = useState(issue?.title || '');
-  const [description, setDescription] = useState(issue?.description || '');
+  const [titleDraft, setTitle] = useState(null);
+  const [descriptionDraft, setDescription] = useState(null);
+  const title = titleDraft ?? issue.title ?? '';
+  const description = descriptionDraft ?? issue.description ?? '';
+  const [criteriaSaving, setCriteriaSaving] = useState(false);
+  const pendingSaves = useRef(0);
   const [status, setStatus] = useState(issue?.status || '');
   const [priority, setPriority] = useState(issue?.priority || 'none');
   const [assigneeId, setAssigneeId] = useState(
@@ -105,9 +113,7 @@ export function IssueDetailModal({
   };
 
   useEffect(() => {
-    if (issue) {
-      setTitle(issue.title || '');
-      setDescription(issue.description || '');
+    if (!saving) {
       setStatus(issue.status || '');
       setPriority(issue.priority || 'none');
       const rawAssignee =
@@ -126,7 +132,7 @@ export function IssueDetailModal({
       setProjectId(rawProject);
       setLabels(issue.labelIds || []);
     }
-  }, [issue]);
+  }, [issue, saving]);
 
   // Close on Escape key (standard dialog behavior)
   useEffect(() => {
@@ -212,24 +218,29 @@ export function IssueDetailModal({
   const availableStatuses = team?.statuses || [];
 
   const handleFieldUpdate = async (field, value) => {
+    pendingSaves.current += 1;
+    setSaveSuccess(false);
     setSaving(true);
     setError(null);
     try {
-      if (updateIssue) {
-        await updateIssue(issue.id, { [field]: value });
-      }
+      await updateIssue(issue.id, { [field]: value });
+      if (field === 'description') setDescription(current => current === value ? null : current);
+      if (field === 'title') setTitle(current => current?.trim() === value ? null : current);
       setSaveSuccess(true);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => setSaveSuccess(false), 2000);
+      return true;
     } catch (err) {
-      setError(err.message || 'Failed to update field');
+      setError(err.message || 'Could not save changes. Try again.');
+      return false;
     } finally {
-      setSaving(false);
+      pendingSaves.current -= 1;
+      if (!pendingSaves.current) setSaving(false);
     }
   };
 
   const handleTitleBlur = () => {
-    if (title.trim() && title.trim() !== issue.title) {
+    if (titleDraft !== null && title.trim() && (saving || title.trim() !== issue.title)) {
       handleFieldUpdate('title', title.trim());
     }
   };
@@ -329,6 +340,7 @@ export function IssueDetailModal({
 
   return createPortal(
     <div
+      role="dialog" aria-modal="true" aria-label="Issue details"
       className="fixed inset-0 z-50 flex h-full w-full flex-col overflow-hidden bg-background text-text-primary"
     >
       {/* Top Header Bar */}
@@ -377,7 +389,7 @@ export function IssueDetailModal({
               <span>Saving...</span>
             </span>
           )}
-          {saveSuccess && (
+          {saveSuccess && !saving && !error && (
             <span className="flex items-center gap-1 text-[11px] text-success shrink-0">
               <Check className="w-3 h-3" />
               <span>Saved</span>
@@ -434,7 +446,7 @@ export function IssueDetailModal({
       </div>
 
       {error && (
-        <div className="p-2.5 bg-danger/10 border-b border-danger/20 text-xs text-danger shrink-0">
+        <div role="alert" className="p-3 bg-danger/10 border-b border-danger/20 text-xs text-danger shrink-0">
           {error}
         </div>
       )}
@@ -464,13 +476,8 @@ export function IssueDetailModal({
               <Suspense fallback={<div className="rounded-md border border-border bg-surface p-3 text-xs text-text-muted">Loading editor...</div>}>
                 <RichDocumentEditor
                   content={description}
-                  onChange={(newDesc) => {
-                    setDescription(newDesc);
-                  }}
-                  onBlur={(newDesc) => {
-                    setDescription(newDesc);
-                    handleFieldUpdate('description', newDesc);
-                  }}
+                  onChange={setDescription}
+                  onBlur={(newDesc) => handleFieldUpdate('description', newDesc)}
                   placeholder="Add a detailed description, reproduction steps, or context... (Supports # headings, **bold**, - lists, code blocks)"
                 />
               </Suspense>
@@ -479,9 +486,14 @@ export function IssueDetailModal({
             {/* Acceptance Criteria Checklist */}
             <AcceptanceCriteriaList
               description={description}
-              onChange={(newDesc) => {
+              disabled={criteriaSaving}
+              onChange={async (newDesc) => {
+                setCriteriaSaving(true);
                 setDescription(newDesc);
-                handleFieldUpdate('description', newDesc);
+                const saved = await handleFieldUpdate('description', newDesc);
+                if (!saved) setDescription(current => current === newDesc ? description : current);
+                setCriteriaSaving(false);
+                return saved;
               }}
             />
 

@@ -23,6 +23,7 @@ export const addTeamMemberSchema = z.object({
 });
 
 export const statusItemSchema = z.object({
+  id: z.string().trim().min(1).optional(),
   _id: z.string().trim().min(1).optional(),
   name: z.string().trim().min(1, 'Status name is required').max(50),
   category: z.enum(STATUS_CATEGORIES),
@@ -33,6 +34,10 @@ export const updateStatusesSchema = z.object({
   statuses: z
     .array(statusItemSchema)
     .min(1, 'A team must have at least one workflow status')
+    .refine(
+      (statuses) => new Set(statuses.map((s) => s.name.toLowerCase())).size === statuses.length,
+      { message: 'Choose a different name for each workflow status.' }
+    )
     .refine(
       (statuses) => {
         // Ensure all 5 status categories are represented

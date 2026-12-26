@@ -41,7 +41,7 @@ export function WorkspaceSettingsView() {
     try {
       const updated = await api.patch(`/workspaces/${currentWorkspace.id}`, {
         name: name.trim(),
-        slug: slug.trim(),
+        ...(slug.trim() !== currentWorkspace.slug && { slug: slug.trim() }),
       });
       setSuccess(true);
       await fetchWorkspaces();

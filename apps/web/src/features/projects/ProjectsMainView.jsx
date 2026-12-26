@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { api } from '../../lib/apiClient.js';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { listWorkspaceProjects } from './listWorkspaceProjects.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useIssues } from '../issues/IssueContext.jsx';
@@ -13,31 +13,24 @@ export function ProjectsMainView() {
   const { workspaceSlug, teamKey, teamId, projectId } = useParams();
   const navigate = useNavigate();
   const { currentWorkspace, fetchWorkspaceProjects } = useWorkspace();
-  const { teams } = useTeam();
-  const { refreshIssues } = useIssues();
+  const { teams, loading: teamsLoading, error: teamsError, fetchTeams } = useTeam();
+  const { fetchIssues } = useIssues();
   const resolvedTeamParam = teamKey || teamId;
+  const routeTeam = resolvedTeamParam && teams.find(
+    (team) => team.key?.toUpperCase() === resolvedTeamParam.toUpperCase() || team.id === resolvedTeamParam
+  );
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const latestRequest = useRef(0);
   const [notice, setNotice] = useState(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
-
-  // Sync selectedTeamId when accessed from a team-scoped route (e.g. /:workspaceSlug/team/:teamKey/projects/all)
-  useEffect(() => {
-    if (resolvedTeamParam && teams && teams.length > 0) {
-      const normalized = resolvedTeamParam.toUpperCase();
-      const matched = teams.find(
-        (t) => t.key?.toUpperCase() === normalized || t.id === resolvedTeamParam
-      );
-      if (matched) {
-        setSelectedTeamId(matched.id);
-      }
-    }
-  }, [resolvedTeamParam, teams]);
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -50,21 +43,23 @@ export function ProjectsMainView() {
     : `/${wsSlug}/projects`;
 
   const loadProjects = useCallback(async ({ forceRefresh = false } = {}) => {
-    if (!currentWorkspace?.id) return;
-    setLoading(true);
-    try {
-      if (fetchWorkspaceProjects) {
-        const res = await fetchWorkspaceProjects(forceRefresh ? { forceRefresh: true } : undefined);
-        setProjects(Array.isArray(res) ? res : []);
-      } else {
-        const res = await api.get(`/workspaces/${currentWorkspace.id}/projects`);
-        setProjects(Array.isArray(res) ? res : res?.data || []);
-      }
-    } catch (err) {
-      console.error('Failed to load projects:', err);
-      setProjects([]);
-    } finally {
+    if (!currentWorkspace?.id) {
       setLoading(false);
+      return;
+    }
+    const request = ++latestRequest.current;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = fetchWorkspaceProjects
+        ? await fetchWorkspaceProjects({ forceRefresh, throwOnError: true })
+        : await listWorkspaceProjects(currentWorkspace.id);
+      if (request !== latestRequest.current) return;
+      setProjects(Array.isArray(res) ? res : res?.projects || res?.data || []);
+    } catch (err) {
+      if (request === latestRequest.current) setLoadError(err.message || 'Unable to load projects.');
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [currentWorkspace?.id, fetchWorkspaceProjects]);
 
@@ -80,6 +75,22 @@ export function ProjectsMainView() {
     setIssueCreateDefaults(defaults);
     setIsIssueCreateModalOpen(true);
   };
+
+  if (resolvedTeamParam && !routeTeam) {
+    if (teamsLoading) return <p role="status" className="p-4 text-xs text-text-muted">Loading team</p>;
+    return (
+      <div role="alert" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+        <span>{teamsError ? 'Could not load teams. Check your connection.' : 'Team not found in this workspace.'}</span>
+        <button
+          type="button"
+          onClick={() => teamsError ? fetchTeams({ forceRefresh: true }) : navigate(`/${wsSlug}/projects`)}
+          className="h-8 rounded-md border border-border px-3 font-medium transition-colors duration-150 ease-out hover:bg-surface-hover"
+        >
+          {teamsError ? 'Retry' : 'View all projects'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -102,6 +113,8 @@ export function ProjectsMainView() {
       {projectId ? (
         <ProjectDetailView
           projectId={projectId}
+          teamId={routeTeam?.id}
+          refreshKey={refreshKey}
           onBack={() => {
             navigate(baseProjectPath);
             loadProjects({ forceRefresh: true });
@@ -113,9 +126,16 @@ export function ProjectsMainView() {
         <ProjectListView
           projects={projects}
           loading={loading}
+          error={loadError}
+          onRetry={() => loadProjects({ forceRefresh: true })}
           teams={teams}
-          selectedTeamId={selectedTeamId}
-          onSelectTeamId={setSelectedTeamId}
+          selectedTeamId={routeTeam?.id || selectedTeamId}
+          onSelectTeamId={(id) => {
+            if (!routeTeam) return setSelectedTeamId(id);
+            const team = teams.find((item) => item.id === id);
+            setSelectedTeamId('');
+            navigate(team ? `/${wsSlug}/team/${team.key || team.id}/projects` : `/${wsSlug}/projects`);
+          }}
           selectedStatus={selectedStatus}
           onSelectStatus={setSelectedStatus}
           searchQuery={searchQuery}
@@ -139,7 +159,9 @@ export function ProjectsMainView() {
               newProj,
               ...prev.filter((p) => (p.id || p._id) !== newId),
             ]);
-            navigate(`${baseProjectPath}/${newId}`);
+            const createdTeamId = newProj.teamId?.id || newProj.teamId?._id || newProj.teamId;
+            const destination = routeTeam && createdTeamId !== routeTeam.id ? `/${wsSlug}/projects` : baseProjectPath;
+            navigate(`${destination}/${newId}`);
           } else {
             setNotice('Project created, but its details could not be opened. Refreshing project list.');
             loadProjects({ forceRefresh: true });
@@ -158,7 +180,8 @@ export function ProjectsMainView() {
         defaultProjectId={issueCreateDefaults?.projectId}
         onCreated={() => {
           loadProjects({ forceRefresh: true });
-          refreshIssues();
+          setRefreshKey((key) => key + 1);
+          fetchIssues();
         }}
       />
     </div>

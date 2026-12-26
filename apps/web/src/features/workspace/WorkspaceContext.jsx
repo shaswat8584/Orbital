@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { api } from '../../lib/apiClient.js';
+import { listWorkspaceProjects } from '../projects/listWorkspaceProjects.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 const WorkspaceContext = createContext(null);
@@ -38,7 +39,9 @@ export function WorkspaceProvider({ children }) {
   const { user } = useAuth();
   const [workspaces, setWorkspaces] = useState([]);
   const [currentWorkspace, setCurrentWorkspace] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(user?.id));
+  const [workspaceError, setWorkspaceError] = useState(null);
+  const workspaceRequest = useRef(0);
 
   // Per-workspace data caches
   const [membersCache, setMembersCache] = useState({});
@@ -53,8 +56,11 @@ export function WorkspaceProvider({ children }) {
   const inFlightRef = useRef({});
   const requestSeqRef = useRef({});
 
-  const fetchWorkspaces = useCallback(async () => {
+  const fetchWorkspaces = useCallback(async ({ selectWorkspaceId } = {}) => {
+    const request = ++workspaceRequest.current;
     if (!user?.id) {
+      setWorkspaceError(null);
+      setLoading(false);
       setWorkspaces([]);
       setCurrentWorkspace(null);
       membersCacheRef.current = {};
@@ -73,28 +79,25 @@ export function WorkspaceProvider({ children }) {
     setLoading(true);
     try {
       const data = await api.get('/workspaces');
-      const list = Array.isArray(data) ? data : data?.workspaces || data?.data || [];
+      if (request !== workspaceRequest.current) return;
+      const list = Array.isArray(data) ? data : data?.workspaces || data?.data;
+      if (!Array.isArray(list)) throw new Error('Invalid workspace list');
+      const selected = list.find((workspace) => workspace.id === selectWorkspaceId);
+      if (selected) safeStorage.setItem('orbital_last_workspace_id', selected.id);
+      const savedId = safeStorage.getItem('orbital_last_workspace_id');
+      setWorkspaceError(null);
       setWorkspaces(list);
-
-      // Preserve currently selected workspace if still in list; fallback to saved ID, then first
-      if (list && list.length > 0) {
-        const savedWorkspaceId = safeStorage.getItem('orbital_last_workspace_id');
-        setCurrentWorkspace((prev) => {
-          if (prev?.id) {
-            const existing = list.find((w) => w.id === prev.id);
-            if (existing) return existing;
-          }
-          return list.find((w) => w.id === savedWorkspaceId) || list[0];
-        });
-      } else {
-        setCurrentWorkspace(null);
-      }
+      setCurrentWorkspace((prev) =>
+        selected || list.find((w) => w.id === prev?.id) ||
+        list.find((w) => w.id === savedId) || list[0] || null
+      );
+      return list;
     } catch (err) {
-      console.error('Failed to fetch workspaces:', err);
-      setWorkspaces([]);
-      setCurrentWorkspace(null);
+      if (request === workspaceRequest.current) {
+        setWorkspaceError(err.message || 'Could not load workspaces.');
+      }
     } finally {
-      setLoading(false);
+      if (request === workspaceRequest.current) setLoading(false);
     }
   }, [user?.id]);
 
@@ -122,12 +125,15 @@ export function WorkspaceProvider({ children }) {
     if (team?.id) {
       safeStorage.setItem(`orbital_last_team_${newWorkspace.id}`, team.id);
     }
-    setWorkspaces((prev) => [newWorkspace, ...prev]);
+    workspaceRequest.current += 1;
+    setLoading(false);
+    setWorkspaceError(null);
+    setWorkspaces((prev) => [newWorkspace, ...prev.filter((w) => w.id !== newWorkspace.id)]);
     selectWorkspace(newWorkspace);
     return { ...newWorkspace, team };
   }, [selectWorkspace]);
 
-  const fetchWorkspaceMembers = useCallback(async (options) => {
+  const loadMembers = useCallback(async (options) => {
     const wsId =
       (options && typeof options === 'object' && options.workspaceId) ||
       currentWorkspace?.id;
@@ -161,9 +167,6 @@ export function WorkspaceProvider({ children }) {
           setMembersCache((prev) => ({ ...prev, [wsId]: list }));
         }
         return list;
-      } catch (err) {
-        console.error('Failed to fetch workspace members:', err);
-        return membersCacheRef.current[wsId] || EMPTY_ARRAY;
       } finally {
         if (inFlightRef.current[flightKey] === promise) {
           delete inFlightRef.current[flightKey];
@@ -180,6 +183,17 @@ export function WorkspaceProvider({ children }) {
     inFlightRef.current[flightKey] = promise;
     return promise;
   }, [currentWorkspace?.id]);
+
+  // A background prefetch and an interactive retry may share the same request.
+  const fetchWorkspaceMembers = useCallback(async (options) => {
+    try {
+      return await loadMembers(options);
+    } catch (err) {
+      if (options?.throwOnError) throw err;
+      const wsId = options?.workspaceId || currentWorkspace?.id;
+      return membersCacheRef.current[wsId] || EMPTY_ARRAY;
+    }
+  }, [loadMembers, currentWorkspace?.id]);
 
   const fetchWorkspaceLabels = useCallback(async (options) => {
     const wsId =
@@ -245,37 +259,25 @@ export function WorkspaceProvider({ children }) {
     return filterLabels(allLabels);
   }, [currentWorkspace?.id]);
 
-  const fetchWorkspaceProjects = useCallback(async (options) => {
+  const loadProjects = useCallback(async (options) => {
     const wsId =
       (options && typeof options === 'object' && options.workspaceId) ||
       currentWorkspace?.id;
     if (!wsId) return EMPTY_ARRAY;
 
     const force = shouldForce(options);
-    const teamId = options && typeof options === 'object' ? options.teamId : null;
-
-    const filterProjects = (list) => {
-      if (!teamId || !Array.isArray(list)) return list || EMPTY_ARRAY;
-      return list.filter((p) => {
-        const pTeamId = p.teamId?.id || p.teamId?._id || p.teamId || p.team?.id;
-        return !pTeamId || pTeamId === teamId;
-      });
-    };
-
     if (!force && projectsCacheRef.current[wsId]) {
-      return filterProjects(projectsCacheRef.current[wsId]);
+      return projectsCacheRef.current[wsId];
     }
 
     const flightKey = `projects_${wsId}`;
     const forceKey = `${flightKey}_force`;
 
     if (!force && inFlightRef.current[flightKey]) {
-      const allProjects = await inFlightRef.current[flightKey];
-      return filterProjects(allProjects);
+      return inFlightRef.current[flightKey];
     }
     if (force && inFlightRef.current[forceKey]) {
-      const allProjects = await inFlightRef.current[forceKey];
-      return filterProjects(allProjects);
+      return inFlightRef.current[forceKey];
     }
 
     const seq = (requestSeqRef.current[flightKey] || 0) + 1;
@@ -283,16 +285,12 @@ export function WorkspaceProvider({ children }) {
 
     const promise = (async () => {
       try {
-        const res = await api.get(`/workspaces/${wsId}/projects`);
-        const list = Array.isArray(res) ? res : res?.projects || res?.data || [];
+        const list = await listWorkspaceProjects(wsId);
         if (requestSeqRef.current[flightKey] === seq) {
           projectsCacheRef.current[wsId] = list;
           setProjectsCache((prev) => ({ ...prev, [wsId]: list }));
         }
         return list;
-      } catch (err) {
-        console.error('Failed to fetch workspace projects:', err);
-        return projectsCacheRef.current[wsId] || EMPTY_ARRAY;
       } finally {
         if (inFlightRef.current[flightKey] === promise) {
           delete inFlightRef.current[flightKey];
@@ -308,11 +306,26 @@ export function WorkspaceProvider({ children }) {
     }
     inFlightRef.current[flightKey] = promise;
 
-    const allProjects = await promise;
-    return filterProjects(allProjects);
+    return promise;
   }, [currentWorkspace?.id]);
 
-  const fetchWorkspaceTeams = useCallback(async (options) => {
+  const fetchWorkspaceProjects = useCallback(async (options) => {
+    let projects;
+    try {
+      projects = await loadProjects(options);
+    } catch (err) {
+      if (options?.throwOnError) throw err;
+      const wsId = options?.workspaceId || currentWorkspace?.id;
+      projects = projectsCacheRef.current[wsId] || EMPTY_ARRAY;
+    }
+    if (!options?.teamId) return projects;
+    return projects.filter((project) => {
+      const teamId = project.teamId?.id || project.teamId?._id || project.teamId || project.team?.id;
+      return !teamId || teamId === options.teamId;
+    });
+  }, [loadProjects, currentWorkspace?.id]);
+
+  const loadTeams = useCallback(async (options) => {
     const wsId =
       (options && typeof options === 'object' && options.workspaceId) ||
       currentWorkspace?.id;
@@ -346,9 +359,6 @@ export function WorkspaceProvider({ children }) {
           setTeamsCache((prev) => ({ ...prev, [wsId]: list }));
         }
         return list;
-      } catch (err) {
-        console.error('Failed to fetch workspace teams:', err);
-        return teamsCacheRef.current[wsId] || EMPTY_ARRAY;
       } finally {
         if (inFlightRef.current[flightKey] === promise) {
           delete inFlightRef.current[flightKey];
@@ -365,6 +375,16 @@ export function WorkspaceProvider({ children }) {
     inFlightRef.current[flightKey] = promise;
     return promise;
   }, [currentWorkspace?.id]);
+
+  const fetchWorkspaceTeams = useCallback(async (options) => {
+    try {
+      return await loadTeams(options);
+    } catch (err) {
+      if (options?.throwOnError) throw err;
+      const wsId = options?.workspaceId || currentWorkspace?.id;
+      return teamsCacheRef.current[wsId] || EMPTY_ARRAY;
+    }
+  }, [loadTeams, currentWorkspace?.id]);
 
   const invalidateWorkspaceMembers = useCallback((wsId = currentWorkspace?.id) => {
     if (wsId) {
@@ -450,6 +470,7 @@ export function WorkspaceProvider({ children }) {
       workspaces,
       currentWorkspace,
       loading,
+      workspaceError,
       selectWorkspace,
       createWorkspace,
       fetchWorkspaces,
@@ -471,6 +492,7 @@ export function WorkspaceProvider({ children }) {
       workspaces,
       currentWorkspace,
       loading,
+      workspaceError,
       selectWorkspace,
       createWorkspace,
       fetchWorkspaces,

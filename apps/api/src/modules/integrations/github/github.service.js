@@ -398,7 +398,7 @@ export async function pushIssueToGithub({
     throw error;
   }
 
-  const existingLink = await prisma.issueLink.findFirst({
+  let existingLink = await prisma.issueLink.findFirst({
     where: {
       workspaceId,
       issueId: issue.id,
@@ -424,6 +424,7 @@ export async function pushIssueToGithub({
         installationId: installation.installationId,
         repoFullName,
         issueNumber: existingLink.issueNumber,
+        statusLabel: mapping?.statusLabels === false ? null : label,
         patch: {
           title: issue.title,
           body: issue.description || '',
@@ -439,51 +440,47 @@ export async function pushIssueToGithub({
         body: issue.description || '',
         labels,
       });
-      if (state === 'closed' && ghIssue?.number) {
-        ghIssue = await githubClient.updateGithubIssue({
-          installationId: installation.installationId,
-          repoFullName,
-          issueNumber: ghIssue.number,
-          patch: { state: 'closed', state_reason: state_reason || 'completed' },
-        });
-      }
     }
 
-    const externalId = `${repoFullName}#${ghIssue.number}`;
-    const link = existingLink
-      ? await prisma.issueLink.update({
-          where: { id: existingLink.id },
-          data: {
-            externalId,
-            issueNumber: ghIssue.number,
-            title: ghIssue.title || issue.title,
-            url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
-            state: ghIssue.state || state,
-            contentHash,
-            syncError: null,
-            lastSyncedAt: new Date(),
-          },
-        })
+    // GitHub creates issues open. Save the number before closing so a retry only PATCHes.
+    const needsClose = !existingLink?.issueNumber && state === 'closed';
+    const data = {
+      externalId: `${repoFullName}#${ghIssue.number}`,
+      issueNumber: ghIssue.number,
+      title: ghIssue.title || issue.title,
+      url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
+      state: ghIssue.state || state,
+      contentHash,
+      syncError: needsClose ? 'GitHub issue closure pending' : null,
+      lastSyncedAt: needsClose ? null : new Date(),
+    };
+    existingLink = existingLink
+      ? await prisma.issueLink.update({ where: { id: existingLink.id }, data })
       : await prisma.issueLink.create({
           data: {
+            ...data,
             workspaceId,
             issueId: issue.id,
             provider: 'github',
             type: 'issue',
-            externalId,
             repoFullName,
-            issueNumber: ghIssue.number,
-            title: ghIssue.title || issue.title,
-            url: ghIssue.html_url || `https://github.com/${repoFullName}/issues/${ghIssue.number}`,
-            state: ghIssue.state || state,
-            contentHash,
-            syncError: null,
-            lastSyncedAt: new Date(),
             metadata: { pushedBy: actorId || null },
           },
         });
 
-    return serialize(link);
+    if (needsClose) {
+      const closed = await githubClient.updateGithubIssue({
+        installationId: installation.installationId,
+        repoFullName,
+        issueNumber: ghIssue.number,
+        patch: { state, state_reason },
+      });
+      existingLink = await prisma.issueLink.update({
+        where: { id: existingLink.id },
+        data: { state: closed.state, syncError: null, lastSyncedAt: new Date() },
+      });
+    }
+    return serialize(existingLink);
   } catch (err) {
     const syncError = err.message || 'GitHub sync failed';
     const pendingExternalId = existingLink?.externalId || `${repoFullName}#pending:${issue.id}`;
@@ -576,7 +573,7 @@ export async function syncIssueUpdateToGithub({ issue }) {
       if (!installation) continue;
 
       const mapping = getRepoMapping(installation, link.repoFullName);
-      if (mapping && mapping.syncMode !== 'two_way') continue;
+      if (mapping?.syncMode !== 'two_way') continue;
       if (!link.issueNumber) continue;
       if (link.contentHash === contentHash && !link.syncError) continue;
 
@@ -586,18 +583,12 @@ export async function syncIssueUpdateToGithub({ issue }) {
         state,
         ...(state_reason ? { state_reason } : {}),
       };
-      if (mapping?.statusLabels !== false && statusLabel) {
-        const existingLabels = Array.isArray(link.metadata?.labels)
-          ? link.metadata.labels.filter((l) => !String(l).toLowerCase().startsWith('status:'))
-          : [];
-        patch.labels = [...existingLabels, statusLabel];
-      }
-
       try {
         const ghIssue = await githubClient.updateGithubIssue({
           installationId: installation.installationId,
           repoFullName: link.repoFullName,
           issueNumber: link.issueNumber,
+          statusLabel: mapping.statusLabels === false ? null : statusLabel,
           patch,
         });
         await prisma.issueLink.update({
@@ -608,9 +599,6 @@ export async function syncIssueUpdateToGithub({ issue }) {
             contentHash,
             syncError: null,
             lastSyncedAt: new Date(),
-            ...(patch.labels
-              ? { metadata: { ...(link.metadata || {}), labels: patch.labels } }
-              : {}),
           },
         });
       } catch (err) {
@@ -628,19 +616,10 @@ export async function syncIssueUpdateToGithub({ issue }) {
 export async function syncIssueDeleteToGithub({ issue }) {
   if (!issue?.id || !issue?.workspaceId) return;
   try {
-    const links = await prisma.issueLink.findMany({
-      where: {
-        workspaceId: issue.workspaceId,
-        issueId: issue.id,
-        provider: 'github',
-        type: 'issue',
-      },
-    });
-
-    for (const link of links) {
+    for (const link of issue.links ?? []) {
       if (!link.issueNumber) continue;
       const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
-      if (!installation) continue;
+      if (getRepoMapping(installation, link.repoFullName)?.syncMode !== 'two_way') continue;
       const deleteBehavior = installation.settings?.deleteBehavior || 'unlink';
       if (deleteBehavior !== 'close_not_planned') continue;
       try {
@@ -680,7 +659,7 @@ export async function syncCommentToGithub({ issue, comment, authorName }) {
       const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
       if (!installation) continue;
       const mapping = getRepoMapping(installation, link.repoFullName);
-      if (mapping && mapping.syncMode !== 'two_way') continue;
+      if (mapping?.syncMode !== 'two_way') continue;
       if (!link.issueNumber) continue;
 
       try {
@@ -754,6 +733,7 @@ async function importSingleGithubIssue({ installation, repoFullName, teamId, ghI
   });
 
   const metadata = {};
+  if (ghIssue.updated_at) metadata.githubUpdatedAt = ghIssue.updated_at;
   if (ghIssue.user?.login && !mappedCreator) {
     metadata.unmappedCreator = `@${ghIssue.user.login}`;
   }
@@ -927,12 +907,20 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: false, reason: 'repo_not_mapped' };
   }
 
-  const results = [];
-  for (const installation of targetInstallations) {
-    results.push(
-      await handleWebhookForInstallation({ installation, event, payload, repoFullName })
-    );
+  const deliveries = await Promise.allSettled(targetInstallations.map((installation) =>
+    handleWebhookForInstallation({ installation, event, payload, repoFullName })
+  ));
+  const failures = deliveries.flatMap((delivery, index) =>
+    delivery.status === 'rejected'
+      ? [{ workspaceId: targetInstallations[index].workspaceId, cause: delivery.reason }]
+      : []
+  );
+  if (failures.length) {
+    throw Object.assign(new Error('GitHub delivery failed for one or more workspaces. Redeliver the event.'), {
+      statusCode: 503, code: 'GITHUB_DELIVERY_FAILED', cause: failures,
+    });
   }
+  const results = deliveries.map((delivery) => delivery.value);
   return results.length === 1 ? results[0] : { handled: results.some((r) => r.handled), results };
 }
 
@@ -994,6 +982,12 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
     }
 
     if (existingLink && existingLink.issue) {
+      // A redelivered open must never undo edits made after the first import.
+      if (payload.action === 'opened') return { handled: false, reason: 'duplicate_content', externalId };
+      if (Date.parse(ghIssue.updated_at) < Date.parse(existingLink.metadata?.githubUpdatedAt)) {
+        return { handled: false, reason: 'stale_event', externalId };
+      }
+      const description = ghIssue.body === undefined ? existingLink.issue.description : ghIssue.body ?? '';
       const targetCategory = mapGithubToOrbitalCategory(
         ghIssue.state,
         ghIssue.state_reason,
@@ -1001,11 +995,12 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
       );
       const contentHash = computeContentHash({
         title: ghIssue.title,
-        description: ghIssue.body || '',
+        description,
         statusCategory: targetCategory,
       });
 
-      if (existingLink.contentHash === contentHash && payload.action !== 'assigned' && payload.action !== 'unassigned') {
+      if (existingLink.contentHash === contentHash && description === existingLink.issue.description &&
+          payload.action !== 'assigned' && payload.action !== 'unassigned') {
         return { handled: false, reason: 'duplicate_content', externalId };
       }
 
@@ -1020,6 +1015,7 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
         : null;
 
       const updatedMetadata = { ...(existingLink.metadata || {}) };
+      if (ghIssue.updated_at) updatedMetadata.githubUpdatedAt = ghIssue.updated_at;
       if (firstAssigneeLogin && !mappedAssignee) {
         updatedMetadata.unmappedAssignee = `@${firstAssigneeLogin}`;
       } else {
@@ -1028,7 +1024,7 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
 
       const issueUpdate = {
         title: (ghIssue.title || existingLink.issue.title).slice(0, 250),
-        description: ghIssue.body ?? existingLink.issue.description,
+        description,
         statusCategory: statusObj?.category || targetCategory,
         statusName: statusObj?.name || existingLink.issue.statusName,
         statusId: statusObj?.id || existingLink.issue.statusId,
@@ -1081,15 +1077,11 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
       return { handled: false, reason: 'link_not_found' };
     }
 
-    const ghCommentId = payload.comment?.id ? String(payload.comment.id) : null;
-    const prevMetadata = existingLink.metadata && typeof existingLink.metadata === 'object'
-      ? existingLink.metadata
-      : {};
-    const prevSyncedIds = Array.isArray(prevMetadata.syncedCommentIds)
-      ? prevMetadata.syncedCommentIds
-      : [];
-
-    if (ghCommentId && prevSyncedIds.includes(ghCommentId)) {
+    if (!payload.comment.id) return { handled: false, reason: 'missing_comment_id' };
+    const githubCommentId = String(payload.comment.id);
+    // Older imports recorded only the most recent IDs in link metadata.
+    const legacyIds = existingLink.metadata?.syncedCommentIds;
+    if (Array.isArray(legacyIds) && legacyIds.includes(githubCommentId)) {
       return { handled: false, reason: 'duplicate_comment', externalId };
     }
 
@@ -1104,29 +1096,17 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
       ? payload.comment.body
       : `**@${payload.comment.user?.login || 'github'}** (via GitHub):\n\n${payload.comment.body}`;
 
-    const nextSyncedIds = ghCommentId
-      ? [...prevSyncedIds, ghCommentId].slice(-100)
-      : prevSyncedIds;
-
-    const comment = await prisma.comment.create({
-      data: {
-        issueId: existingLink.issueId,
-        userId: authorId,
-        body: commentBody,
-      },
-    });
-
-    if (ghCommentId) {
-      await prisma.issueLink.update({
-        where: { id: existingLink.id },
-        data: {
-          metadata: {
-            ...prevMetadata,
-            syncedCommentIds: nextSyncedIds,
-          },
-        },
+    const comment = await prisma.$transaction(async (tx) => {
+      const receipt = await tx.githubCommentReceipt.createMany({
+        data: [{ issueLinkId: existingLink.id, githubCommentId }],
+        skipDuplicates: true,
       });
-    }
+      if (!receipt.count) return null;
+      return tx.comment.create({
+        data: { issueId: existingLink.issueId, userId: authorId, body: commentBody },
+      });
+    });
+    if (!comment) return { handled: false, reason: 'duplicate_comment', externalId };
 
     return { handled: true, action: 'comment_created', commentId: comment.id };
   }
@@ -1257,6 +1237,7 @@ export async function handleGithubInstallCallback({
   code,
   state,
   setupAction,
+  oauthError,
   callbackUrl,
 }) {
   const baseOrigin = env.WEB_ORIGIN.replace(/\/+$/, '');
@@ -1291,7 +1272,10 @@ export async function handleGithubInstallCallback({
   }
 
   // OAuth account-picker flow: exchange code once, discard token, return signed list
-  if (payload.mode === 'picker' && code) {
+  if (payload.mode === 'picker') {
+    if (oauthError === 'access_denied') return wsRedirect('github=error&reason=oauth_cancelled');
+    if (oauthError === 'redirect_uri_mismatch') return wsRedirect('github=error&reason=oauth_redirect_mismatch');
+    if (oauthError || !code) return wsRedirect('github=error&reason=oauth_failed');
     try {
       const userAccessToken = await githubClient.exchangeGithubOAuthCode({
         code: String(code),
@@ -1307,8 +1291,9 @@ export async function handleGithubInstallCallback({
         env.SESSION_SECRET
       );
       return wsRedirect(`github=pick&picker=${encodeURIComponent(pickerToken)}`);
-    } catch {
-      return wsRedirect('github=error&reason=github_error');
+    } catch (error) {
+      if (error.code === 'GITHUB_REDIRECT_MISMATCH') return wsRedirect('github=error&reason=oauth_redirect_mismatch');
+      return wsRedirect('github=error&reason=oauth_failed');
     }
   }
 

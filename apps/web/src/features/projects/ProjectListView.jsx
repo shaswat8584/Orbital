@@ -32,6 +32,8 @@ const PROJECT_STATUS_MAP = {
 export function ProjectListView({
   projects = [],
   loading = false,
+  error,
+  onRetry,
   teams = [],
   selectedTeamId = '',
   onSelectTeamId,
@@ -142,6 +144,19 @@ export function ProjectListView({
                 </TableCell>
               </TableRow>
             ))
+          ) : error ? (
+            <TableEmpty colSpan={7}>
+              <div className="flex items-center justify-center gap-3">
+                <span role="alert">{error}</span>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="rounded border border-border px-3 py-1 text-xs text-text-primary transition-colors duration-150 ease-out hover:bg-surface-hover"
+                >
+                  Retry
+                </button>
+              </div>
+            </TableEmpty>
           ) : filteredProjects.length === 0 ? (
             <TableEmpty colSpan={7}>
               <div className="flex flex-col items-center">

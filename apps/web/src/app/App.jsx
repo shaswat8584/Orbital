@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../features/workspace/WorkspaceContext.jsx';
@@ -67,16 +67,36 @@ function LegacySettingsRedirect({ fixedTab }) {
   return <Navigate to={`/${slug}/settings/${tab}${suffix}`} replace />;
 }
 
+function AuthRedirect({ fallback }) {
+  const location = useLocation();
+  const [target] = useState(() => {
+    let from = location.state?.from;
+    if (location.pathname === '/') {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('orbital_oauth_return'));
+        if (saved?.expires > Date.now()) from = saved.from;
+      } catch { /* Ignore unavailable storage or invalid saved values. */ }
+    }
+    if (typeof from !== 'string' || !/^\/[^/\\]/.test(from)) return fallback;
+    const url = new URL(from, window.location.origin);
+    if (url.origin !== window.location.origin || /^\/(login|register)?\/*$/i.test(url.pathname) ||
+        url.pathname.startsWith('//')) return fallback;
+    return url.pathname + url.search + url.hash;
+  });
+
+  useEffect(() => {
+    try { sessionStorage.removeItem('orbital_oauth_return'); } catch { /* Storage disabled. */ }
+  }, []);
+  return <Navigate to={target} replace />;
+}
+
 function MainApp() {
   const { user, loading: authLoading, logout } = useAuth();
-  const { workspaces, currentWorkspace, loading: wsLoading, fetchWorkspaces } = useWorkspace();
-  const { setCreateModalOpen } = useIssues();
+  const { workspaces, loading: wsLoading, workspaceError, fetchWorkspaces, currentWorkspace } = useWorkspace();
+
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [pendingInviteToken, setPendingInviteToken] = useState(() => {
     try {
       const params = new window.URLSearchParams(window.location.search);
@@ -109,16 +129,288 @@ function MainApp() {
     const match = location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
     const resolvedToken = match?.[1] || searchToken;
 
-    if (resolvedToken && resolvedToken !== pendingInviteToken) {
+    if (resolvedToken) {
       window.sessionStorage.setItem('orbital_pending_invite_token', resolvedToken);
       window.localStorage.setItem('orbital_pending_invite_token', resolvedToken);
       setPendingInviteToken(resolvedToken);
     }
-  }, [location.pathname, location.search, pendingInviteToken]);
+  }, [location.pathname, location.search]);
+  const [showCreate, setShowCreate] = useState(false);
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
   const [pendingInvites, setPendingInvites] = useState([]);
+  const [inviteError, setInviteError] = useState(null);
+  const [responding, setResponding] = useState(false);
+  const [inviteRetry, setInviteRetry] = useState(0);
   const [invitePreview, setInvitePreview] = useState(null);
 
+  // Load pending invites for authenticated user
+  useEffect(() => {
+    let active = true;
+    if (user && !pendingInviteToken) {
+      api
+        .get('/workspaces/invitations/my-pending')
+        .then((res) => {
+          if (!Array.isArray(res)) throw new Error('Invalid invitation list');
+          if (active) setPendingInvites(res);
+        })
+        .catch((err) => {
+          // If session expired on the server, reset auth state
+          if (!active) return;
+          if (err.status === 401) {
+            logout();
+          } else {
+            setInviteError('Could not load invitations. Check your connection and try again.');
+          }
+        });
+    } else {
+      setPendingInvites([]);
+      setInviteError(null);
+    }
+    return () => { active = false; };
+  }, [user, pendingInviteToken, logout, inviteRetry]);
+
+  // Load preview if unauthenticated and pendingInviteToken exists
+  useEffect(() => {
+    if (!user && pendingInviteToken) {
+      api
+        .get(`/workspaces/invitations/${pendingInviteToken}`)
+        .then((res) => setInvitePreview(res))
+        .catch(() => {});
+    }
+  }, [user, pendingInviteToken]);
+
+  const respondToInvite = async (inv, action) => {
+    if (responding) return;
+    setResponding(true);
+    setInviteError(null);
+    try {
+      const inviteId = inv.id || inv.membershipId;
+      if (action === 'accept' && inv.invitationToken) {
+        await api.post('/workspaces/invitations/accept', { token: inv.invitationToken });
+      } else {
+        await api.post(`/workspaces/invitations/pending/${inviteId}/${action}`);
+      }
+      setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
+      if (action === 'accept') {
+        const list = await fetchWorkspaces({ selectWorkspaceId: inv.workspace.id });
+        const joined = list?.find((workspace) => workspace.id === inv.workspace.id);
+        if (joined) navigate(`/${joined.slug}`);
+      }
+    } catch (err) {
+      setInviteError(`Could not ${action} the invitation to ${inv.workspace.name}. ${err.message || 'Try again.'}`);
+      if ([400, 404, 409, 410].includes(err.status)) {
+        setPendingInvites((prev) => prev.filter((item) => item !== inv));
+        setInviteRetry((count) => count + 1);
+      }
+    } finally {
+      setResponding(false);
+    }
+  };
+
+  const inviteFeedback = inviteError && (
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+      <span>{inviteError}</span>
+      <button
+        type="button"
+        onClick={() => {
+          setInviteError(null);
+          setInviteRetry((count) => count + 1);
+        }}
+        className="h-8 rounded-md border border-border px-3 font-medium transition-colors duration-150 ease-out hover:bg-surface-hover"
+      >
+        Reload invitations
+      </button>
+    </div>
+  );
+
+  if (authLoading || (user && wsLoading && workspaces.length === 0)) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
+        <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm">
+          <Orbit className="w-5 h-5" />
+        </div>
+        <div className="flex items-center gap-2 text-xs text-text-muted">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          <span>Loading Orbital workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Handle password recovery route before invite/onboarding redirects
+  if (location.pathname.replace(/\/+$/, '') === '/reset-password') {
+    return (
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <ResetPasswordView onComplete={() => navigate(user ? '/' : '/login')} />
+      </Suspense>
+    );
+  }
+
+  // Unauthenticated screen
+  if (!user) {
+    return (
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <Routes>
+        <Route
+          path="/register"
+          element={
+            <RegisterView
+              onSwitchToLogin={() => navigate('/login', { state: location.state })}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="/invite/:token"
+          element={
+            <LoginView
+              onSwitchToRegister={() => navigate('/register', { state: location.state })}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <LoginView
+              onSwitchToRegister={() => navigate('/register', { state: location.state })}
+              invitePreview={invitePreview}
+            />
+          }
+        />
+        <Route
+          path="*"
+          element={<Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />}
+        />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  // Authenticated user with direct pending invitation token (from URL or session)
+  if (pendingInviteToken) {
+    const finishInvitation = (workspace) => {
+      try {
+        window.sessionStorage.removeItem('orbital_pending_invite_token');
+        window.localStorage.removeItem('orbital_pending_invite_token');
+      } catch {
+        // The invite can still be closed when storage is restricted.
+      }
+      setPendingInviteToken(null);
+      navigate(workspace?.slug ? `/${workspace.slug}` : '/', { replace: true });
+    };
+    return (
+      <AcceptInviteView
+        key={pendingInviteToken}
+        token={pendingInviteToken}
+        onComplete={finishInvitation}
+        onDecline={() => finishInvitation()}
+      />
+    );
+  }
+
+  if (workspaceError) {
+    return (
+      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-sm">
+        <p>Could not load your workspaces. Check your connection and try again.</p>
+        <button type="button" onClick={() => fetchWorkspaces()}
+          className="rounded-md bg-accent px-4 py-2 font-medium text-background transition-colors duration-150 ease-out hover:bg-accent-hover">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  // Authenticated user with no workspace yet
+  if (workspaces.length === 0 && !skippedOnboarding) {
+    if (pendingInvites.length > 0 && !showCreate) {
+      const inv = pendingInvites[0];
+      return (
+        <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4">
+          <div className="w-full max-w-md bg-surface border border-border rounded-xl p-6 shadow-xl space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
+                <Building className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-medium text-text-primary">Workspace invitation</h1>
+                <p className="text-xs text-text-muted">You&apos;ve been invited to join {inv.workspace?.name}.</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-surface-hover border border-border text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-text-secondary">Workspace:</span>
+                <span className="font-medium text-text-primary">{inv.workspace?.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-text-secondary">Role:</span>
+                <span className="capitalize text-accent font-medium">{inv.role}</span>
+              </div>
+              {inv.inviter?.name && (
+                <div className="flex justify-between">
+                  <span className="text-text-secondary">Invited by:</span>
+                  <span className="text-text-primary">{inv.inviter.name}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2">
+              {inviteFeedback}
+              <button
+                type="button"
+                disabled={responding}
+                onClick={() => respondToInvite(inv, 'accept')}
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
+              >
+                Accept & Join {inv.workspace?.name}
+              </button>
+              <button
+                type="button"
+                disabled={responding}
+                onClick={() => setShowCreate(true)}
+                className="w-full h-8 rounded-md text-text-muted hover:text-text-primary text-xs hover:bg-surface-hover transition-colors"
+              >
+                Create a new workspace instead
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <>
+        {inviteFeedback}
+        <Suspense fallback={<RouteLoadingSpinner />}>
+          <WorkspaceOnboarding onSkip={() => setSkippedOnboarding(true)} />
+        </Suspense>
+      </>
+    );
+  }
+
+  return (
+    <TeamProvider key={currentWorkspace?.id}>
+      <IssueProvider routeTeamKey={matchPath('/:workspaceSlug/team/:teamKey/*', location.pathname)?.params.teamKey}>
+        <WorkspaceApp
+          pendingInvites={pendingInvites}
+          respondToInvite={respondToInvite}
+          responding={responding}
+          inviteFeedback={inviteFeedback}
+        />
+      </IssueProvider>
+    </TeamProvider>
+  );
+}
+
+// Keep workspace-specific data and overlays within the same lifecycle.
+function WorkspaceApp({ pendingInvites, respondToInvite, responding, inviteFeedback }) {
+  const { currentWorkspace, workspaces } = useWorkspace();
+  const { setCreateModalOpen } = useIssues();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   // Derive active section for sidebar highlighting from URL pathname
   const getActiveSectionFromPath = (pathname) => {
     if (pathname.includes('/my-issues')) return 'my-issues';
@@ -130,7 +422,12 @@ function MainApp() {
     return 'overview';
   };
 
-  const activeSection = getActiveSectionFromPath(location.pathname);
+  // Older workspaces may own slugs that are now reserved for legacy redirects.
+  const rootSlug = location.pathname.split('/')[1];
+  const isWorkspacePath = workspaces.some((workspace) => workspace.slug === rootSlug);
+  const activeSection = getActiveSectionFromPath(
+    isWorkspacePath ? location.pathname.slice(rootSlug.length + 1) : location.pathname
+  );
 
   // Unified navigation handler supporting modal triggers, route paths, and legacy keys
   const handleNavigate = (target) => {
@@ -173,35 +470,6 @@ function MainApp() {
     navigate(`/${wsSlug}/${target}`);
   };
 
-  // Load pending invites for authenticated user
-  useEffect(() => {
-    if (user && !pendingInviteToken) {
-      api
-        .get('/workspaces/invitations/my-pending')
-        .then((res) => {
-          if (Array.isArray(res)) {
-            setPendingInvites(res);
-          }
-        })
-        .catch((err) => {
-          // If session expired on the server, reset auth state
-          if (err.status === 401) {
-            logout();
-          }
-        });
-    }
-  }, [user, pendingInviteToken, logout]);
-
-  // Load preview if unauthenticated and pendingInviteToken exists
-  useEffect(() => {
-    if (!user && pendingInviteToken) {
-      api
-        .get(`/workspaces/invitations/${pendingInviteToken}`)
-        .then((res) => setInvitePreview(res))
-        .catch(() => {});
-    }
-  }, [user, pendingInviteToken]);
-
   // Load unread notifications count
   useEffect(() => {
     if (currentWorkspace?.id) {
@@ -216,183 +484,6 @@ function MainApp() {
     }
   }, [currentWorkspace?.id]);
 
-  const handleAcceptPendingInvite = async (inv) => {
-    try {
-      const inviteId = inv.id || inv.membershipId;
-      if (inv.invitationToken) {
-        await api.post('/workspaces/invitations/accept', { token: inv.invitationToken });
-      } else {
-        await api.post(`/workspaces/invitations/pending/${inviteId}/accept`);
-      }
-      setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
-      await fetchWorkspaces();
-    } catch (err) {
-      console.error('Failed to accept pending invite:', err);
-    }
-  };
-
-  const handleDeclinePendingInvite = async (inv) => {
-    try {
-      const inviteId = inv.id || inv.membershipId;
-      await api.post(`/workspaces/invitations/pending/${inviteId}/decline`);
-      setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
-    } catch (err) {
-      console.error('Failed to decline pending invite:', err);
-    }
-  };
-
-  if (authLoading || (user && wsLoading && workspaces.length === 0)) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm">
-          <Orbit className="w-5 h-5" />
-        </div>
-        <div className="flex items-center gap-2 text-xs text-text-muted">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          <span>Loading Orbital workspace...</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Handle password recovery route before invite/onboarding redirects
-  if (location.pathname.replace(/\/+$/, '') === '/reset-password') {
-    return (
-      <Suspense fallback={<RouteLoadingSpinner />}>
-        <ResetPasswordView onComplete={() => navigate(user ? '/' : '/login')} />
-      </Suspense>
-    );
-  }
-
-  // Unauthenticated screen
-  if (!user) {
-    return (
-      <Suspense fallback={<RouteLoadingSpinner />}>
-        <Routes>
-        <Route
-          path="/register"
-          element={
-            <RegisterView
-              onSwitchToLogin={() => navigate('/login')}
-              invitePreview={invitePreview}
-            />
-          }
-        />
-        <Route
-          path="/invite/:token"
-          element={
-            <LoginView
-              onSwitchToRegister={() => navigate('/register')}
-              invitePreview={invitePreview}
-            />
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            <LoginView
-              onSwitchToRegister={() => navigate('/register')}
-              invitePreview={invitePreview}
-            />
-          }
-        />
-        <Route
-          path="*"
-          element={<Navigate to="/login" replace state={{ from: location.pathname + location.search }} />}
-        />
-        </Routes>
-      </Suspense>
-    );
-  }
-
-  // Authenticated user with direct pending invitation token (from URL or session)
-  if (pendingInviteToken) {
-    return (
-      <AcceptInviteView
-        token={pendingInviteToken}
-        onComplete={() => {
-          try {
-            window.sessionStorage.removeItem('orbital_pending_invite_token');
-            window.localStorage.removeItem('orbital_pending_invite_token');
-            window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
-          } catch {
-            // ignore
-          }
-          setPendingInviteToken(null);
-          navigate('/');
-        }}
-        onDecline={() => {
-          try {
-            window.sessionStorage.removeItem('orbital_pending_invite_token');
-            window.localStorage.removeItem('orbital_pending_invite_token');
-            window.history.replaceState({}, '', window.location.pathname.startsWith('/invite') ? '/' : window.location.pathname);
-          } catch {
-            // ignore
-          }
-          setPendingInviteToken(null);
-          navigate('/');
-        }}
-      />
-    );
-  }
-
-  // Authenticated user with no workspace yet
-  if (workspaces.length === 0 && !skippedOnboarding) {
-    if (pendingInvites.length > 0) {
-      const inv = pendingInvites[0];
-      return (
-        <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4">
-          <div className="w-full max-w-md bg-surface border border-border rounded-xl p-6 shadow-xl space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
-                <Building className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-base font-medium text-text-primary">Workspace invitation</h1>
-                <p className="text-xs text-text-muted">You&apos;ve been invited to join {inv.workspace?.name}.</p>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-lg bg-surface-hover border border-border text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-text-secondary">Workspace:</span>
-                <span className="font-medium text-text-primary">{inv.workspace?.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-text-secondary">Role:</span>
-                <span className="capitalize text-accent font-medium">{inv.role}</span>
-              </div>
-              {inv.inviter?.name && (
-                <div className="flex justify-between">
-                  <span className="text-text-secondary">Invited by:</span>
-                  <span className="text-text-primary">{inv.inviter.name}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => handleAcceptPendingInvite(inv)}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
-              >
-                Accept & Join {inv.workspace?.name}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSkippedOnboarding(true)}
-                className="w-full h-8 rounded-md text-text-muted hover:text-text-primary text-xs hover:bg-surface-hover transition-colors"
-              >
-                Create a new workspace instead
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-    return <WorkspaceOnboarding onSkip={() => setSkippedOnboarding(true)} />;
-  }
-
   return (
     <>
       <AppShell
@@ -400,6 +491,7 @@ function MainApp() {
         unreadNotificationsCount={unreadCount}
         onNavigate={handleNavigate}
       >
+        {inviteFeedback}
         {pendingInvites.length > 0 && (
           <div className="mb-6 space-y-2">
             {pendingInvites.map((inv) => (
@@ -425,14 +517,16 @@ function MainApp() {
                 <div className="flex items-center gap-2 self-end sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => handleAcceptPendingInvite(inv)}
+                    disabled={responding}
+                    onClick={() => respondToInvite(inv, 'accept')}
                     className="h-7 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
                   >
                     Accept
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeclinePendingInvite(inv)}
+                    disabled={responding}
+                    onClick={() => respondToInvite(inv, 'decline')}
                     className="h-7 px-2.5 rounded-md text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover border border-border transition-colors"
                   >
                     Decline
@@ -445,16 +539,6 @@ function MainApp() {
 
         <Suspense fallback={<RouteLoadingSpinner />}>
           <Routes>
-            {/* Static legacy settings routes (must resolve before /:workspaceSlug) */}
-            <Route
-              path="/settings/profile"
-              element={<LegacySettingsRedirect fixedTab="profile" />}
-            />
-            <Route
-              path="/settings/members"
-              element={<LegacySettingsRedirect fixedTab="members" />}
-            />
-
             {/* Linear-Style Workspace & Team Nested Routes */}
           <Route path="/:workspaceSlug" element={<WorkspaceRouteSync />}>
             <Route index element={<WorkspaceOverviewView onNavigate={handleNavigate} />} />
@@ -491,7 +575,6 @@ function MainApp() {
             <Route path="team/:teamKey/projects" element={<ProjectsMainView />} />
             <Route path="team/:teamKey/projects/all" element={<ProjectsMainView />} />
             <Route path="team/:teamKey/projects/:projectId" element={<ProjectsMainView />} />
-            <Route path="team/:teamKey/overview" element={<TeamDetailView />} />
             <Route path="team/:teamKey/:tab" element={<TeamDetailView />} />
             <Route path="team/:teamKey" element={<TeamDetailView />} />
             <Route path="team/:teamKey/issue/:issueIdentifier" element={<IssuesMainView scope="team" />} />
@@ -500,19 +583,22 @@ function MainApp() {
           {/* Root and Auth Fallbacks */}
           <Route
             path="/"
-            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+            element={<AuthRedirect fallback={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} />}
           />
+          {!isWorkspacePath && <>
+          <Route path="/settings/profile" element={<LegacySettingsRedirect fixedTab="profile" />} />
+          <Route path="/settings/members" element={<LegacySettingsRedirect fixedTab="members" />} />
           <Route
             path="/overview"
             element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
           />
           <Route
             path="/login"
-            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+            element={<AuthRedirect fallback={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} />}
           />
           <Route
             path="/register"
-            element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
+            element={<AuthRedirect fallback={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} />}
           />
 
           {/* Backward-compatibility flat routes */}
@@ -548,6 +634,7 @@ function MainApp() {
             path="/profile"
             element={<Navigate to={`/${currentWorkspace?.slug || 'workspace'}/settings/profile`} replace />}
           />
+          </>}
           <Route
             path="*"
             element={<Navigate to={`/${currentWorkspace?.slug || workspaces[0]?.slug || 'workspace'}`} replace />}
@@ -580,9 +667,18 @@ function MainApp() {
             `/${currentWorkspace?.slug || 'workspace'}/issues/${issue.identifier || issue.id}`
           )
         }
-        onUnreadCountChange={(cnt) => setUnreadCount(cnt)}
+        onUnreadCountChange={setUnreadCount}
       />
     </>
+  );
+}
+
+function AccountWorkspaces() {
+  const { user } = useAuth();
+  return (
+    <WorkspaceProvider key={user?.id}>
+      <MainApp />
+    </WorkspaceProvider>
   );
 }
 
@@ -590,13 +686,7 @@ export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
-        <WorkspaceProvider>
-          <TeamProvider>
-            <IssueProvider>
-              <MainApp />
-            </IssueProvider>
-          </TeamProvider>
-        </WorkspaceProvider>
+        <AccountWorkspaces />
       </AuthProvider>
     </BrowserRouter>
   );

@@ -35,11 +35,24 @@ describe('WorkspaceCreateModal Dual-Mode Component', () => {
     expect(screen.getByRole('button', { name: 'Create workspace' })).toBeInTheDocument();
   });
 
-  it('submits workspace creation with name and slug', async () => {
-    mockCreateWorkspace.mockResolvedValueOnce({ id: 'ws1', name: 'Acme Corp' });
+  it('tracks typed names until the slug is edited manually', () => {
+    render(<WorkspaceCreateModal isOpen onClose={vi.fn()} />);
+    const name = screen.getByLabelText(/Workspace name/i);
+    const slug = screen.getByLabelText(/Workspace URL slug/i);
+    for (const char of 'Pinout') fireEvent.change(name, { target: { value: name.value + char } });
+    expect(slug).toHaveValue('pinout');
+    fireEvent.change(slug, { target: { value: 'custom-name' } });
+    fireEvent.change(name, { target: { value: 'Updated name' } });
+    expect(slug).toHaveValue('custom-name');
+  });
+
+  it('leaves automatic slug resolution to the server', async () => {
+    const created = { id: 'ws1', name: 'Acme Corp', slug: 'acme-corp' };
+    mockCreateWorkspace.mockResolvedValueOnce(created);
+    const onWorkspaceReady = vi.fn();
     const onClose = vi.fn();
 
-    render(<WorkspaceCreateModal isOpen={true} onClose={onClose} />);
+    render(<WorkspaceCreateModal isOpen onClose={onClose} onWorkspaceReady={onWorkspaceReady} />);
 
     fireEvent.change(screen.getByLabelText(/Workspace name/i), {
       target: { value: 'Acme Corp' },
@@ -50,8 +63,9 @@ describe('WorkspaceCreateModal Dual-Mode Component', () => {
     await waitFor(() => {
       expect(mockCreateWorkspace).toHaveBeenCalledWith({
         name: 'Acme Corp',
-        slug: 'acme-corp',
+        slug: undefined,
       });
+      expect(onWorkspaceReady).toHaveBeenCalledWith(created);
       expect(onClose).toHaveBeenCalled();
     });
   });
@@ -94,10 +108,12 @@ describe('WorkspaceCreateModal Dual-Mode Component', () => {
       inviter: { name: 'Neil A.' },
       role: 'member',
     });
-    api.post.mockResolvedValueOnce({ status: 'success' });
+    const workspace = { id: 'ws2', slug: 'apollo' };
+    api.post.mockResolvedValueOnce({ membership: { workspaceId: workspace.id, workspace } });
+    const onWorkspaceReady = vi.fn();
     const onClose = vi.fn();
 
-    render(<WorkspaceCreateModal isOpen={true} initialMode="join" onClose={onClose} />);
+    render(<WorkspaceCreateModal isOpen={true} initialMode="join" onClose={onClose} onWorkspaceReady={onWorkspaceReady} />);
 
     const input = screen.getByLabelText(/Invitation link or token/i);
     fireEvent.change(input, {
@@ -115,7 +131,8 @@ describe('WorkspaceCreateModal Dual-Mode Component', () => {
       expect(api.post).toHaveBeenCalledWith('/workspaces/invitations/accept', {
         token: '0123456789abcdef0123456789abcdef',
       });
-      expect(mockFetchWorkspaces).toHaveBeenCalled();
+      expect(mockFetchWorkspaces).toHaveBeenCalledWith({ selectWorkspaceId: workspace.id });
+      expect(onWorkspaceReady).toHaveBeenCalledWith(workspace);
     });
   });
 });

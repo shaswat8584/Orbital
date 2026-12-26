@@ -10,9 +10,10 @@ vi.mock('../auth/AuthContext.jsx', () => ({
   }),
 }));
 
+const fetchWorkspaces = vi.fn();
 vi.mock('./WorkspaceContext.jsx', () => ({
   useWorkspace: () => ({
-    fetchWorkspaces: vi.fn(),
+    fetchWorkspaces,
   }),
 }));
 
@@ -56,7 +57,10 @@ describe('AcceptInviteView Component', () => {
       role: 'member',
       email: 'teammate@example.com',
     });
-    api.post.mockResolvedValueOnce({ status: 'success' });
+    const workspace = { id: 'ws-2', slug: 'acme-rocketry' };
+    const joined = { ...workspace, membershipId: 'm-2', role: 'admin' };
+    api.post.mockResolvedValueOnce({ membership: { workspace, role: 'admin' } });
+    fetchWorkspaces.mockResolvedValueOnce([{ id: 'ws-1' }, joined]);
     const onComplete = vi.fn();
 
     render(<AcceptInviteView token="valid-token-123" onComplete={onComplete} onDecline={vi.fn()} />);
@@ -73,6 +77,8 @@ describe('AcceptInviteView Component', () => {
         token: 'valid-token-123',
       });
       expect(screen.getByText(/Invitation accepted\.? Redirecting/i)).toBeInTheDocument();
+      expect(fetchWorkspaces).toHaveBeenCalledWith({ selectWorkspaceId: workspace.id });
+      expect(onComplete).toHaveBeenCalledWith(joined);
     });
   });
 
@@ -95,25 +101,34 @@ describe('AcceptInviteView Component', () => {
     fireEvent.click(acceptBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Unable to accept invitation')).toBeInTheDocument();
+      expect(screen.getByText('Invitation error')).toBeInTheDocument();
       expect(screen.getByText(/Invalid or expired invitation token/i)).toBeInTheDocument();
     });
   });
 
-  it('triggers onDecline callback when clicking decline', async () => {
+  it('declines only the pending invite with the matching token', async () => {
     api.get.mockResolvedValueOnce({
       workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
     });
+    api.get.mockResolvedValueOnce([
+      { id: 'other', invitationToken: 'another-token' },
+      { id: 'target', invitationToken: 'token' },
+    ]);
+    api.post.mockResolvedValueOnce({ success: true });
     const onDecline = vi.fn();
     render(<AcceptInviteView token="token" onComplete={vi.fn()} onDecline={onDecline} />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Decline or do this later')).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByText('Decline invitation'));
+    await waitFor(() => expect(onDecline).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/workspaces/invitations/pending/target/decline');
+  });
 
-    const declineBtn = screen.getByText('Decline or do this later');
-    fireEvent.click(declineBtn);
-
+  it('leaves the invitation pending when deciding later', async () => {
+    api.get.mockResolvedValueOnce({ workspace: { name: 'Acme Rocketry' } });
+    const onDecline = vi.fn();
+    render(<AcceptInviteView token="token" onDecline={onDecline} />);
+    fireEvent.click(await screen.findByText('Decide later'));
     expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
   });
 });

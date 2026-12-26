@@ -141,7 +141,7 @@ export async function updateStatuses(req, res, next) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid statuses configuration',
+          message: parseResult.error.issues[0]?.message || 'Invalid statuses configuration',
           details: parseResult.error.issues,
         },
       });

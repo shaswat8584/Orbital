@@ -30,7 +30,7 @@ export function SnippetHeader({ className, children, ...props }) {
   );
 }
 
-export function SnippetCopyButton({ value, className, label = 'Copy', onCopy }) {
+export function SnippetCopyButton({ value, className, label = 'Copy', onCopy, onCopyError }) {
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef(null);
 
@@ -43,16 +43,16 @@ export function SnippetCopyButton({ value, className, label = 'Copy', onCopy }) 
   const handleCopy = async (e) => {
     e.stopPropagation();
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      }
-      setCopied(true);
-      onCopy?.(value);
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard API unavailable in restricted contexts
+      await navigator.clipboard.writeText(value);
+    } catch (error) {
+      setCopied(false);
+      onCopyError?.(error);
+      return;
     }
+    setCopied(true);
+    onCopy?.(value);
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = setTimeout(() => setCopied(false), 1800);
   };
 
   return (

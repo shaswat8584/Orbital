@@ -10,12 +10,13 @@ import {
   X,
   Tag,
 } from 'lucide-react';
-import { useIssues } from './IssueContext.jsx';
+import { issueTeamId, useIssues } from './IssueContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { Pill } from '../../components/kibo-ui/index.js';
+import { issueWorkflow } from './issueWorkflow.js';
 import { IssueListView } from './IssueListView.jsx';
 import { IssueBoardView } from './IssueBoardView.jsx';
 import { IssueCreateModal } from './IssueCreateModal.jsx';
@@ -29,8 +30,12 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { currentWorkspace, fetchWorkspaceLabels } = useWorkspace();
-  const { teams, currentTeam } = useTeam();
+  const { teams, currentTeam, loading: teamsLoading, error: teamsError, fetchTeams } = useTeam();
   const resolvedTeamParam = teamId || paramTeamId || teamKey;
+  const routeTeam = scope === 'team' && teams.find(
+    (t) => t.id === resolvedTeamParam || t.key?.toUpperCase() === resolvedTeamParam?.toUpperCase()
+  );
+  const unresolvedTeam = scope === 'team' && !routeTeam;
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [workspaceLabels, setWorkspaceLabels] = useState([]);
   const [deepLinkState, setDeepLinkState] = useState('idle'); // 'idle' | 'loading' | 'missing' | 'error'
@@ -39,6 +44,9 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   const {
     issues,
+    updateIssue,
+    loadError,
+    fetchIssues,
     viewMode,
     setViewMode,
     activeIssue,
@@ -63,6 +71,38 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     setLimit = () => {},
     pagination = { total: issues.length, page: 1, limit: 50, totalPages: 1 },
   } = useIssues();
+
+  const [creation, setCreation] = useState(null);
+  const [moveError, setMoveError] = useState('');
+  const selectedTeam = routeTeam || teams.find((team) => team.id === teamFilter)
+    || teams.find((team) => team.id === currentTeam?.id) || currentTeam || teams[0];
+  const { groups, statusesFor } = issueWorkflow(teams, selectedTeam, routeTeam || teamFilter, issues);
+
+  const changeStatus = async (issue, name) => {
+    setMoveError('');
+    const target = statusesFor(issue).find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (!target) {
+      setMoveError('This team does not use that status. Choose a status from its workflow.');
+      return;
+    }
+    if (target.name.toLowerCase() === issue.status?.toLowerCase()) return;
+    try {
+      await updateIssue(issue.id || issue._id, { status: target.name });
+    } catch {
+      setMoveError('Could not update the issue status. Try again.');
+    }
+  };
+
+  const handleDragEnd = ({ active, over }) => {
+    if (!active || !over) return;
+    const issue = issues.find((item) => (item.id || item._id) === active.id);
+    if (issue) return changeStatus(issue, String(over.id));
+  };
+
+  const onCreate = ({ teamId, name }) => {
+    setCreation({ teamId, status: name });
+    setCreateModalOpen(true);
+  };
 
   const loadLabels = useCallback(async (force = false) => {
     if (!currentWorkspace?.id) return;
@@ -89,7 +129,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   // Synchronize URL issueIdentifier with activeIssue
   useEffect(() => {
-    if (!issueIdentifier) {
+    if (!issueIdentifier || unresolvedTeam) {
       setDeepLinkState('idle');
       setDeepLinkError(null);
       if (activeIssue) {
@@ -99,6 +139,11 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     }
 
     const idUpper = issueIdentifier.toUpperCase();
+    if (activeIssue && routeTeam && issueTeamId(activeIssue) !== routeTeam.id) {
+      setActiveIssue(null);
+      setDeepLinkState('missing');
+      return;
+    }
     if (
       activeIssue?.identifier?.toUpperCase() === idUpper ||
       activeIssue?.id === issueIdentifier ||
@@ -116,7 +161,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         i._id === issueIdentifier
     );
 
-    if (found) {
+    if (found && (!routeTeam || issueTeamId(found) === routeTeam.id)) {
       setDeepLinkState('idle');
       setDeepLinkError(null);
       setActiveIssue(found);
@@ -139,7 +184,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       .then((res) => {
         if (cancelled) return;
         const issueData = res?.issue || res;
-        if (issueData) {
+        if (issueData && (!routeTeam || issueTeamId(issueData) === routeTeam.id)) {
           setDeepLinkState('idle');
           setActiveIssue(issueData);
         } else {
@@ -162,6 +207,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     };
   }, [
     issueIdentifier,
+    unresolvedTeam,
+    routeTeam?.id,
     issues,
     activeIssue,
     setActiveIssue,
@@ -171,22 +218,23 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   // Handle scope and team synchronization
   useEffect(() => {
-    if (scope === 'my-issues') {
-      if (user?.id) {
-        setAssigneeFilter((prev) => (prev !== user.id ? user.id : prev));
-      }
-    } else if (scope === 'all') {
-      setAssigneeFilter((prev) => (prev ? '' : prev));
-      setTeamFilter((prev) => (prev ? '' : prev));
-    } else if (resolvedTeamParam && teams && teams.length > 0) {
-      const normalized = String(resolvedTeamParam).toUpperCase();
-      const matched = teams.find(
-        (t) => t.key?.toUpperCase() === normalized || t.id === resolvedTeamParam
-      );
-      const targetTeamId = matched?.id || resolvedTeamParam;
-      setTeamFilter((prev) => (prev !== targetTeamId ? targetTeamId : prev));
-    }
-  }, [scope, user?.id, resolvedTeamParam, teams, setAssigneeFilter, setTeamFilter]);
+    setAssigneeFilter(scope === 'my-issues' ? user?.id || '' : '');
+    setTeamFilter(() => routeTeam?.id || '');
+  }, [scope, user?.id, routeTeam?.id, setAssigneeFilter, setTeamFilter]);
+
+  if (unresolvedTeam) {
+    if (teamsLoading) return <p role="status" className="p-4 text-xs text-text-muted">Loading team</p>;
+    return (
+      <div role="alert" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+        <span>{teamsError ? 'Could not load teams. Check your connection.' : 'Team not found in this workspace.'}</span>
+        <button type="button"
+          onClick={() => teamsError ? fetchTeams({ forceRefresh: true }) : navigate(`/${workspaceSlug || currentWorkspace.slug}/issues`)}
+          className="h-8 rounded-md border border-border px-3 transition-colors duration-150 ease-out hover:bg-surface-hover">
+          {teamsError ? 'Retry' : 'View all issues'}
+        </button>
+      </div>
+    );
+  }
 
   const hasActiveFilters =
     searchQuery ||
@@ -226,7 +274,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   const getPageTitle = () => {
     if (scope === 'my-issues') return 'My Issues';
-    if (scope === 'team' || teamFilter) {
+    if (routeTeam) return `${routeTeam.name} Issues`;
+    if (teamFilter) {
       const activeTeamObj = teams.find((t) => t.id === (teamId || teamFilter)) || currentTeam;
       return activeTeamObj ? `${activeTeamObj.name} Issues` : 'Team Issues';
     }
@@ -246,9 +295,9 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               <h1 className="text-lg font-medium tracking-tight text-text-primary">
                 {getPageTitle()}
               </h1>
-              <Pill className="font-mono text-[11px] tabular-nums text-text-muted">
+              {!loadError && <Pill className="font-mono text-[11px] tabular-nums text-text-muted">
                 {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
-              </Pill>
+              </Pill>}
             </div>
             <p className="text-xs text-text-muted">
               {scope === 'my-issues'
@@ -346,10 +395,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
             className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="">All statuses</option>
-            {(currentTeam?.statuses?.length > 0
-              ? currentTeam.statuses.map((s) => s.name)
-              : ['Backlog', 'Todo', 'In Progress', 'Done', 'Canceled']
-            ).map((name) => (
+            {groups.map(({ name }) => (
               <option key={name} value={name}>
                 {name}
               </option>
@@ -397,11 +443,12 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               q: searchQuery || undefined,
             }}
             onApplyView={({ filters }) => {
-              if (filters.priority !== undefined) setPriorityFilter(filters.priority || '');
-              if (filters.status !== undefined) setStatusFilter(filters.status || '');
-              if (filters.labelId !== undefined) setLabelFilter(filters.labelId || '');
-              if (filters.teamId !== undefined) setTeamFilter(filters.teamId || '');
-              if (filters.q !== undefined) setSearchQuery(filters.q || '');
+              setPriorityFilter(filters.priority || '');
+              setStatusFilter(filters.status || '');
+              setLabelFilter(filters.labelId || '');
+              setTeamFilter(routeTeam?.id || filters.teamId || '');
+              setSearchQuery(filters.q || '');
+              setPage(1);
             }}
           />
 
@@ -434,6 +481,8 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           </div>
         </div>
       </div>
+
+      {moveError && <p role="alert" className="px-4 py-2 text-xs text-danger">{moveError}</p>}
 
       {/* Main Content Area */}
       <div>
@@ -477,10 +526,18 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               </Link>
             </div>
           </div>
+        ) : loadError ? (
+          <div role="alert" className="flex items-center justify-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+            <span>{loadError}</span>
+            <button type="button" onClick={fetchIssues}
+              className="h-8 rounded-md border border-border px-3 transition-colors duration-150 ease-out hover:bg-surface-hover">
+              Retry
+            </button>
+          </div>
         ) : viewMode === 'list' ? (
-          <IssueListView />
+          <IssueListView groups={groups} handleDragEnd={handleDragEnd} onCreate={onCreate} />
         ) : (
-          <IssueBoardView />
+          <IssueBoardView groups={groups} statusesFor={statusesFor} handleDragEnd={handleDragEnd} changeStatus={changeStatus} onCreate={onCreate} />
         )}
       </div>
 
@@ -535,11 +592,15 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       {/* Modals */}
       <IssueCreateModal
         isOpen={createModalOpen}
-        defaultTeamId={teamId || teamFilter || currentTeam?.id}
-        onClose={() => setCreateModalOpen(false)}
+        defaultTeamId={creation?.teamId || selectedTeam?.id}
+        defaultStatus={creation?.status}
+        onClose={() => {
+          setCreation(null);
+          setCreateModalOpen(false);
+        }}
       />
 
-      {activeIssue && matchesRouteIssue && (
+      {activeIssue && matchesRouteIssue && (!routeTeam || issueTeamId(activeIssue) === routeTeam.id) && (
         <IssueDetailModal
           issue={activeIssue}
           issues={issues}

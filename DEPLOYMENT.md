@@ -79,8 +79,13 @@ npx prisma generate --schema=apps/api/prisma/schema.prisma
 
 # Push schema changes directly to Supabase
 npx prisma db push --schema=apps/api/prisma/schema.prisma
+npx prisma db execute --schema=apps/api/prisma/schema.prisma --file=apps/api/prisma/sql/pending-invitations.sql
 ```
 
+Run both steps before deploying the API. The schema adds GitHub comment receipts.
+The SQL script enforces one pending invitation per workspace and normalized email.
+It retains the latest-expiring pending link and marks older duplicates declined.
+Review duplicate invitations before rollout. The script is safe to rerun.
 
 ### Relational Integrity & Cascades
 
@@ -134,6 +139,7 @@ This setup uses zero-cost / low-cost production hosting with continuous delivery
 3. Ensure schema is in sync:
    ```bash
    npx prisma db push --schema=apps/api/prisma/schema.prisma
+   npx prisma db execute --schema=apps/api/prisma/schema.prisma --file=apps/api/prisma/sql/pending-invitations.sql
    ```
 
 ---

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, renderHook } from '@testing-library/react';
 import { IssueProvider, useIssues } from './IssueContext.jsx';
 import { api } from '../../lib/apiClient.js';
 
@@ -48,6 +48,24 @@ describe('IssueContext stale request guard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+  });
+
+  it('serializes saves per issue and continues after a rejection', async () => {
+    api.get.mockResolvedValueOnce([]);
+    let rejectFirst;
+    api.patch.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }))
+      .mockResolvedValue({ id: 'a' });
+    const { result } = renderHook(useIssues, { wrapper: IssueProvider });
+    await act(async () => {
+      const first = result.current.updateIssue('a', { title: 'First' });
+      const second = result.current.updateIssue('a', { title: 'Second' });
+      await result.current.updateIssue('b', { title: 'Independent' });
+      expect(api.patch).toHaveBeenCalledTimes(2);
+      rejectFirst(new Error('Offline'));
+      await expect(first).rejects.toThrow('Offline');
+      await second;
+      expect(api.patch).toHaveBeenLastCalledWith('/issues/a', { title: 'Second' });
+    });
   });
 
   it('ignores an older slower response that resolves after a newer request', async () => {

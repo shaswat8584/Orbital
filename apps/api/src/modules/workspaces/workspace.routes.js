@@ -79,6 +79,14 @@ router.post(
   workspaceController.resendInvitation
 );
 
+router.delete(
+  '/:workspaceId/invitations/:invitationId',
+  requireAuth,
+  requireWorkspaceMember,
+  requireWorkspaceRole(['owner', 'admin']),
+  workspaceController.revokeInvitation
+);
+
 router.patch(
   '/:workspaceId/members/:membershipId',
   requireAuth,

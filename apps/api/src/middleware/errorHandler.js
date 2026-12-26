@@ -24,6 +24,16 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  if (err.code === 'P2034') {
+    return res.status(409).json({
+      error: {
+        code: 'WRITE_CONFLICT',
+        message: 'Another change was saved at the same time. Refresh and try again.',
+        details: [],
+      },
+    });
+  }
+
   if (err.code === 'P2002') {
     return res.status(409).json({
       error: {

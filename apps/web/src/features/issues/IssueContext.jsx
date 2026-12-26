@@ -4,20 +4,31 @@ import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 
 const IssueContext = createContext(null);
-const EMPTY_TEAMS = [];
+const EMPTY_LIST = [];
 
-export function IssueProvider({ children }) {
+export function issueTeamId(issue) {
+  return issue?.teamId?.id || issue?.teamId?._id || issue?.teamId || issue?.team?.id;
+}
+
+export function IssueProvider({ children, routeTeamKey }) {
   const { currentWorkspace } = useWorkspace();
-  const { teams = EMPTY_TEAMS, currentTeam } = useTeam();
+  const { teams = EMPTY_LIST, currentTeam } = useTeam();
 
-  const [issues, setIssues] = useState([]);
+  const [rows, setIssues] = useState([]);
+  const [loadedTeam, setLoadedTeam] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'board'
   const [activeIssue, setActiveIssue] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   // Filters
-  const [teamFilter, setTeamFilter] = useState('');
+  const [selectedTeam, setTeamFilter] = useState('');
+  const teamFilter = routeTeamKey
+    ? teams.find((t) => t.id === routeTeamKey || t.key?.toUpperCase() === routeTeamKey.toUpperCase())?.id || ''
+    : selectedTeam;
+  const waitingForTeam = Boolean(routeTeamKey && !teamFilter);
+  const issues = loadedTeam === teamFilter ? rows : EMPTY_LIST;
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -73,7 +84,8 @@ export function IssueProvider({ children }) {
 
   const fetchIssues = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-    if (!currentWorkspace?.id) {
+    setLoadError(null);
+    if (!currentWorkspace?.id || waitingForTeam) {
       setIssues([]);
       setPagination({ total: 0, page: 1, limit, totalPages: 1 });
       setLoading(false);
@@ -82,12 +94,11 @@ export function IssueProvider({ children }) {
 
     setLoading(true);
     try {
-      const validTeamFilter =
-        teamFilter && teams.some((t) => t.id === teamFilter)
-          ? teamFilter
-          : '';
-      const endpoint = validTeamFilter
-        ? `/teams/${validTeamFilter}/issues`
+      if (teamFilter && !teams.some((t) => t.id === teamFilter)) {
+        throw new Error('Team unavailable');
+      }
+      const endpoint = teamFilter
+        ? `/teams/${teamFilter}/issues`
         : `/workspaces/${currentWorkspace.id}/issues`;
 
       const params = new window.URLSearchParams();
@@ -102,7 +113,12 @@ export function IssueProvider({ children }) {
       const url = `${endpoint}?${params.toString()}`;
       const res = await api.get(url);
       if (requestId !== requestIdRef.current) return;
-      const list = Array.isArray(res) ? res : res?.data || [];
+      const list = Array.isArray(res) ? res : res?.data;
+      if (!Array.isArray(list)) throw new Error('Invalid issue list');
+      if (teamFilter && list.some((issue) => issueTeamId(issue) !== teamFilter)) {
+        throw new Error('Unexpected team in issue list');
+      }
+      setLoadedTeam(teamFilter);
       setIssues(list);
       setPagination(
         res?.pagination || {
@@ -112,16 +128,17 @@ export function IssueProvider({ children }) {
           totalPages: Math.max(1, Math.ceil(list.length / limit)),
         }
       );
-    } catch (err) {
+    } catch {
       if (requestId !== requestIdRef.current) return;
-      console.error('Failed to fetch issues:', err);
+      setLoadError('Could not load issues. Check your connection and try again.');
       setIssues([]);
+      setPagination({ total: 0, page, limit, totalPages: 1 });
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false);
       }
     }
-  }, [currentWorkspace?.id, teams, teamFilter, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter, page, limit]);
+  }, [currentWorkspace?.id, teams, teamFilter, waitingForTeam, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter, page, limit]);
 
   useEffect(() => {
     fetchIssues();
@@ -133,16 +150,28 @@ export function IssueProvider({ children }) {
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
     const newIssue = res?.issue || res?.data?.issue || res;
-    setIssues((prev) => [newIssue, ...prev]);
+    if (!teamFilter || targetTeamId === teamFilter) setIssues((prev) => [newIssue, ...prev]);
     return newIssue;
   }, [teamFilter, currentTeam?.id]);
 
+  const pendingUpdates = useRef(new Map());
   const updateIssue = useCallback(async (issueId, updates) => {
-    const res = await api.patch(`/issues/${issueId}`, updates);
-    const updated = res?.issue || res?.data?.issue || res;
-    setIssues((prev) => prev.map((i) => ((i.id || i._id) === issueId ? updated : i)));
-    setActiveIssue((prev) => ((prev?.id || prev?._id) === issueId ? updated : prev));
-    return updated;
+    // Each PATCH returns a full issue. Serialize writes only within that issue.
+    const previous = pendingUpdates.current.get(issueId);
+    const save = async () => {
+      const res = await api.patch(`/issues/${issueId}`, updates);
+      const updated = res?.issue || res?.data?.issue || res;
+      setIssues((prev) => prev.map((i) => ((i.id || i._id) === issueId ? updated : i)));
+      setActiveIssue((prev) => ((prev?.id || prev?._id) === issueId ? updated : prev));
+      return updated;
+    };
+    const request = previous ? previous.then(save, save) : save();
+    pendingUpdates.current.set(issueId, request);
+    try {
+      return await request;
+    } finally {
+      if (pendingUpdates.current.get(issueId) === request) pendingUpdates.current.delete(issueId);
+    }
   }, []);
 
   const deleteIssue = useCallback(async (issueId) => {
@@ -154,6 +183,7 @@ export function IssueProvider({ children }) {
   const value = useMemo(() => ({
     issues,
     loading,
+    loadError,
     viewMode,
     setViewMode,
     activeIssue,
@@ -184,6 +214,7 @@ export function IssueProvider({ children }) {
   }), [
     issues,
     loading,
+    loadError,
     viewMode,
     activeIssue,
     createModalOpen,

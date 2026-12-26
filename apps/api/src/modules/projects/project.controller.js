@@ -116,7 +116,7 @@ export async function getProjectIssues(req, res, next) {
 
     res.status(200).json({
       status: 'success',
-      data: result.issues,
+      data: result.data,
       pagination: result.pagination,
     });
   } catch (error) {

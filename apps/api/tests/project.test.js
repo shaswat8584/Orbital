@@ -201,6 +201,13 @@ describe('Project Management & Progress Calculation', () => {
     expect(stats.progressPercentage).toBe(33);
   });
 
+  it('returns the requested page of linked issue rows alongside the project totals', async () => {
+    const res = await memberAgent.get(`/api/v1/projects/${testProject.id}/issues?page=2&limit=2`).expect(200);
+    expect(res.body.pagination).toMatchObject({ page: 2, totalPages: 2, total: 3 });
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].projectId.id).toBe(testProject.id);
+  });
+
   it('updates project status and records completedAt on completion', async () => {
     const res = await memberAgent
       .patch(`/api/v1/projects/${testProject.id}`)

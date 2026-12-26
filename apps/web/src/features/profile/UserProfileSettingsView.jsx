@@ -1,10 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { User, Moon, Sun, Monitor, Loader2, Check, Github, Unlink } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import supabase from '../../lib/supabaseClient.js';
 import { applyTheme } from '../../lib/utils.js';
 import { Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
+
+const GITHUB_LINK_KEY = 'orbital-github-profile-link';
+
+async function getGithubProfile() {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  const identity = data?.user?.identities?.find((item) => item.provider === 'github');
+  if (!identity) return null;
+
+  const details = identity.identity_data || {};
+  const username = details.user_name || details.preferred_username;
+  if (!username) throw new Error('GitHub did not return a username. Enter your GitHub username to link it.');
+  return {
+    githubId: String(details.provider_id || identity.id),
+    githubUsername: username,
+    githubAvatar: details.avatar_url || null,
+  };
+}
 
 export function UserProfileSettingsView() {
   const { user, updateProfile, checkAuth } = useAuth();
@@ -17,40 +36,42 @@ export function UserProfileSettingsView() {
   const [ghLoading, setGhLoading] = useState(false);
   const [ghError, setGhError] = useState(null);
   const [ghUsernameInput, setGhUsernameInput] = useState('');
-  const ghSyncedRef = useRef(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const previewOrigin = useRef(null);
 
-  // Sync linked GitHub identity once after OAuth redirect return
+  // Consume only the callback initiated by this account in this tab.
   useEffect(() => {
-    if (!user || user.githubUsername || ghSyncedRef.current || !supabase?.auth?.getUser) {
+    if (!user?.id || searchParams.get('githubProfile') !== 'link') return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('githubProfile');
+    setSearchParams(next, { replace: true });
+
+    try {
+      if (sessionStorage.getItem(GITHUB_LINK_KEY) !== user.id) return;
+      sessionStorage.removeItem(GITHUB_LINK_KEY);
+    } catch {
+      setGhError('Allow session storage and try linking GitHub again.');
       return;
     }
-    let cancelled = false;
-    supabase.auth
-      .getUser()
-      .then(async ({ data }) => {
-        if (cancelled || ghSyncedRef.current) return;
-        const identity = data?.user?.identities?.find((id) => id.provider === 'github');
-        const idData = identity?.identity_data || {};
-        const username =
-          idData.user_name ||
-          idData.preferred_username ||
-          data?.user?.user_metadata?.user_name;
-        if (!username) return;
-        ghSyncedRef.current = true;
-        await api.post('/integrations/github/profile', {
-          githubId: String(idData.provider_id || identity?.id || data.user.id),
-          githubUsername: username,
-          githubAvatar: idData.avatar_url || data?.user?.user_metadata?.avatar_url || null,
-        });
-        await checkAuth?.();
+    if (user.githubUsername) return;
+
+    setGhLoading(true);
+    getGithubProfile()
+      .then(async (profile) => {
+        if (!profile) throw new Error('GitHub authorization was incomplete. Try linking again.');
+        await api.post('/integrations/github/profile', profile);
+        await checkAuth();
       })
-      .catch(() => {
-        // Ignore when offline or no GitHub identity is linked
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id, user?.githubUsername, checkAuth]);
+      .catch((err) => setGhError(err.message || 'GitHub linking failed. Try again.'))
+      .finally(() => setGhLoading(false));
+  }, [user?.id, user?.githubUsername, checkAuth, searchParams, setSearchParams]);
+
+  useEffect(() => () => {
+    if (previewOrigin.current) {
+      applyTheme(previewOrigin.current);
+      previewOrigin.current = null;
+    }
+  }, [user?.id]);
 
   // Sync state whenever user profile loads or changes user
   useEffect(() => {
@@ -75,24 +96,36 @@ export function UserProfileSettingsView() {
         avatarUrl: avatarUrl.trim() || null,
         preferences: { theme },
       });
+      previewOrigin.current = null;
+      try {
+        localStorage.setItem('orbital-theme', theme);
+      } catch {
+        // The server has already saved the preference.
+      }
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
-      setError(err.message || 'Failed to update profile');
+      if (previewOrigin.current) {
+        applyTheme(previewOrigin.current);
+        previewOrigin.current = null;
+        setTheme(user.preferences?.theme || 'dark');
+      }
+      setError(err.message || 'Could not save the profile. Try again.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleSelectTheme = (selectedTheme) => {
+    previewOrigin.current ??= document.documentElement.dataset.theme || user.preferences?.theme || 'dark';
     setTheme(selectedTheme);
     applyTheme(selectedTheme);
-    localStorage.setItem('orbital-theme', selectedTheme);
   };
 
   const handleLinkGithub = async () => {
     setGhLoading(true);
     setGhError(null);
+    let linkingIdentity = false;
     try {
       const handle = ghUsernameInput.trim().replace(/^@/, '');
       if (handle) {
@@ -104,22 +137,25 @@ export function UserProfileSettingsView() {
         return;
       }
 
-      if (supabase?.auth?.linkIdentity) {
-        const { data, error: linkError } = await supabase.auth.linkIdentity({
-          provider: 'github',
-        });
-        if (linkError) throw linkError;
-        if (data?.user?.user_metadata?.user_name) {
-          await api.post('/integrations/github/profile', {
-            githubId: String(data.user.user_metadata.provider_id || data.user.id),
-            githubUsername: data.user.user_metadata.user_name,
-            githubAvatar: data.user.user_metadata.avatar_url || null,
-          });
-          await checkAuth?.();
-        }
+      const profile = await getGithubProfile();
+      if (profile) {
+        await api.post('/integrations/github/profile', profile);
+        await checkAuth();
+        return;
       }
+
+      const callback = new URL(window.location.href);
+      callback.searchParams.set('githubProfile', 'link');
+      sessionStorage.setItem(GITHUB_LINK_KEY, user.id);
+      linkingIdentity = true;
+      const { error: linkError } = await supabase.auth.linkIdentity({
+        provider: 'github',
+        options: { redirectTo: callback.href },
+      });
+      if (linkError) throw linkError;
     } catch (err) {
-      setGhError(err.message || 'Failed to link GitHub account.');
+      if (linkingIdentity) sessionStorage.removeItem(GITHUB_LINK_KEY);
+      setGhError(err.message || 'GitHub linking failed. Try again.');
     } finally {
       setGhLoading(false);
     }
@@ -253,6 +289,7 @@ export function UserProfileSettingsView() {
             <div className="grid grid-cols-3 gap-3">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => handleSelectTheme('dark')}
                 className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'dark'
@@ -272,6 +309,7 @@ export function UserProfileSettingsView() {
 
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => handleSelectTheme('light')}
                 className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'light'
@@ -291,6 +329,7 @@ export function UserProfileSettingsView() {
 
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => handleSelectTheme('system')}
                 className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
                   theme === 'system'

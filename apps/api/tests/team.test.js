@@ -181,6 +181,20 @@ describe('Team & Workflow Status Management', () => {
     expect(res.body.data.team.statuses[0].name).toBe('Icebox');
   });
 
+  it('keeps linked issues visible under a renamed workflow status', async () => {
+    const path = `/api/v1/teams/${createdTeamId}`;
+    const { body: { data: { issue } } } = await ownerAgent.post(`${path}/issues`)
+      .send({ title: 'Test workflow rename', status: 'Ready' }).expect(201);
+    const statuses = await prisma.teamStatus.findMany({ where: { teamId: createdTeamId } });
+    const ready = statuses.find((status) => status.name === 'Ready');
+    ready.name = 'Queued';
+    await ownerAgent.patch(`${path}/statuses`).send({ statuses }).expect(200);
+    const res = await ownerAgent.get(`${path}/issues?status=Queued`).expect(200);
+    expect(res.body.data).toContainEqual(expect.objectContaining({
+      id: issue.id, statusId: ready.id, status: 'Queued', statusCategory: 'unstarted',
+    }));
+  });
+
   it('rejects status update that omits required status categories', async () => {
     const invalidStatuses = [
       { name: 'Backlog', category: 'backlog', position: 0 },

@@ -5,13 +5,14 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { extractInviteToken } from '../../lib/inviteUtils.js';
 
-export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }) {
+export function WorkspaceCreateModal({ isOpen, onClose, onWorkspaceReady, initialMode = 'create' }) {
   const { createWorkspace, fetchWorkspaces } = useWorkspace();
   const [mode, setMode] = useState(initialMode); // 'create' | 'join'
   
   // Create mode state
   const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
+  const [customSlug, setCustomSlug] = useState(null);
+  const slug = customSlug ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState(null);
 
@@ -37,7 +38,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
     if (isOpen) {
       setMode(initialMode || 'create');
       setName('');
-      setSlug('');
+      setCustomSlug(null);
       setCreateError(null);
       setInviteInput('');
       setPreview(null);
@@ -98,12 +99,13 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
 
     setCreateLoading(true);
     try {
-      await createWorkspace({
+      const created = await createWorkspace({
         name: name.trim(),
-        slug: slug.trim() || undefined,
+        slug: customSlug || undefined,
       });
       setName('');
-      setSlug('');
+      setCustomSlug(null);
+      onWorkspaceReady?.(created);
       onClose();
     } catch (err) {
       setCreateError(err.message || 'Failed to create workspace');
@@ -124,12 +126,11 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
 
     setJoinLoading(true);
     try {
-      await api.post('/workspaces/invitations/accept', { token });
+      const { membership } = await api.post('/workspaces/invitations/accept', { token });
       setJoinSuccess(true);
-      await fetchWorkspaces();
-      setTimeout(() => {
-        onClose();
-      }, 1000);
+      await fetchWorkspaces({ selectWorkspaceId: membership?.workspaceId });
+      onWorkspaceReady?.(membership?.workspace);
+      onClose();
     } catch (err) {
       setJoinError(err.message || 'Failed to join workspace. Link may be invalid or expired.');
     } finally {
@@ -203,12 +204,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (!slug || slug === name.toLowerCase().replace(/\s+/g, '-').slice(0, -1)) {
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'));
-                    }
-                  }}
+                  onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Acme Corp"
                   className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                 />
@@ -229,7 +225,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, initialMode = 'create' }
                     id="ws-slug"
                     type="text"
                     value={slug}
-                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                    onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                     placeholder="acme-corp"
                     className="w-full h-9 px-3 rounded-r-md bg-background border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors font-mono"
                   />

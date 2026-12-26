@@ -1,4 +1,5 @@
 import prisma from '../../database/prisma.js';
+import { runTransaction } from '../../database/transaction.js';
 import { serialize } from '../../database/utils.js';
 
 export async function calculateProjectStats(projectId) {
@@ -159,7 +160,7 @@ export async function listProjects({ workspaceId, query = {} }) {
   const [projects, total] = await Promise.all([
     prisma.project.findMany({
       where,
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       skip,
       take: limit,
       include: {
@@ -235,7 +236,16 @@ export async function listProjects({ workspaceId, query = {} }) {
 }
 
 export async function updateProject({ projectId, workspaceId, updates }) {
-  const project = await prisma.project.findFirst({
+  const updated = await runTransaction(
+    (tx) => updateProjectRecord(tx, projectId, workspaceId, updates),
+    { isolationLevel: 'Serializable' }
+  );
+  const stats = await calculateProjectStats(updated.id);
+  return { ...formatProject(updated), stats };
+}
+
+async function updateProjectRecord(tx, projectId, workspaceId, updates) {
+  const project = await tx.project.findFirst({
     where: { id: projectId, workspaceId },
   });
 
@@ -249,7 +259,7 @@ export async function updateProject({ projectId, workspaceId, updates }) {
   const data = {};
 
   if (updates.teamId && updates.teamId !== project.teamId) {
-    const team = await prisma.team.findFirst({
+    const team = await tx.team.findFirst({
       where: { id: updates.teamId, workspaceId },
     });
     if (!team) {
@@ -258,25 +268,36 @@ export async function updateProject({ projectId, workspaceId, updates }) {
       error.code = 'INVALID_TEAM';
       throw error;
     }
+    const incompatibleIssue = await tx.issue.findFirst({
+      where: { projectId, teamId: { not: updates.teamId } },
+      select: { id: true },
+    });
+    if (incompatibleIssue) {
+      const error = new Error('Unlink issues from other teams before moving this project.');
+      error.statusCode = 409;
+      error.code = 'PROJECT_TEAM_MISMATCH';
+      throw error;
+    }
     data.teamId = updates.teamId;
   }
 
-  if (updates.name && updates.name.trim() !== project.name) {
-    const existing = await prisma.project.findFirst({
+  const name = updates.name?.trim() ?? project.name;
+  if (data.teamId || name !== project.name) {
+    const existing = await tx.project.findFirst({
       where: {
         id: { not: project.id },
         workspaceId,
         teamId: data.teamId || project.teamId,
-        name: { equals: updates.name.trim(), mode: 'insensitive' },
+        name: { equals: name, mode: 'insensitive' },
       },
     });
     if (existing) {
-      const error = new Error(`A project named '${updates.name}' already exists in this team`);
+      const error = new Error(`A project named '${name}' already exists in this team`);
       error.statusCode = 409;
       error.code = 'DUPLICATE_PROJECT_NAME';
       throw error;
     }
-    data.name = updates.name.trim();
+    if (name !== project.name) data.name = name;
   }
 
   if (updates.description !== undefined) {
@@ -287,7 +308,7 @@ export async function updateProject({ projectId, workspaceId, updates }) {
     if (updates.ownerId === null) {
       data.ownerId = null;
     } else {
-      const membership = await prisma.workspaceMembership.findUnique({
+      const membership = await tx.workspaceMembership.findUnique({
         where: {
           workspaceId_userId: {
             workspaceId,
@@ -318,7 +339,7 @@ export async function updateProject({ projectId, workspaceId, updates }) {
     data.targetDate = updates.targetDate ? new Date(updates.targetDate) : null;
   }
 
-  const updated = await prisma.project.update({
+  return tx.project.update({
     where: { id: projectId },
     data,
     include: {
@@ -327,13 +348,6 @@ export async function updateProject({ projectId, workspaceId, updates }) {
       createdBy: { select: { id: true, name: true, email: true, avatarUrl: true } },
     },
   });
-
-  const stats = await calculateProjectStats(updated.id);
-
-  return {
-    ...formatProject(updated),
-    stats,
-  };
 }
 
 export async function deleteProject(projectId, workspaceId) {

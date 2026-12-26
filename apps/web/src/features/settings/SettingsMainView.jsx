@@ -96,10 +96,10 @@ export function SettingsMainView({ initialTab }) {
         {activeTab === 'members' && <WorkspaceMembersView />}
         {activeTab === 'api-keys' && <ApiKeysSettingsView />}
         {activeTab === 'integrations' && (
-          workspaceSlug && currentWorkspace?.slug && currentWorkspace.slug !== workspaceSlug ? (
+          !currentWorkspace?.id || (workspaceSlug && currentWorkspace.slug !== workspaceSlug) ? (
             <div className="py-12 text-center text-xs text-text-muted">Loading workspace</div>
           ) : (
-            <GithubIntegrationsSettings key={currentWorkspace?.id || 'none'} />
+            <GithubIntegrationsSettings key={currentWorkspace.id} />
           )
         )}
       </div>

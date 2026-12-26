@@ -7,8 +7,8 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function AcceptInviteView({ token, onComplete, onDecline }) {
   const { user } = useAuth();
-  const { fetchWorkspaces, selectWorkspace } = useWorkspace();
-  const [loading, setLoading] = useState(false);
+  const { fetchWorkspaces } = useWorkspace();
+  const [pendingAction, setPendingAction] = useState(null);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -49,24 +49,37 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
 
   const handleAccept = async () => {
     if (!token) return;
-    setLoading(true);
+    setPendingAction('accept');
     setError(null);
 
     try {
       const res = await api.post('/workspaces/invitations/accept', { token });
       setSuccess(true);
-      await fetchWorkspaces();
-      const acceptedWs = res?.membership?.workspace || res?.workspace || preview?.workspace;
-      if (acceptedWs && selectWorkspace) {
-        selectWorkspace(acceptedWs);
-      }
-      setTimeout(() => {
-        if (onComplete) onComplete();
-      }, 1000);
+      const workspace = res?.membership?.workspace || res?.workspace || preview?.workspace;
+      const workspaces = await fetchWorkspaces({ selectWorkspaceId: workspace.id });
+      onComplete?.(workspaces?.find((ws) => ws.id === workspace.id) || workspace);
     } catch (err) {
       setError(err.message || 'Invalid or expired invitation token.');
     } finally {
-      setLoading(false);
+      setPendingAction(null);
+    }
+  };
+
+  const handleDecline = async () => {
+    setPendingAction('decline');
+    setError(null);
+    try {
+      // ponytail: the existing pending list maps direct invite tokens to decline IDs.
+      const invitations = await api.get('/workspaces/invitations/my-pending');
+      const invite = invitations.find((item) => item.invitationToken === token);
+      const id = invite?.id || invite?.membershipId;
+      if (!id) throw new Error('This invitation is no longer pending. Check your latest invite link.');
+      await api.post(`/workspaces/invitations/pending/${id}/decline`);
+      onDecline();
+    } catch (err) {
+      setError(err.message || 'Could not decline the invitation. Try again.');
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -109,7 +122,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-xs text-danger flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold">Unable to accept invitation</p>
+                    <p className="font-semibold">Invitation error</p>
                     <p className="text-[11px] opacity-90 mt-0.5">{error}</p>
                   </div>
                 </div>
@@ -165,7 +178,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
 
                   {isEmailMismatch && (
                     <div className="p-2.5 rounded-md bg-warning/10 border border-warning/20 text-[11px] text-warning">
-                      Note: This invitation was addressed to <strong>{preview.email}</strong>, but you are currently signed in as <strong>{user?.email}</strong>. Accepting will link this workspace to your active account.
+                      Sign in as <strong>{preview.email}</strong> to respond to this invitation.
                     </div>
                   )}
 
@@ -173,10 +186,10 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                     <button
                       type="button"
                       onClick={handleAccept}
-                      disabled={loading || Boolean(error && !preview)}
+                      disabled={Boolean(pendingAction) || !preview || isEmailMismatch}
                       className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
                     >
-                      {loading ? (
+                      {pendingAction === 'accept' ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           <span>Accepting invitation...</span>
@@ -189,13 +202,23 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                       )}
                     </button>
 
+                    {preview && !isEmailMismatch && (
+                      <button
+                        type="button"
+                        onClick={handleDecline}
+                        disabled={Boolean(pendingAction)}
+                        className="w-full h-8 rounded-md text-text-secondary hover:bg-surface-hover text-xs transition-colors disabled:opacity-50"
+                      >
+                        {pendingAction === 'decline' ? 'Declining invitation…' : 'Decline invitation'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={onDecline}
-                      disabled={loading}
+                      disabled={Boolean(pendingAction)}
                       className="w-full h-8 rounded-md bg-transparent hover:bg-surface-hover text-text-muted hover:text-text-secondary text-xs transition-colors"
                     >
-                      Decline or do this later
+                      Decide later
                     </button>
                   </div>
                 </>

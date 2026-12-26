@@ -10,9 +10,10 @@ import { useTeam } from '../teams/TeamContext.jsx';
 export function WorkspaceRouteSync() {
   const { workspaceSlug, teamKey, teamId } = useParams();
   const { workspaces, currentWorkspace, selectWorkspace, loading: wsLoading } = useWorkspace();
-  const { teams, currentTeam, selectTeam } = useTeam();
+  const { teams, teamsReady, currentTeam, selectTeam } = useTeam();
 
-  const resolvedTeamKey = teamKey || teamId;
+  const workspaceReady = currentWorkspace?.slug === workspaceSlug;
+  const resolvedTeamKey = workspaceReady && teamsReady ? teamKey || teamId : null;
 
   // 1. Sync workspace from :workspaceSlug
   useEffect(() => {
@@ -53,7 +54,8 @@ export function WorkspaceRouteSync() {
     }
   }
 
-  return <Outlet />;
+  if (workspaces.length && !workspaceReady) return null;
+  return <Outlet key={currentWorkspace?.id} />;
 }
 
 export default WorkspaceRouteSync;

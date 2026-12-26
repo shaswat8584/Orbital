@@ -1,8 +1,7 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Plus, User as UserIcon, Loader2, FolderKanban } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
-import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import {
@@ -17,32 +16,15 @@ import {
   AvatarStack,
 } from '../../components/kibo-ui/index.js';
 
-const DEFAULT_COLUMNS = [
-  { name: 'Backlog', category: 'backlog', color: '#6E7681' },
-  { name: 'Todo', category: 'unstarted', color: '#E3B341' },
-  { name: 'In Progress', category: 'started', color: '#F0883E' },
-  { name: 'Done', category: 'completed', color: '#3FB950' },
-  { name: 'Canceled', category: 'canceled', color: '#8B949E' },
-];
-
-export function IssueBoardView() {
+export function IssueBoardView({ groups: columns, statusesFor, handleDragEnd, changeStatus, onCreate }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { issueIdentifier } = useParams();
-  const { issues, loading, setActiveIssue, updateIssue, setCreateModalOpen } = useIssues();
-  const { currentTeam } = useTeam();
+  const { issues, loading, setActiveIssue } = useIssues();
   const cleanPath = issueIdentifier
     ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
-
-  const columns = useMemo(
-    () =>
-      currentTeam?.statuses && currentTeam.statuses.length > 0
-        ? currentTeam.statuses
-        : DEFAULT_COLUMNS,
-    [currentTeam?.statuses]
-  );
 
   if (loading && issues.length === 0) {
     return (
@@ -52,54 +34,6 @@ export function IssueBoardView() {
       </div>
     );
   }
-
-  const getIssuesForColumn = (col) =>
-    issues.filter((issue) => {
-      if (issue.status && issue.status.toLowerCase() === col.name.toLowerCase()) {
-        return true;
-      }
-      if (issue.statusCategory && issue.statusCategory === col.category) {
-        return true;
-      }
-      return false;
-    });
-
-  const handleStatusChange = async (e, issueId, newStatus) => {
-    e.stopPropagation();
-    try {
-      await updateIssue(issueId, { status: newStatus });
-    } catch (err) {
-      console.error('Failed to update status:', err);
-    }
-  };
-
-  const handleDragEnd = async (event) => {
-    const { active, over } = event;
-    if (!active || !over) return;
-
-    const issueId = active.id;
-    const targetColumnName = String(over.id);
-    const activeIssue =
-      active.data?.current?.issue ||
-      issues.find((item) => (item.id || item._id) === issueId);
-
-    if (!activeIssue) return;
-    if (
-      activeIssue.status &&
-      activeIssue.status.toLowerCase() === targetColumnName.toLowerCase()
-    ) {
-      return;
-    }
-
-    const isValidColumn = columns.some((col) => col.name === targetColumnName);
-    if (!isValidColumn) return;
-
-    try {
-      await updateIssue(issueId, { status: targetColumnName });
-    } catch (err) {
-      console.error('Failed to move issue:', err);
-    }
-  };
 
   const renderDragOverlay = (activeItem) => {
     const issue = activeItem?.data?.current?.issue;
@@ -123,7 +57,7 @@ export function IssueBoardView() {
   return (
     <KanbanProvider onDragEnd={handleDragEnd} renderDragOverlay={renderDragOverlay}>
       {columns.map((col) => {
-        const columnIssues = getIssuesForColumn(col);
+        const columnIssues = col.issues;
 
         return (
           <KanbanBoard key={col.id || col.name} id={col.name}>
@@ -139,7 +73,7 @@ export function IssueBoardView() {
               </div>
               <button
                 type="button"
-                onClick={() => setCreateModalOpen(true)}
+                onClick={() => onCreate(col)}
                 title={`Add issue to ${col.name}`}
                 aria-label={`Add issue to ${col.name}`}
                 className="flex h-6 w-6 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
@@ -228,11 +162,11 @@ export function IssueBoardView() {
                           onClick={(e) => e.stopPropagation()}
                           onPointerDown={(e) => e.stopPropagation()}
                           onChange={(e) =>
-                            handleStatusChange(e, issueId, e.target.value)
+                            changeStatus(issue, e.target.value)
                           }
                           className="cursor-pointer border-0 bg-transparent py-0 pl-0 pr-4 text-[11px] text-text-muted transition-colors hover:text-text-primary focus:outline-none focus:ring-0"
                         >
-                          {columns.map((c) => (
+                          {statusesFor(issue).map((c) => (
                             <option
                               key={c.name}
                               value={c.name}

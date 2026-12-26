@@ -294,49 +294,63 @@ export async function updateTeamStatuses(teamId, newStatuses) {
       where: { teamId },
     });
 
-    const existingByName = new Map(
-      existingStatuses.map((s) => [s.name.toLowerCase(), s])
-    );
-    const incomingNames = new Set(
-      newStatuses.map((s) => s.name.toLowerCase())
-    );
+    const remaining = new Map(existingStatuses.map((s) => [s.id, s]));
+    const changes = newStatuses.map(({ id, _id, name, category, position }) => {
+      const key = id || _id;
+      const previous = remaining.get(key);
+      if (key && !previous) {
+        throw Object.assign(new Error('Workflow status changed. Reload the team and try again.'), {
+          statusCode: 409, code: 'INVALID_TEAM_STATUS',
+        });
+      }
+      remaining.delete(key);
+      return { previous, data: { name, category, position } };
+    });
 
-    // Delete only statuses that were removed from the new list
-    const idsToDelete = existingStatuses
-      .filter((s) => !incomingNames.has(s.name.toLowerCase()))
-      .map((s) => s.id);
-
-    if (idsToDelete.length > 0) {
-      await tx.teamStatus.deleteMany({
-        where: { id: { in: idsToDelete } },
+    // Older clients send no IDs. Match unchanged names before unambiguous category renames.
+    for (const change of changes) {
+      if (change.previous) continue;
+      change.previous = [...remaining.values()].find((s) =>
+        s.name.toLowerCase() === change.data.name.toLowerCase());
+      if (change.previous) remaining.delete(change.previous.id);
+    }
+    for (const change of changes) {
+      if (change.previous) continue;
+      const matches = [...remaining.values()].filter((s) => s.category === change.data.category);
+      if (matches.length === 1 && newStatuses.filter((s) => s.category === change.data.category).length === 1) {
+        change.previous = matches[0];
+        remaining.delete(matches[0].id);
+      }
+    }
+    if (remaining.size) {
+      const removed = await tx.teamStatus.deleteMany({
+        where: { teamId, id: { in: [...remaining.keys()] }, issues: { none: {} } },
       });
+      if (removed.count !== remaining.size) {
+        throw Object.assign(new Error('Move issues out of removed statuses before saving.'), {
+          statusCode: 409, code: 'STATUS_IN_USE',
+        });
+      }
     }
 
-    // Update existing statuses in place (preserving id/FK) and create new ones
-    for (let idx = 0; idx < newStatuses.length; idx++) {
-      const s = newStatuses[idx];
-      const existing = existingByName.get(s.name.toLowerCase());
-      const category = s.category || 'unstarted';
-      const position = s.position !== undefined ? s.position : idx;
-
-      if (existing) {
-        await tx.teamStatus.update({
-          where: { id: existing.id },
-          data: {
-            name: s.name,
-            category,
-            position,
-          },
-        });
-      } else {
-        await tx.teamStatus.create({
-          data: {
-            teamId,
-            name: s.name,
-            category,
-            position,
-          },
-        });
+    // Free occupied names before swaps under the unique (teamId, name) constraint.
+    for (const { previous, data } of changes) {
+      if (previous && previous.name !== data.name && changes.some((c) => c.data.name === previous.name)) {
+        await tx.teamStatus.update({ where: { id: previous.id }, data: { name: `__rename_workflow_status_${previous.id}` } });
+      }
+    }
+    for (const { previous, data } of changes) {
+      if (!previous) {
+        await tx.teamStatus.create({ data: { teamId, ...data } });
+        continue;
+      }
+      await tx.teamStatus.update({ where: { id: previous.id }, data });
+      if (previous.name !== data.name || previous.category !== data.category) {
+        const issueData = { statusName: data.name, statusCategory: data.category };
+        if (previous.category !== data.category) {
+          issueData.completedAt = data.category === 'completed' ? new Date() : null;
+        }
+        await tx.issue.updateMany({ where: { teamId, statusId: previous.id }, data: issueData });
       }
     }
   }, { maxWait: 15000, timeout: 30000 });

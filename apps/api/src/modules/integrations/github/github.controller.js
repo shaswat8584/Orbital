@@ -289,6 +289,7 @@ export async function installCallback(req, res, next) {
       code: req.query?.code,
       state: req.query?.state,
       setupAction: req.query?.setup_action,
+      oauthError: req.query?.error,
       callbackUrl,
     });
     res.redirect(302, redirectUrl);

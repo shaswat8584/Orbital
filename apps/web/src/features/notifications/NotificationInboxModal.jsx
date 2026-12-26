@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Inbox,
   X,
@@ -34,29 +34,35 @@ export function NotificationInboxModal({
   onUnreadCountChange,
 }) {
   const { currentWorkspace } = useWorkspace();
-  const [notifications, setNotifications] = useState([]);
+  const [items, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
 
-  const loadNotifications = useCallback(async () => {
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const notifications = unreadOnly ? items.filter((item) => !item.isRead) : items;
+
+  useEffect(() => {
     if (!isOpen || !currentWorkspace?.id) return;
+    let active = true;
     setLoading(true);
-    try {
-      const url = `/workspaces/${currentWorkspace.id}/notifications${
-        unreadOnly ? '?unreadOnly=true' : ''
-      }`;
-      const res = await api.get(url);
+    setLoadFailed(false);
+    setNotifications([]);
+    const url = `/workspaces/${currentWorkspace.id}/notifications${unreadOnly ? '?unreadOnly=true' : ''}`;
+    api.get(url).then((res) => {
+      if (!active) return;
       setNotifications(Array.isArray(res) ? res : res?.data || []);
       if (onUnreadCountChange && res?.unreadCount !== undefined) {
         onUnreadCountChange(res.unreadCount);
       }
-    } catch (err) {
-      console.error('Failed to load notifications:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [isOpen, currentWorkspace?.id, unreadOnly, onUnreadCountChange]);
+    }).catch(() => {
+      if (active) setLoadFailed(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [isOpen, currentWorkspace?.id, unreadOnly, onUnreadCountChange, retry]);
 
   // Lock background scroll when open
   useEffect(() => {
@@ -67,10 +73,6 @@ export function NotificationInboxModal({
       document.body.style.overflow = originalOverflow;
     };
   }, [isOpen]);
-
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
 
   if (!isOpen) return null;
 
@@ -223,6 +225,14 @@ export function NotificationInboxModal({
             <div className="p-8 text-center text-text-muted text-xs">
               <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-text-muted" />
               <span>Loading notifications...</span>
+            </div>
+          ) : loadFailed ? (
+            <div role="alert" className="flex items-center justify-center gap-3 p-4 text-xs">
+              Could not load notifications.
+              <button type="button" onClick={() => setRetry((n) => n + 1)}
+                className="h-8 rounded-md border border-border px-3 transition-colors duration-150 ease-out hover:bg-surface-hover">
+                Retry
+              </button>
             </div>
           ) : notifications.length === 0 ? (
             <div className="p-10 text-center text-text-muted space-y-2">

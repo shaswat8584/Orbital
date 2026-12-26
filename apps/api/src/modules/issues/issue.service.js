@@ -1,4 +1,5 @@
 import prisma from '../../database/prisma.js';
+import { runTransaction } from '../../database/transaction.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
@@ -7,6 +8,25 @@ import {
   syncIssueDeleteToGithub,
   syncIssueUpdateToGithub,
 } from '../integrations/github/github.service.js';
+
+async function validateProjectTeam(tx, projectId, workspaceId, teamId) {
+  const project = await tx.project.findUnique({
+    where: { id: projectId },
+  });
+
+  if (!project || project.workspaceId !== workspaceId) {
+    const error = new Error('Project not found or does not belong to this workspace');
+    error.statusCode = 400;
+    error.code = 'PROJECT_WORKSPACE_MISMATCH';
+    throw error;
+  }
+  if (project.teamId && project.teamId !== teamId) {
+    const error = new Error('Project belongs to a different team');
+    error.statusCode = 400;
+    error.code = 'PROJECT_TEAM_MISMATCH';
+    throw error;
+  }
+}
 
 export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 'member', data }) {
   const team = await prisma.team.findFirst({
@@ -68,26 +88,6 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     }
   }
 
-  // Validate project if provided
-  if (data.projectId) {
-    const project = await prisma.project.findUnique({
-      where: { id: data.projectId },
-    });
-
-    if (!project || project.workspaceId !== workspaceId) {
-      const error = new Error('Project not found or does not belong to this workspace');
-      error.statusCode = 400;
-      error.code = 'PROJECT_WORKSPACE_MISMATCH';
-      throw error;
-    }
-    if (project.teamId && project.teamId !== teamId) {
-      const error = new Error('Project belongs to a different team');
-      error.statusCode = 400;
-      error.code = 'PROJECT_TEAM_MISMATCH';
-      throw error;
-    }
-  }
-
   // Validate labels if provided
   let validatedLabelIds = [];
   if (data.labelIds && data.labelIds.length > 0) {
@@ -109,7 +109,8 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
   }
 
   // Atomic counter increment and issue creation
-  const [, issue] = await prisma.$transaction(async (tx) => {
+  const [, issue] = await runTransaction(async (tx) => {
+    if (data.projectId) await validateProjectTeam(tx, data.projectId, workspaceId, teamId);
     const teamRecord = await tx.team.update({
       where: { id: teamId },
       data: { issueCounter: { increment: 1 } },
@@ -150,7 +151,7 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     });
 
     return [teamRecord, newIssue];
-  }, { maxWait: 15000, timeout: 30000 });
+  }, { maxWait: 15000, timeout: 30000, ...(data.projectId && { isolationLevel: 'Serializable' }) });
 
   // Record audit activity
   await recordActivity({
@@ -238,12 +239,22 @@ export async function getIssueById(issueId, workspaceId) {
 }
 
 export async function updateIssue(issueId, workspaceId, updates, actorId = null) {
+  const updatedIssue = await runTransaction(
+    (tx) => updateIssueRecord(tx, issueId, workspaceId, updates, actorId),
+    // Project attachment races with project moves. Other edits only need a stable issue snapshot.
+    { isolationLevel: updates.projectId ? 'Serializable' : 'RepeatableRead', maxWait: 15000, timeout: 30000 }
+  );
+  await syncIssueUpdateToGithub({ issue: updatedIssue });
+  return formatIssueOutput(updatedIssue);
+}
+
+async function updateIssueRecord(tx, issueId, workspaceId, updates, actorId) {
   const isUUID = isValidUUID(issueId);
   const where = isUUID
     ? { id: issueId, workspaceId }
     : { identifier: issueId.toUpperCase(), workspaceId };
 
-  const issue = await prisma.issue.findFirst({
+  const issue = await tx.issue.findFirst({
     where,
     include: {
       team: { include: { statuses: true } },
@@ -259,41 +270,23 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
   }
 
   const data = {};
+  const activities = [];
+  const track = (action, before, after) => activities.push({ action, changes: { before, after } });
 
-  if (updates.title !== undefined && updates.title !== issue.title) {
-    const oldTitle = issue.title;
+  if (updates.title !== undefined && updates.title.trim() !== issue.title) {
     data.title = updates.title.trim();
-    await recordActivity({
-      workspaceId,
-      issueId: issue.id,
-      actorId,
-      action: 'issue.title_changed',
-      changes: { before: oldTitle, after: updates.title },
-    });
+    track('issue.title_changed', issue.title, data.title);
   }
 
   if (updates.description !== undefined && updates.description !== issue.description) {
     const oldDesc = issue.description || '';
     data.description = updates.description;
-    await recordActivity({
-      workspaceId,
-      issueId: issue.id,
-      actorId,
-      action: 'issue.description_changed',
-      changes: { before: oldDesc.slice(0, 100), after: (updates.description || '').slice(0, 100) },
-    });
+    track('issue.description_changed', oldDesc.slice(0, 100), (updates.description || '').slice(0, 100));
   }
 
   if (updates.priority !== undefined && updates.priority !== issue.priority) {
-    const oldPriority = issue.priority;
     data.priority = updates.priority;
-    await recordActivity({
-      workspaceId,
-      issueId: issue.id,
-      actorId,
-      action: 'issue.priority_changed',
-      changes: { before: oldPriority, after: updates.priority },
-    });
+    track('issue.priority_changed', issue.priority, data.priority);
   }
 
   if (updates.dueDate !== undefined) {
@@ -308,7 +301,7 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
       if (updates.assigneeId === null) {
         data.assigneeId = null;
       } else {
-        const assigneeMembership = await prisma.workspaceMembership.findUnique({
+        const assigneeMembership = await tx.workspaceMembership.findUnique({
           where: {
             workspaceId_userId: {
               workspaceId,
@@ -325,26 +318,7 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
         data.assigneeId = updates.assigneeId;
       }
 
-      await recordActivity({
-        workspaceId,
-        issueId: issue.id,
-        actorId,
-        action: 'issue.assignee_changed',
-        changes: { before: currentAssigneeStr, after: newAssigneeStr },
-      });
-
-      if (updates.assigneeId && updates.assigneeId !== actorId) {
-        await createNotification({
-          workspaceId,
-          recipientId: updates.assigneeId,
-          actorId,
-          type: 'issue.assigned',
-          resourceType: 'issue',
-          resourceId: issue.id,
-          title: `Assigned to ${issue.identifier}`,
-          body: `You were assigned to "${issue.title}"`,
-        });
-      }
+      track('issue.assignee_changed', currentAssigneeStr, newAssigneeStr);
     }
   }
 
@@ -371,18 +345,12 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
         data.completedAt = null;
       }
 
-      await recordActivity({
-        workspaceId,
-        issueId: issue.id,
-        actorId,
-        action: 'issue.status_changed',
-        changes: { before: oldStatus, after: matched.name },
-      });
+      track('issue.status_changed', oldStatus, matched.name);
     }
   }
 
   if (updates.labelIds !== undefined) {
-    const validLabels = await prisma.label.findMany({
+    const validLabels = await tx.label.findMany({
       where: {
         id: { in: updates.labelIds },
         workspaceId,
@@ -398,56 +366,19 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
     }
 
     const oldLabels = (issue.labels || []).map((l) => l.id);
-    data.labels = {
-      set: updates.labelIds.map((id) => ({ id })),
-    };
-
-    await recordActivity({
-      workspaceId,
-      issueId: issue.id,
-      actorId,
-      action: 'issue.labels_changed',
-      changes: { before: oldLabels, after: updates.labelIds },
-    });
-  }
-
-  if (updates.projectId !== undefined) {
-    const currentProjectStr = issue.projectId || null;
-    const newProjectStr = updates.projectId || null;
-
-    if (currentProjectStr !== newProjectStr) {
-      if (updates.projectId === null) {
-        data.projectId = null;
-      } else {
-        const project = await prisma.project.findUnique({
-          where: { id: updates.projectId },
-        });
-        if (!project || project.workspaceId !== workspaceId) {
-          const error = new Error('Project not found or does not belong to this workspace');
-          error.statusCode = 400;
-          error.code = 'PROJECT_WORKSPACE_MISMATCH';
-          throw error;
-        }
-        if (project.teamId && project.teamId !== issue.teamId) {
-          const error = new Error('Project belongs to a different team');
-          error.statusCode = 400;
-          error.code = 'PROJECT_TEAM_MISMATCH';
-          throw error;
-        }
-        data.projectId = updates.projectId;
-      }
-
-      await recordActivity({
-        workspaceId,
-        issueId: issue.id,
-        actorId,
-        action: 'issue.project_changed',
-        changes: { before: currentProjectStr, after: newProjectStr },
-      });
+    if (oldLabels.length !== updates.labelIds.length || oldLabels.some((id) => !updates.labelIds.includes(id))) {
+      data.labels = { set: updates.labelIds.map((id) => ({ id })) };
+      track('issue.labels_changed', oldLabels, updates.labelIds);
     }
   }
 
-  const updatedIssue = await prisma.issue.update({
+  if (updates.projectId !== undefined && updates.projectId !== issue.projectId) {
+    if (updates.projectId) await validateProjectTeam(tx, updates.projectId, workspaceId, issue.teamId);
+    data.projectId = updates.projectId;
+    track('issue.project_changed', issue.projectId || null, data.projectId);
+  }
+
+  const updatedIssue = await tx.issue.update({
     where: { id: issue.id },
     data,
     include: {
@@ -467,10 +398,22 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
     },
   });
 
-  // Best-effort outbound GitHub sync on update
-  await syncIssueUpdateToGithub({ issue: updatedIssue });
-
-  return formatIssueOutput(updatedIssue);
+  for (const activity of activities) {
+    await recordActivity({ issueId: issue.id, actorId, ...activity }, tx);
+  }
+  if (data.assigneeId && data.assigneeId !== actorId) {
+    await createNotification({
+      workspaceId,
+      recipientId: data.assigneeId,
+      actorId,
+      type: 'issue.assigned',
+      resourceType: 'issue',
+      resourceId: issue.id,
+      title: `Assigned to ${updatedIssue.identifier}`,
+      body: `You were assigned to "${updatedIssue.title}"`,
+    }, tx);
+  }
+  return updatedIssue;
 }
 
 export async function deleteIssue(issueId, workspaceId) {
@@ -479,7 +422,11 @@ export async function deleteIssue(issueId, workspaceId) {
     ? { id: issueId, workspaceId }
     : { identifier: issueId.toUpperCase(), workspaceId };
 
-  const issue = await prisma.issue.findFirst({ where });
+  // Capture the links before the cascade, but never close a remote issue on a failed delete.
+  const issue = await prisma.issue.findFirst({
+    where,
+    include: { links: { where: { workspaceId, provider: 'github', type: 'issue' } } },
+  });
   if (!issue) {
     const error = new Error('Issue not found');
     error.statusCode = 404;
@@ -487,12 +434,10 @@ export async function deleteIssue(issueId, workspaceId) {
     throw error;
   }
 
-  // Best-effort outbound GitHub delete handling (before local delete removes IssueLink cascade)
-  await syncIssueDeleteToGithub({ issue });
-
   await prisma.issue.delete({
     where: { id: issue.id },
   });
+  await syncIssueDeleteToGithub({ issue });
 
   return { success: true };
 }
@@ -559,7 +504,7 @@ export async function listIssues({
     prisma.issue.count({ where }),
     prisma.issue.findMany({
       where,
-      orderBy,
+      orderBy: [orderBy, { id: 'asc' }],
       skip,
       take: limit,
       include: {

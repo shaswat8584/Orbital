@@ -10,6 +10,13 @@ export const RESERVED_SLUGS = new Set([
   'onboarding',
   'api',
   'health',
+  'overview',
+  'issues',
+  'my-issues',
+  'projects',
+  'teams',
+  'members',
+  'profile',
 ]);
 
 const slugField = z
@@ -18,7 +25,7 @@ const slugField = z
   .toLowerCase()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be alphanumeric with single hyphens')
   .refine((slug) => !RESERVED_SLUGS.has(slug), {
-    message: 'This workspace slug is reserved',
+    message: 'This workspace slug is reserved. Choose a different URL.',
   });
 
 export const createWorkspaceSchema = z.object({

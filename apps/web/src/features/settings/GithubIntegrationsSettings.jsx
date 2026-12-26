@@ -41,6 +41,9 @@ const CALLBACK_ERROR_MESSAGES = {
   approval_required: 'GitHub installation requires organization admin approval.',
   already_linked: 'This GitHub installation is already linked to another workspace.',
   forbidden: 'Only workspace owners and admins can connect a GitHub App.',
+  oauth_cancelled: 'GitHub authorization was canceled. Start the connection again when ready.',
+  oauth_redirect_mismatch: 'GitHub rejected the callback URL. Ask an administrator to check the GitHub App callback URL.',
+  oauth_failed: 'GitHub authorization failed. Start the connection again.',
   github_error: 'GitHub returned an error during installation. Try again.',
 };
 
@@ -72,7 +75,8 @@ function upsertInstallation(prev, updated) {
 
 export function GithubIntegrationsSettings() {
   const { currentWorkspace } = useWorkspace();
-  const { teams = [] } = useTeam() || {};
+  const { teams: workspaceTeams = [], teamsReady = true } = useTeam() || {};
+  const teams = teamsReady ? workspaceTeams : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const [installations, setInstallations] = useState([]);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
@@ -108,6 +112,7 @@ export function GithubIntegrationsSettings() {
   const isAdmin =
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
 
+  const redirectRequest = useRef(null);
   const noticeTimerRef = useRef(null);
   const skipInitialLoadRef = useRef(searchParams.get('github') === 'connected');
   const configReqIdRef = useRef(0);
@@ -127,6 +132,10 @@ export function GithubIntegrationsSettings() {
 
   useEffect(() => {
     return () => {
+      redirectRequest.current?.abort();
+      configReqIdRef.current += 1;
+      reposReqIdRef.current += 1;
+      pickerReqIdRef.current += 1;
       if (noticeTimerRef.current) {
         clearTimeout(noticeTimerRef.current);
       }
@@ -135,6 +144,9 @@ export function GithubIntegrationsSettings() {
 
   const installation = installations[0] || null;
   const hasInstallations = installations.length > 0;
+  // Refresh the repository list when an account is added or removed, even
+  // when the workspace stays connected throughout the change.
+  const installationIds = installations.map((item) => item.installationId).sort().join(',');
 
   const loadConfig = useCallback(async () => {
     const wsId = currentWorkspace?.id;
@@ -157,11 +169,7 @@ export function GithubIntegrationsSettings() {
       setLoadedWorkspaceId(wsId);
     } catch (err) {
       if (reqId !== configReqIdRef.current) return;
-      if (err.status !== 404) {
-        setError(err.message || 'Failed to load GitHub integration settings.');
-      }
-      setInstallations([]);
-      setLoadedWorkspaceId(wsId);
+      setError(err.message || 'Check your connection and try again.');
     } finally {
       if (reqId === configReqIdRef.current) {
         setLoading(false);
@@ -208,7 +216,7 @@ export function GithubIntegrationsSettings() {
   useEffect(() => {
     const isCurrentWsLoaded =
       Boolean(currentWorkspace?.id) && loadedWorkspaceId === currentWorkspace.id;
-    if (isCurrentWsLoaded && hasInstallations && isAdmin) {
+    if (isCurrentWsLoaded && installationIds && isAdmin) {
       loadRepos();
     } else {
       reposReqIdRef.current += 1;
@@ -216,7 +224,7 @@ export function GithubIntegrationsSettings() {
       setReposError(null);
       setRepoLoadErrors([]);
     }
-  }, [currentWorkspace?.id, loadedWorkspaceId, hasInstallations, isAdmin, loadRepos]);
+  }, [currentWorkspace?.id, loadedWorkspaceId, installationIds, isAdmin, loadRepos]);
 
   const loadPickerAccounts = useCallback(
     async (token) => {
@@ -278,67 +286,34 @@ export function GithubIntegrationsSettings() {
     }
   }, [teams, newRepoTeamId]);
 
-  const handleStartInstallNew = async () => {
+  const startGithubRedirect = async (endpoint) => {
     if (!currentWorkspace?.id) return;
+    redirectRequest.current?.abort();
+    const request = new AbortController();
+    redirectRequest.current = request;
     setConnecting(true);
     setError(null);
     try {
       const res = await api.get(
-        `/workspaces/${currentWorkspace.id}/integrations/github/install-url`
+        `/workspaces/${currentWorkspace.id}/integrations/github/${endpoint}`,
+        { signal: request.signal }
       );
+      if (request.signal.aborted) return;
       const url = res?.url ?? res?.data?.url;
       if (!url) {
-        setError('GitHub App install URL is not configured.');
+        setError('GitHub returned no connection URL. Try again or contact an administrator.');
         return;
       }
       window.location.assign(url);
     } catch (err) {
-      setError(
-        err.message ||
-          'GitHub App is not configured for 1-click install. Use manual connect below.'
-      );
+      if (request.signal.aborted) return;
+      if (err.status === 503 || err.code === 'GITHUB_NOT_CONFIGURED') {
+        setError('GitHub connection is unavailable. Ask an administrator to check the GitHub App configuration.');
+      } else {
+        setError(err.message || 'Could not start the GitHub connection. Try again.');
+      }
     } finally {
-      setConnecting(false);
-    }
-  };
-
-  const handleStartConnect = async () => {
-    if (!currentWorkspace?.id) return;
-    setConnecting(true);
-    setError(null);
-    try {
-      const res = await api.get(
-        `/workspaces/${currentWorkspace.id}/integrations/github/oauth-url`
-      );
-      const url = res?.url ?? res?.data?.url;
-      if (url) {
-        window.location.assign(url);
-        return;
-      }
-    } catch (err) {
-      if (err?.status !== 503 && err?.code !== 'GITHUB_NOT_CONFIGURED') {
-        setError(err.message || 'Failed to start GitHub connection.');
-        setConnecting(false);
-        return;
-      }
-    }
-    try {
-      const res = await api.get(
-        `/workspaces/${currentWorkspace.id}/integrations/github/install-url`
-      );
-      const url = res?.url ?? res?.data?.url;
-      if (!url) {
-        setError('GitHub App install URL is not configured.');
-        return;
-      }
-      window.location.assign(url);
-    } catch (err) {
-      setError(
-        err.message ||
-          'GitHub App is not configured for 1-click install. Use manual connect below.'
-      );
-    } finally {
-      setConnecting(false);
+      if (!request.signal.aborted) setConnecting(false);
     }
   };
 
@@ -630,6 +605,21 @@ export function GithubIntegrationsSettings() {
     );
   }
 
+  if (loadedWorkspaceId !== currentWorkspace?.id) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+        <span>Could not load GitHub settings. {error}</span>
+        <button
+          type="button"
+          onClick={loadConfig}
+          className="h-8 rounded-md border border-border px-3 font-medium transition-colors duration-150 ease-out hover:bg-surface-hover"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl space-y-6">
       <div>
@@ -675,7 +665,7 @@ export function GithubIntegrationsSettings() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleStartInstallNew}
+                onClick={() => startGithubRedirect('install-url')}
                 disabled={connecting}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
               >
@@ -769,7 +759,7 @@ export function GithubIntegrationsSettings() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleStartInstallNew}
+                onClick={() => startGithubRedirect('install-url')}
                 disabled={connecting || saving}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
               >
@@ -778,7 +768,7 @@ export function GithubIntegrationsSettings() {
               </button>
               <button
                 type="button"
-                onClick={handleStartConnect}
+                onClick={() => startGithubRedirect('oauth-url')}
                 disabled={connecting || saving}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
               >
@@ -912,7 +902,7 @@ export function GithubIntegrationsSettings() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleStartInstallNew}
+                  onClick={() => startGithubRedirect('install-url')}
                   disabled={connecting || saving}
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
                 >
@@ -921,7 +911,7 @@ export function GithubIntegrationsSettings() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleStartConnect}
+                  onClick={() => startGithubRedirect('oauth-url')}
                   disabled={connecting || saving}
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
                 >

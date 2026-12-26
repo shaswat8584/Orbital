@@ -48,6 +48,20 @@ export function AppShell({
   const workspaceMenuRef = useRef(null);
 
   useEffect(() => {
+    const openSearch = (event) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key?.toLowerCase() !== 'k') return;
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]') ||
+          document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+      onNavigate?.('search');
+      setMobileOpen(false);
+    };
+    window.addEventListener('keydown', openSearch);
+    return () => window.removeEventListener('keydown', openSearch);
+  }, [onNavigate]);
+
+  useEffect(() => {
     if (!workspaceMenuOpen) return;
     const handleClickOutside = (e) => {
       if (workspaceMenuRef.current && !workspaceMenuRef.current.contains(e.target)) {
@@ -243,6 +257,8 @@ export function AppShell({
           {/* Search Button */}
           <div className="px-3 py-2">
             <button
+              aria-label="Search"
+              aria-keyshortcuts="Control+k Meta+k"
               onClick={() => {
                 onNavigate && onNavigate('search');
                 setMobileOpen(false);
@@ -257,7 +273,7 @@ export function AppShell({
               </div>
               {!sidebarCollapsed && (
                 <kbd className="text-[10px] font-mono text-text-muted px-1.5 py-0.5 rounded border border-border bg-surface">
-                  ⌘K
+                  {/Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+K' : 'Ctrl+K'}
                 </kbd>
               )}
             </button>
@@ -460,6 +476,7 @@ export function AppShell({
       <WorkspaceCreateModal
         isOpen={createModalOpen}
         initialMode={workspaceModalMode}
+        onWorkspaceReady={(ws) => navigate(`/${ws.slug}`)}
         onClose={() => setCreateModalOpen(false)}
       />
 

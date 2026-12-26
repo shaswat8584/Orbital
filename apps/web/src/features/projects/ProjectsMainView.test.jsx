@@ -2,8 +2,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import { ProjectsMainView } from './ProjectsMainView.jsx';
+import { ProjectsMainView as ProjectsPage } from './ProjectsMainView.jsx';
+import { IssueProvider } from '../issues/IssueContext.jsx';
 import { ProjectDetailView } from './ProjectDetailView.jsx';
+import { ProjectModal } from './ProjectModal.jsx';
 import { api } from '../../lib/apiClient.js';
 
 vi.mock('../../lib/apiClient.js', () => ({
@@ -17,12 +19,12 @@ vi.mock('../../lib/apiClient.js', () => ({
 
 const mockFetchWorkspaceProjects = vi.fn();
 const mockFetchWorkspaceMembers = vi.fn();
-const mockRefreshIssues = vi.fn();
 
 const MOCK_WORKSPACE = { id: 'ws-1', slug: 'acme', name: 'Acme' };
 const MOCK_MEMBERS = [];
 const MOCK_TEAM = { id: 'team-1', key: 'ENG', name: 'Engineering' };
 const MOCK_TEAMS = [MOCK_TEAM];
+let teamState;
 
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
   useWorkspace: () => ({
@@ -34,21 +36,12 @@ vi.mock('../workspace/WorkspaceContext.jsx', () => ({
 }));
 
 vi.mock('../teams/TeamContext.jsx', () => ({
-  useTeam: () => ({
-    teams: MOCK_TEAMS,
-    currentTeam: MOCK_TEAM,
-  }),
+  useTeam: () => teamState,
 }));
 
-vi.mock('../issues/IssueContext.jsx', () => ({
-  useIssues: () => ({
-    refreshIssues: mockRefreshIssues,
-  }),
-}));
-
-vi.mock('../issues/IssueCreateModal.jsx', () => ({
-  IssueCreateModal: () => null,
-}));
+function ProjectsMainView() {
+  return <IssueProvider><ProjectsPage /></IssueProvider>;
+}
 
 function LocationDisplay() {
   const location = useLocation();
@@ -58,8 +51,90 @@ function LocationDisplay() {
 describe('ProjectsMainView & ProjectDetailView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    api.get.mockResolvedValue([]);
+    teamState = { teams: MOCK_TEAMS, currentTeam: MOCK_TEAM };
     mockFetchWorkspaceMembers.mockResolvedValue([]);
     mockFetchWorkspaceProjects.mockResolvedValue([]);
+  });
+
+  it('does not show workspace projects for an unknown team URL', async () => {
+    mockFetchWorkspaceProjects.mockResolvedValue([{ id: 'one', name: 'Another team', teamId: 'team-1' }]);
+    render(
+      <MemoryRouter initialEntries={['/acme/team/UNKNOWN/projects/all']}>
+        <Routes>
+          <Route path="/:workspaceSlug/team/:teamKey/projects/all" element={<ProjectsMainView />} />
+          <Route path="/:workspaceSlug/projects" element={<div>All projects</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Team not found');
+    expect(screen.queryByText('Another team')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View all projects' }));
+    expect(await screen.findByText('All projects')).toBeInTheDocument();
+  });
+
+  it('creates one linked issue before project cache loads, closes and refreshes detail', async () => {
+    const project = { id: 'p1', name: 'Launch', teamId: 'team-1', status: 'planned', stats: {} };
+    const issue = { id: 'i1', identifier: 'ENG-1', title: 'Release notes', status: 'Todo' };
+    const issues = [];
+    api.get.mockImplementation(async (url) => {
+      if (url === '/projects/p1') return { project };
+      if (url === '/projects/p1/issues') return [...issues];
+      return [];
+    });
+    api.post.mockImplementation(async () => {
+      issues.push(issue);
+      return { issue };
+    });
+    render(
+      <MemoryRouter initialEntries={['/acme/team/ENG/projects/p1']}>
+        <Routes>
+          <Route path="/:workspaceSlug/team/:teamKey/projects/:projectId" element={<ProjectsMainView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add issue' }));
+    fireEvent.change(await screen.findByPlaceholderText('Issue title...'), { target: { value: issue.title } });
+    fireEvent.click(screen.getByRole('button', { name: /create issue/i }));
+    expect(await screen.findByText(issue.title)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Issue title...')).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/teams/team-1/issues', expect.objectContaining({ projectId: 'p1' }));
+    expect(api.get.mock.calls.filter(([url]) => url === '/projects/p1')).toHaveLength(2);
+    expect(api.get.mock.calls.filter(([url]) => url.startsWith('/workspaces/ws-1/issues?'))).toHaveLength(2);
+  });
+
+  it('keeps project drafts through team loading, retry and refresh', async () => {
+    const modal = () => <ProjectModal isOpen onClose={vi.fn()} />;
+    teamState = { teams: [], loading: true };
+    const { rerender } = render(modal());
+    const name = await screen.findByPlaceholderText(/mobile app redesign/i);
+    fireEvent.change(name, { target: { value: 'Draft' } });
+    const submit = screen.getByRole('button', { name: 'Create project' });
+    expect(submit).toBeDisabled();
+    teamState = { teams: [], error: 'Offline', fetchTeams: vi.fn() };
+    rerender(modal());
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(teamState.fetchTeams).toHaveBeenCalledWith({ forceRefresh: true });
+    const teams = [MOCK_TEAM, { id: 'team-2', name: 'Design', key: 'DS' }];
+    teamState = { teams, teamsReady: true };
+    rerender(modal());
+    expect(submit).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 'team-2' } });
+    teamState = { teams: [...teams], currentTeam: MOCK_TEAM, teamsReady: true };
+    rerender(modal());
+    expect(screen.getByLabelText('Team')).toHaveValue('team-2');
+    expect(name).toHaveValue('Draft');
+  });
+
+  it('offers a retry when project loading fails and only shows empty results after success', async () => {
+    mockFetchWorkspaceProjects.mockRejectedValueOnce(new Error('Offline'));
+    render(<MemoryRouter><ProjectsMainView /></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Offline');
+    expect(screen.queryByText('No projects found')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No projects found')).toBeInTheDocument();
+    expect(mockFetchWorkspaceProjects).toHaveBeenLastCalledWith({ forceRefresh: true, throwOnError: true });
   });
 
   it('navigates to ${baseProjectPath}/${id} after creating a project and refreshes cache first', async () => {

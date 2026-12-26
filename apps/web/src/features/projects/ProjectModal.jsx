@@ -12,64 +12,52 @@ export const PROJECT_STATUS_OPTIONS = [
 ];
 
 export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
+  if (!isOpen) return null;
+  return (
+    <ProjectForm
+      key={project?.id || project?._id || "new"}
+      project={project}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function ProjectForm({ project, onClose, onSaved }) {
   const {
     currentWorkspace,
     workspaceMembers = [],
     fetchWorkspaceMembers,
     fetchWorkspaceProjects,
   } = useWorkspace() || {};
-  const { teams, currentTeam } = useTeam();
+  const { teams = [], currentTeam, teamsReady, loading: teamsLoading, error: teamsError, fetchTeams } = useTeam();
 
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [ownerId, setOwnerId] = useState("");
-  const [status, setStatus] = useState("planned");
-  const [targetDate, setTargetDate] = useState("");
+  const [name, setName] = useState(project?.name || "");
+  const [description, setDescription] = useState(project?.description || "");
+  const [teamId, setTeamId] = useState(project?.teamId?.id || project?.teamId?._id || project?.teamId || "");
+  const [ownerId, setOwnerId] = useState(project?.ownerId?.id || project?.ownerId?._id || project?.ownerId || "");
+  const [status, setStatus] = useState(project?.status || "planned");
+  const [targetDate, setTargetDate] = useState(() =>
+    project?.targetDate ? new Date(project.targetDate).toISOString().split("T")[0] : ""
+  );
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const isEditing = Boolean(project?.id || project?._id);
 
-  // Initialize or reset form state
-  useEffect(() => {
-    if (project) {
-      setName(project.name || "");
-      setDescription(project.description || "");
-      setTeamId(
-        project.teamId?.id || project.teamId?._id || project.teamId || "",
-      );
-      setOwnerId(
-        project.ownerId?.id || project.ownerId?._id || project.ownerId || "",
-      );
-      setStatus(project.status || "planned");
-      setTargetDate(
-        project.targetDate
-          ? new Date(project.targetDate).toISOString().split("T")[0]
-          : "",
-      );
-    } else {
-      setName("");
-      setDescription("");
-      setTeamId(currentTeam?.id || (teams[0] ? teams[0].id : ""));
-      setOwnerId("");
-      setStatus("planned");
-      setTargetDate("");
-    }
-    setError(null);
-  }, [project, isOpen, currentTeam, teams]);
+  const canSelectTeam = !teamsError && !teamsLoading && teamsReady !== false && teams.length > 0;
+  const hasValidTeam = canSelectTeam && teams.some((team) => (team.id || team._id) === teamId);
 
-  // Keep teamId synced with available teams if currently unset
   useEffect(() => {
-    if (!teamId && teams.length > 0) {
-      setTeamId(currentTeam?.id || teams[0].id);
+    if (!teamId && canSelectTeam) {
+      const selected = teams.find((team) => (team.id || team._id) === currentTeam?.id) || teams[0];
+      setTeamId(selected.id || selected._id);
     }
-  }, [teams, currentTeam, teamId]);
+  }, [teams, currentTeam, teamId, canSelectTeam]);
 
   // Close on Escape key
   useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         onClose();
@@ -77,21 +65,20 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
   // Lock background scroll when open
   useEffect(() => {
-    if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = originalOverflow;
     };
-  }, [isOpen]);
+  }, []);
 
   // Load workspace members for owner assignment (cached in context)
   useEffect(() => {
-    if (!isOpen || !currentWorkspace?.id) return;
+    if (!currentWorkspace?.id) return;
     if (fetchWorkspaceMembers) {
       fetchWorkspaceMembers()
         .then((res) => setMembers(Array.isArray(res) ? res : []))
@@ -102,18 +89,13 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
         .then((res) => setMembers(Array.isArray(res) ? res : res?.data || []))
         .catch((err) => console.error("Failed to load workspace members:", err));
     }
-  }, [isOpen, currentWorkspace?.id, fetchWorkspaceMembers]);
-
-  if (!isOpen) return null;
+  }, [currentWorkspace?.id, fetchWorkspaceMembers]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || !hasValidTeam) return;
     if (!name.trim()) {
       setError("Project name is required");
-      return;
-    }
-    if (!teamId) {
-      setError("Please select a team for this project");
       return;
     }
 
@@ -244,16 +226,35 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
                 Team <span className="text-danger">*</span>
               </label>
               <select
-                value={teamId}
+                aria-label="Team"
+                disabled={!canSelectTeam}
+                value={hasValidTeam ? teamId : ""}
                 onChange={(e) => setTeamId(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
+                {!hasValidTeam && <option value="" disabled>Select a team</option>}
                 {teams.map((t) => (
                   <option key={t.id || t._id} value={t.id || t._id}>
                     {t.name} ({t.key})
                   </option>
                 ))}
               </select>
+              {teamsError ? (
+                <div role="alert" className="flex items-center gap-2 text-xs text-danger">
+                  Could not load teams.
+                  <button
+                    type="button"
+                    onClick={() => fetchTeams({ forceRefresh: true })}
+                    className="text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !canSelectTeam && (
+                <p className="text-xs text-text-muted">
+                  {teamsLoading || teamsReady === false ? "Loading teams" : "Create a team before saving a project."}
+                </p>
+              )}
             </div>
 
             {/* Status */}
@@ -322,7 +323,7 @@ export function ProjectModal({ isOpen, onClose, project = null, onSaved }) {
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !hasValidTeam}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-sm"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

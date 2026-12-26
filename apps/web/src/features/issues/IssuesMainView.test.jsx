@@ -14,6 +14,7 @@ const mockSetTeamFilter = vi.fn();
 const mockSetAssigneeFilter = vi.fn();
 
 vi.mock('./IssueContext.jsx', () => ({
+  issueTeamId: (issue) => issue.teamId,
   useIssues: () => ({
     issues: mockIssuesState,
     loading: false,

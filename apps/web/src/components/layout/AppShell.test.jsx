@@ -45,6 +45,20 @@ describe('AppShell Component', () => {
     );
   };
 
+  it('opens search with either shortcut, respects editing and cleans up', () => {
+    const onNavigate = vi.fn();
+    const { unmount } = renderShell({ onNavigate });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'K', metaKey: true });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true, repeat: true });
+    const input = document.body.appendChild(document.createElement('textarea'));
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true });
+    input.remove();
+    unmount();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(onNavigate.mock.calls).toEqual([['search'], ['search']]);
+  });
+
   it('does NOT render a Quick Create or New Issue button in the top navigation header', () => {
     renderShell({ onNavigate: vi.fn() });
 

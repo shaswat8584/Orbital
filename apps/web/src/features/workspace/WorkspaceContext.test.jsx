@@ -77,6 +77,68 @@ describe('WorkspaceContext Static Data Caching', () => {
     { id: 'team-2', name: 'Design Team', key: 'DES' },
   ];
 
+  it('includes later project pages in team filters and the shared cache', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (url === '/workspaces') return mockWorkspaces;
+      if (url === '/workspaces/ws-1/projects') {
+        return Object.assign([mockProjectsWs1[0]], { pagination: { totalPages: 2 } });
+      }
+      if (url === '/workspaces/ws-1/projects?page=2') return [mockProjectsWs1[1]];
+      return [];
+    });
+    let ctx;
+    render(<WorkspaceProvider><ConsumerComponent onContextReady={(value) => { ctx = value; }} /></WorkspaceProvider>);
+    await waitFor(() => expect(ctx.workspaceProjects).toEqual(mockProjectsWs1));
+    expect(await ctx.fetchWorkspaceProjects({ teamId: 'team-2' })).toEqual([mockProjectsWs1[1]]);
+  });
+
+  it('recovers from a workspace failure and selects the full joined membership', async () => {
+    const joined = { ...mockWorkspaces[1], role: 'admin', membershipId: 'membership-2' };
+    api.get.mockRejectedValueOnce(new Error('Offline')).mockImplementation(async (url) =>
+      url === '/workspaces' ? [mockWorkspaces[0], joined] : []
+    );
+    let ctx;
+    render(
+      <WorkspaceProvider>
+        <ConsumerComponent onContextReady={(value) => { ctx = value; }} />
+      </WorkspaceProvider>
+    );
+    await waitFor(() => expect(ctx.workspaceError).toBe('Offline'));
+    await act(async () => { await ctx.fetchWorkspaces(); });
+    expect(ctx.workspaceError).toBeNull();
+    expect(ctx.currentWorkspace.id).toBe('ws-1');
+    await act(async () => { await ctx.fetchWorkspaces({ selectWorkspaceId: joined.id }); });
+    expect(ctx.currentWorkspace).toEqual(joined);
+    expect(localStorage.getItem('orbital_last_workspace_id')).toBe(joined.id);
+  });
+
+  it.each([
+    ['members', 'fetchWorkspaceMembers'],
+    ['projects', 'fetchWorkspaceProjects'],
+    ['teams', 'fetchWorkspaceTeams'],
+  ])('reports %s failures to the view even when sharing a prefetch', async (resource, method) => {
+    let rejectRequest;
+    api.get.mockImplementation(async (url) => {
+      if (url === '/workspaces') return mockWorkspaces;
+      if (url.endsWith('/' + resource)) {
+        return new Promise((resolve, reject) => { rejectRequest = reject; });
+      }
+      return [];
+    });
+    let ctx;
+    render(
+      <WorkspaceProvider>
+        <ConsumerComponent onContextReady={(value) => { ctx = value; }} />
+      </WorkspaceProvider>
+    );
+    await waitFor(() => expect(rejectRequest).toBeDefined());
+    const interactive = ctx[method]({ throwOnError: true });
+    const background = ctx[method]();
+    rejectRequest(new Error('Offline'));
+    await expect(interactive).rejects.toThrow('Offline');
+    await expect(background).resolves.toEqual([]);
+  });
+
   it('eagerly loads and caches workspace members, labels, projects, and teams on workspace load', async () => {
     api.get.mockImplementation((url) => {
       if (url === '/workspaces') return Promise.resolve(mockWorkspaces);

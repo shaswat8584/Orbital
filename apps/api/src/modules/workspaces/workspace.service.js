@@ -2,15 +2,14 @@ import crypto from 'crypto';
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
 import { generateDefaultTeamKey } from '../teams/team.service.js';
+import { RESERVED_SLUGS } from './workspace.validation.js';
 
 function slugify(text) {
   return text
     .toString()
     .toLowerCase()
     .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^\w-]+/g, '')
-    .replace(/--+/g, '-')
+    .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+/, '')
     .replace(/-+$/, '');
 }
@@ -37,6 +36,7 @@ export async function createWorkspace({ name, slug, userId }) {
   if (!finalSlug) {
     finalSlug = `workspace-${crypto.randomBytes(4).toString('hex')}`;
   }
+  if (!slug && RESERVED_SLUGS.has(finalSlug)) finalSlug += '-workspace';
 
   const existing = await prisma.workspace.findUnique({
     where: { slug: finalSlug },
@@ -230,8 +230,6 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
     }
   }
 
-  // Reject or refresh an existing pending invitation instead of duplicating rows
-  // shortcut: check-then-insert can race under concurrent requests until a Postgres partial unique index is added on (workspace_id, email) WHERE status = 'pending'
   const existingPending = await prisma.workspaceInvitation.findFirst({
     where: {
       workspaceId,
@@ -240,57 +238,36 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
     },
   });
 
-  if (existingPending) {
-    if (existingPending.expiresAt > new Date()) {
-      const error = new Error('A pending invitation already exists for this email address');
-      error.statusCode = 409;
-      error.code = 'INVITATION_ALREADY_EXISTS';
-      throw error;
-    }
-
-    const refreshedToken = crypto.randomBytes(32).toString('hex');
-    const refreshedExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const refreshed = await prisma.workspaceInvitation.update({
-      where: { id: existingPending.id },
-      data: {
-        role,
-        token: refreshedToken,
-        inviterId,
-        expiresAt: refreshedExpiry,
-      },
-    });
-
-    return {
-      membership: {
-        id: refreshed.id,
-        _id: refreshed.id,
-        role: refreshed.role,
-        status: 'invited',
-      },
-      invitationToken: refreshedToken,
-      user: { email: normalizedEmail, name: normalizedEmail.split('@')[0] },
-    };
-  }
-
-  const rawToken = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-  const invitation = await prisma.workspaceInvitation.create({
-    data: {
-      workspaceId,
-      email: normalizedEmail,
-      role,
-      token: rawToken,
-      inviterId,
-      status: 'pending',
-      expiresAt,
-    },
-    include: {
-      inviter: {
-        select: { id: true, name: true, email: true, avatarUrl: true },
-      },
-    },
+  const conflict = Object.assign(new Error('A pending invitation already exists for this email address'), {
+    statusCode: 409,
+    code: 'INVITATION_ALREADY_EXISTS',
   });
+  const now = new Date();
+  if (existingPending && existingPending.expiresAt > now) throw conflict;
+
+  const data = {
+    role,
+    token: crypto.randomBytes(32).toString('hex'),
+    inviterId,
+    expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+  };
+  let invitation;
+  try {
+    if (existingPending) {
+      invitation = await prisma.workspaceInvitation.update({
+        where: { id: existingPending.id, status: 'pending', expiresAt: { lte: now } },
+        data,
+      });
+    } else {
+      invitation = await prisma.workspaceInvitation.create({
+        data: { ...data, workspaceId, email: normalizedEmail },
+      });
+    }
+  } catch (err) {
+    // A concurrent insert won the unique index, or a refresh already replaced the expired link.
+    if (err.code === 'P2002' || (existingPending && err.code === 'P2025')) throw conflict;
+    throw err;
+  }
 
   return {
     membership: {
@@ -299,7 +276,7 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
       role: invitation.role,
       status: 'invited',
     },
-    invitationToken: rawToken,
+    invitationToken: data.token,
     user: { email: normalizedEmail, name: normalizedEmail.split('@')[0] },
   };
 }
@@ -343,6 +320,24 @@ export async function getInvitationDetails(token) {
   };
 }
 
+async function finishPendingInvitation(db, invitation, status) {
+  const { count } = await db.workspaceInvitation.updateMany({
+    where: {
+      id: invitation.id,
+      token: invitation.token,
+      status: 'pending',
+      expiresAt: { gt: new Date() },
+    },
+    data: { status },
+  });
+  if (!count) {
+    const error = new Error('The invitation changed or expired. Check your latest invitation link.');
+    error.statusCode = 409;
+    error.code = 'INVITATION_NO_LONGER_PENDING';
+    throw error;
+  }
+}
+
 export async function acceptWorkspaceInvitation({ token, userId }) {
   const invitation = await prisma.workspaceInvitation.findUnique({
     where: { token: token.trim() },
@@ -374,31 +369,18 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    // 1. Mark invitation accepted
-    await tx.workspaceInvitation.update({
-      where: { id: invitation.id },
-      data: { status: 'accepted' },
-    });
+    await finishPendingInvitation(tx, invitation, 'accepted');
 
-    // 2. Create membership
-    const membership = await tx.workspaceMembership.upsert({
-      where: {
-        workspaceId_userId: {
-          workspaceId: invitation.workspaceId,
-          userId,
-        },
-      },
-      update: {
-        role: invitation.role,
-      },
-      create: {
+    // A second invitation must never overwrite an existing member's role.
+    const membership = await tx.workspaceMembership.create({
+      data: {
         workspaceId: invitation.workspaceId,
         userId,
         role: invitation.role,
       },
     });
 
-    // 3. Auto-enroll into workspace teams as member
+    // Auto-enroll into workspace teams as member.
     const teams = await tx.team.findMany({
       where: { workspaceId: invitation.workspaceId },
     });
@@ -433,6 +415,19 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
   return result;
 }
 
+export async function revokeWorkspaceInvitation({ workspaceId, invitationId }) {
+  const { count } = await prisma.workspaceInvitation.updateMany({
+    where: { id: invitationId, workspaceId, status: 'pending' },
+    data: { status: 'declined' },
+  });
+  if (!count) {
+    throw Object.assign(new Error('Invitation is no longer pending. Refresh workspace members.'), {
+      statusCode: 404,
+      code: 'NOT_FOUND',
+    });
+  }
+}
+
 export async function resendWorkspaceInvitation({ workspaceId, membershipId, inviterId }) {
   const invitation = await prisma.workspaceInvitation.findFirst({
     where: {
@@ -453,7 +448,7 @@ export async function resendWorkspaceInvitation({ workspaceId, membershipId, inv
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
   const updated = await prisma.workspaceInvitation.update({
-    where: { id: invitation.id },
+    where: { id: invitation.id, status: 'pending', token: invitation.token },
     data: {
       token: rawToken,
       expiresAt,
@@ -521,17 +516,14 @@ export async function declinePendingInvitation({ membershipId, userEmail }) {
     throw error;
   }
 
-  if (userEmail && invitation.email.toLowerCase() !== userEmail.toLowerCase().trim()) {
+  if (!userEmail || invitation.email.toLowerCase() !== userEmail.toLowerCase().trim()) {
     const error = new Error('You do not have permission to decline this invitation');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;
   }
 
-  await prisma.workspaceInvitation.update({
-    where: { id: membershipId },
-    data: { status: 'declined' },
-  });
+  await finishPendingInvitation(prisma, invitation, 'declined');
 
   return { success: true };
 }

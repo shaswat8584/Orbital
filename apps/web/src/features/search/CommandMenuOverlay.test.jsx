@@ -1,7 +1,10 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { api } from '../../lib/apiClient.js';
 import { CommandMenuOverlay } from './CommandMenuOverlay.jsx';
+
+vi.mock('../../lib/apiClient.js', () => ({ api: { get: vi.fn() } }));
 
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
   useWorkspace: () => ({
@@ -10,6 +13,24 @@ vi.mock('../workspace/WorkspaceContext.jsx', () => ({
 }));
 
 describe('CommandMenuOverlay component', () => {
+  it('opens the latest project even if a previous search finishes last', async () => {
+    let finish;
+    const project = { id: 'p2', name: 'Launch' };
+    api.get.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce({ projects: [project] });
+    const open = vi.fn();
+    render(<CommandMenuOverlay isOpen onClose={vi.fn()} onOpenProject={open} />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'old' } });
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+    fireEvent.change(input, { target: { value: 'launch' } });
+    await screen.findByText('Launch');
+    await act(async () => finish({ projects: [{ id: 'p1', name: 'Old result' }] }));
+    expect(screen.queryByText('Old result')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(open).toHaveBeenCalledWith(project);
+  });
+
   it('renders search input when open', () => {
     render(<CommandMenuOverlay isOpen={true} onClose={vi.fn()} />);
 

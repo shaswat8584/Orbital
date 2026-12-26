@@ -42,12 +42,18 @@ const ISSUE_STATUS_MAP = {
   canceled: 'canceled',
 };
 
-export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssue }) {
+export function ProjectDetailView({ refreshKey = 0, ...props }) {
+  return <ProjectDetail key={`${props.projectId}:${refreshKey}`} {...props} />;
+}
+
+function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }) {
   const { fetchWorkspaceProjects } = useWorkspace() || {};
   const [project, setProject] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [issuesLoading, setIssuesLoading] = useState(false);
+  const [issueError, setIssueError] = useState(false);
+  const [pagination, setPagination] = useState(null);
   const [error, setError] = useState(null);
   const [statusPending, setStatusPending] = useState(false);
   const [statusError, setStatusError] = useState(null);
@@ -68,14 +74,17 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
     }
   }, [projectId]);
 
-  const loadProjectIssues = useCallback(async () => {
+  const loadProjectIssues = useCallback(async (page = 1) => {
     setIssuesLoading(true);
+    setIssueError(false);
     try {
-      const res = await api.get(`/projects/${projectId}/issues`);
-      setIssues(Array.isArray(res) ? res : res?.data || []);
-    } catch (err) {
-      console.error('Failed to load project issues:', err);
-      setIssues([]);
+      const res = await api.get(`/projects/${projectId}/issues${page > 1 ? `?page=${page}` : ''}`);
+      const rows = Array.isArray(res) ? res : res?.data;
+      if (!Array.isArray(rows)) throw new Error('Invalid issue list');
+      setIssues((prev) => page === 1 ? rows : [...prev, ...rows]);
+      setPagination(res.pagination ?? null);
+    } catch {
+      setIssueError(true);
     } finally {
       setIssuesLoading(false);
     }
@@ -141,7 +150,8 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
     );
   }
 
-  if (error || !project) {
+  const projectTeamId = project?.teamId?.id || project?.teamId?._id || project?.teamId || project?.team?.id;
+  if (error || !project || (teamId && teamId !== projectTeamId)) {
     return (
       <div className="p-8 max-w-xl mx-auto text-center space-y-4">
         <div className="w-10 h-10 rounded-full bg-danger/10 text-danger flex items-center justify-center mx-auto">
@@ -380,7 +390,7 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-text-primary">
-              Associated issues (<span className="font-mono tabular-nums">{issues.length}</span>)
+              Associated issues (<span className="font-mono tabular-nums">{pagination?.total ?? project.stats?.totalIssues ?? issues.length}</span>)
             </h2>
             <p className="text-[11px] text-text-muted">
               Issues assigned to this project contributing toward progress
@@ -413,14 +423,14 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
             </TableRow>
           </TableHeader>
           <TableBody>
-            {issuesLoading ? (
+            {issuesLoading && !issues.length ? (
               <TableEmpty colSpan={4}>
                 <div className="flex flex-col items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-accent" />
                   <span>Loading issues...</span>
                 </div>
               </TableEmpty>
-            ) : issues.length === 0 ? (
+            ) : issueError && !issues.length ? null : issues.length === 0 ? (
               <TableEmpty colSpan={4}>
                 <div className="flex flex-col items-center">
                   <div className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center text-text-muted mb-2">
@@ -499,6 +509,19 @@ export function ProjectDetailView({ projectId, onBack, onOpenIssue, onCreateIssu
             )}
           </TableBody>
         </Table>
+        {(issueError || pagination?.page < pagination?.totalPages) && (
+          <div className="flex items-center justify-center gap-3 text-xs">
+            {issueError && <span role="alert">Could not load project issues. Try again.</span>}
+            <button
+              type="button"
+              disabled={issuesLoading}
+              onClick={() => loadProjectIssues((pagination?.page ?? 0) + 1)}
+              className="h-8 rounded-md border border-border bg-surface px-3 text-text-primary transition-colors duration-150 ease-out hover:bg-surface-hover disabled:opacity-50"
+            >
+              {issuesLoading ? 'Loading issues' : issueError ? 'Retry' : 'Load more issues'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Edit Project Modal */}

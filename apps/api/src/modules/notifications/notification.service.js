@@ -10,13 +10,13 @@ export async function createNotification({
   resourceId,
   title,
   body = '',
-}) {
+}, db = prisma) {
   if (actorId && recipientId === actorId) {
     return null;
   }
 
   // Prevent duplicate unread notifications
-  const existingUnread = await prisma.notification.findFirst({
+  const existingUnread = await db.notification.findFirst({
     where: {
       workspaceId,
       userId: recipientId,
@@ -30,7 +30,7 @@ export async function createNotification({
     return serialize(existingUnread);
   }
 
-  const notification = await prisma.notification.create({
+  const notification = await db.notification.create({
     data: {
       workspaceId,
       userId: recipientId,

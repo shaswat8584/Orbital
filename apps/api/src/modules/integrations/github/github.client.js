@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import crypto from 'crypto';
+import { mapOrbitalCategoryToGithub } from './github.utils.js';
 
 function getAppConfig() {
   return {
@@ -101,13 +102,29 @@ export async function createGithubIssue({ installationId, repoFullName, title, b
   });
 }
 
-export async function updateGithubIssue({ installationId, repoFullName, issueNumber, patch = {} }) {
+const managedLabels = new Set(['backlog', 'unstarted', 'started', 'completed', 'canceled']
+  .map((category) => mapOrbitalCategoryToGithub(category).label));
+
+export async function updateGithubIssue({ installationId, repoFullName, issueNumber, patch = {}, statusLabel }) {
   const token = await getInstallationAccessToken(installationId);
-  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues/${issueNumber}`, {
-    method: 'PATCH',
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify(patch),
-  });
+  const url = `https://api.github.com/repos/${repoFullName}/issues/${issueNumber}`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const issue = await githubFetch(url, { method: 'PATCH', headers, body: JSON.stringify(patch) });
+  if (!statusLabel) return issue;
+
+  // PATCH labels replaces the entire set, including labels added by other users.
+  const labels = (issue.labels || []).map((item) => typeof item === 'string' ? item : item.name);
+  if (!labels.some((name) => name.toLowerCase() === statusLabel)) {
+    await githubFetch(`${url}/labels`, {
+      method: 'POST', headers, body: JSON.stringify({ labels: [statusLabel] }),
+    });
+  }
+  for (const name of labels) {
+    if (managedLabels.has(name.toLowerCase()) && name.toLowerCase() !== statusLabel) {
+      await githubFetch(`${url}/labels/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
+    }
+  }
+  return issue;
 }
 
 export async function createGithubComment({ installationId, repoFullName, issueNumber, body }) {
@@ -126,19 +143,19 @@ export async function listGithubIssues({
   installationId,
   repoFullName,
   state = 'open',
-  perPage = 100,
-  page = 1,
 }) {
   const token = await getInstallationAccessToken(installationId);
-  const query = new URLSearchParams({
-    state,
-    per_page: String(perPage),
-    page: String(page),
-  });
-  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues?${query.toString()}`, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const issues = [];
+  const perPage = 100;
+  for (let page = 1; ; page++) {
+    const query = new URLSearchParams({ state, per_page: String(perPage), page: String(page) });
+    const batch = await githubFetch(`https://api.github.com/repos/${repoFullName}/issues?${query}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    issues.push(...batch);
+    if (batch.length < perPage) return issues;
+  }
 }
 
 export async function getGithubInstallation(installationId) {
@@ -216,20 +233,44 @@ export async function exchangeGithubOAuthCode({ code, redirectUri }) {
   if (!response.ok || !data?.access_token) {
     const err = new Error(data?.error_description || data?.error || 'GitHub OAuth exchange failed');
     err.statusCode = response.ok ? 401 : response.status;
-    err.code = 'GITHUB_API_ERROR';
+    err.code = data?.error === 'redirect_uri_mismatch' ? 'GITHUB_REDIRECT_MISMATCH' : 'GITHUB_API_ERROR';
     throw err;
   }
   return data.access_token;
 }
 
 export async function listUserInstallations(userAccessToken) {
-  const data = await githubFetch('https://api.github.com/user/installations?per_page=100', {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${userAccessToken}` },
-  });
+  const headers = { Authorization: `Bearer ${userAccessToken}` };
+  const [userData, data] = await Promise.all([
+    githubFetch('https://api.github.com/user', { method: 'GET', headers }),
+    githubFetch('https://api.github.com/user/installations?per_page=100', { method: 'GET', headers }),
+  ]);
+
+  const currentLogin = String(userData?.login || '').toLowerCase();
   const list = Array.isArray(data?.installations) ? data.installations : [];
-  return list
-    .filter((inst) => inst?.id && inst?.account?.login)
+  const candidates = list.filter((inst) => inst?.id && inst?.account?.login);
+
+  const checks = await Promise.all(
+    candidates.map(async (inst) => {
+      const login = inst.account.login;
+      const type = inst.account.type || 'User';
+      if (type !== 'Organization') {
+        return currentLogin && login.toLowerCase() === currentLogin ? inst : null;
+      }
+      try {
+        const membership = await githubFetch(
+          `https://api.github.com/user/memberships/orgs/${encodeURIComponent(login)}`,
+          { method: 'GET', headers }
+        );
+        return membership?.state === 'active' && membership?.role === 'admin' ? inst : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return checks
+    .filter(Boolean)
     .map((inst) => ({
       installationId: String(inst.id),
       accountLogin: inst.account.login,

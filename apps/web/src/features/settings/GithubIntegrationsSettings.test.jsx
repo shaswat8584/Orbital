@@ -1,8 +1,9 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { GithubIntegrationsSettings } from './GithubIntegrationsSettings.jsx';
+import { SettingsMainView } from './SettingsMainView.jsx';
 import { api } from '../../lib/apiClient.js';
 
 vi.mock('../../lib/apiClient.js', () => ({
@@ -14,15 +15,10 @@ vi.mock('../../lib/apiClient.js', () => ({
   },
 }));
 
+const defaultWorkspace = { id: 'ws-1', name: 'Core Platform', slug: 'core-platform', role: 'owner' };
+let activeWorkspace = defaultWorkspace;
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
-  useWorkspace: () => ({
-    currentWorkspace: {
-      id: 'ws-1',
-      name: 'Core Platform',
-      slug: 'core-platform',
-      role: 'owner',
-    },
-  }),
+  useWorkspace: () => ({ currentWorkspace: activeWorkspace }),
 }));
 
 vi.mock('../teams/TeamContext.jsx', () => ({
@@ -76,6 +72,7 @@ function renderSettings(initialEntry = '/core-platform/settings/integrations') {
 
 describe('GithubIntegrationsSettings', () => {
   beforeEach(() => {
+    activeWorkspace = defaultWorkspace;
     vi.clearAllMocks();
     api.get.mockImplementation((url) => {
       if (url.endsWith('/repos')) {
@@ -90,6 +87,41 @@ describe('GithubIntegrationsSettings', () => {
     });
     api.patch.mockResolvedValue({ integration: mockInstallation });
     api.post.mockResolvedValue({ importedCount: 3 });
+  });
+
+  it('isolates accounts, delayed repos and the picker during a workspace switch', async () => {
+    let finishRepos;
+    const pendingRepos = new Promise((resolve) => { finishRepos = resolve; });
+    api.get.mockImplementation(async (url) => {
+      if (url.endsWith('/repos')) return pendingRepos;
+      if (url.includes('/available-installations')) {
+        return { installations: [{ installationId: '123', accountLogin: 'second-org' }] };
+      }
+      return { integrations: url.includes('/ws-1/') ? [mockInstallation] : [] };
+    });
+    const view = () => (
+      <MemoryRouter initialEntries={['/core-platform/settings/integrations?github=pick&picker=first']}>
+        <Link to="/pinout/settings/integrations">Switch workspace</Link>
+        <Routes>
+          <Route path="/:workspaceSlug/settings/:tab" element={<SettingsMainView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(view());
+    expect(await screen.findByText('acme-org/web')).toBeInTheDocument();
+    expect(await screen.findByText('@second-org')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Switch workspace'));
+    expect(screen.getByText('Loading workspace')).toBeInTheDocument();
+    expect(screen.queryByText('acme-org/web')).toBeNull();
+    expect(screen.queryByText('@second-org')).toBeNull();
+    activeWorkspace = { id: 'ws-2', slug: 'pinout', role: 'owner' };
+    rerender(view());
+    expect(await screen.findByText('Not connected')).toBeInTheDocument();
+    await act(async () => { finishRepos({ repos: mockRepos }); });
+    expect(screen.queryByText('acme-org/api')).toBeNull();
+    expect(api.get.mock.calls.filter(([url]) => url.endsWith('/repos'))).toEqual([
+      ['/workspaces/ws-1/integrations/github/repos'],
+    ]);
   });
 
   it('renders repo mapping table, policy controls, and triggers import with includeClosed', async () => {
@@ -204,12 +236,10 @@ describe('GithubIntegrationsSettings', () => {
     });
   });
 
-  it('starts OAuth picker first, falls back to install-url on 503, and toggles manual connect fallback', async () => {
+  it('starts OAuth and keeps manual connect separate from installation', async () => {
     api.get.mockImplementation((url) => {
       if (url.endsWith('/oauth-url')) {
-        const err = new Error('GitHub OAuth not configured');
-        err.status = 503;
-        return Promise.reject(err);
+        return Promise.resolve({ url: 'https://github.com/login/oauth/authorize?state=abc' });
       }
       if (url.endsWith('/install-url')) {
         return Promise.resolve({
@@ -243,10 +273,11 @@ describe('GithubIntegrationsSettings', () => {
       fireEvent.click(connectBtn);
       await waitFor(() => {
         expect(api.get).toHaveBeenCalledWith(
-          '/workspaces/ws-1/integrations/github/install-url'
+          '/workspaces/ws-1/integrations/github/oauth-url',
+          expect.objectContaining({ signal: expect.any(AbortSignal) })
         );
         expect(assignSpy).toHaveBeenCalledWith(
-          'https://github.com/apps/orbital-app/installations/new?state=abc'
+          'https://github.com/login/oauth/authorize?state=abc'
         );
       });
     } finally {
@@ -257,7 +288,7 @@ describe('GithubIntegrationsSettings', () => {
     }
   });
 
-  it('shows error banner when GitHub App install URL is not configured', async () => {
+  it('keeps OAuth failures on the integrations page instead of redirecting to installation', async () => {
     api.get.mockImplementation((url) => {
       if (url.endsWith('/oauth-url')) {
         const err = new Error('GitHub OAuth not configured');
@@ -277,8 +308,9 @@ describe('GithubIntegrationsSettings', () => {
     );
 
     expect(
-      await screen.findByText('GitHub App slug is not configured')
+      await screen.findByText(/GitHub connection is unavailable/)
     ).toBeInTheDocument();
+    expect(api.get.mock.calls.some(([url]) => url.endsWith('/install-url'))).toBe(false);
   });
 
   it('shows connected banner and strips ?github=connected query param', async () => {
@@ -290,6 +322,16 @@ describe('GithubIntegrationsSettings', () => {
     await waitFor(() => {
       expect(screen.getByTestId('location-search')).toHaveTextContent('');
     });
+  });
+
+  it.each([
+    ['oauth_cancelled', /GitHub authorization was canceled/],
+    ['oauth_redirect_mismatch', /GitHub rejected the callback URL/],
+    ['oauth_failed', /GitHub authorization failed/],
+  ])('explains %s and removes callback parameters', async (reason, message) => {
+    renderSettings('/core-platform/settings/integrations?github=error&reason=' + reason + '&tab=gh');
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?tab=gh');
   });
 
   it('shows mapped error banner and strips ?github=error&reason=already_linked', async () => {
@@ -607,6 +649,18 @@ describe('GithubIntegrationsSettings', () => {
       );
     });
     expect(await screen.findByText('Connected @shaswat8584')).toBeInTheDocument();
+  });
+
+  it('keeps connection controls hidden on load failure and allows retry', async () => {
+    api.get.mockRejectedValueOnce(Object.assign(new Error('Workspace unavailable'), { status: 404 }));
+    renderSettings();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load GitHub settings');
+    expect(screen.queryByText('Not connected')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect GitHub' })).toBeNull();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('acme-org/web')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('does not request /repos when workspace is disconnected', async () => {

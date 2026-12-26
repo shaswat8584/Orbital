@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../../lib/apiClient.js';
 import { applyTheme } from '../../lib/utils.js';
 import supabase from '../../lib/supabaseClient.js';
@@ -6,6 +7,7 @@ import supabase from '../../lib/supabaseClient.js';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const location = useLocation();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -29,10 +31,11 @@ export function AuthProvider({ children }) {
     checkAuth();
 
     // Listen to Supabase auth events
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         if (session) {
-          await checkAuth();
+          // getSession runs inside checkAuth. Let the auth event finish before it resolves.
+          void checkAuth();
         }
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
@@ -46,29 +49,15 @@ export function AuthProvider({ children }) {
   }, [checkAuth]);
 
   const login = async (email, password) => {
-    try {
-      // 1. Authenticate with Supabase Auth
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        // Fall back to Express API endpoint if Supabase client returns an error
-        const apiData = await api.post('/auth/login', { email, password });
-        setUser(apiData.user);
-        return apiData.user;
-      }
-
-      // 2. Fetch synchronized user profile from backend
+    const result = await supabase.auth.signInWithPassword({ email, password }).catch(() => null);
+    if (result && !result.error) {
       const syncedUser = await checkAuth();
-      return syncedUser || data.user;
-    } catch {
-      // Fallback
-      const apiData = await api.post('/auth/login', { email, password });
-      setUser(apiData.user);
-      return apiData.user;
+      return syncedUser || result.data.user;
     }
+    // Try legacy credentials once, allowing a rejected login to reach the form.
+    const apiData = await api.post('/auth/login', { email, password });
+    setUser(apiData.user);
+    return apiData.user;
   };
 
   const register = async (name, email, password) => {
@@ -99,6 +88,12 @@ export function AuthProvider({ children }) {
   };
 
   const signInWithOAuth = async (provider) => {
+    // Social sign-in replaces browser history. Keep the picker out of the provider URL.
+    try {
+      const from = location.state?.from;
+      if (from) sessionStorage.setItem('orbital_oauth_return', JSON.stringify({ from, expires: Date.now() + 600000 }));
+      else sessionStorage.removeItem('orbital_oauth_return');
+    } catch { /* Storage can be disabled. Sign-in can still proceed. */ }
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {

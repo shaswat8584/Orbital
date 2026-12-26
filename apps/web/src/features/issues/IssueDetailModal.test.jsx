@@ -3,9 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { IssueDetailModal } from './IssueDetailModal.jsx';
 
+const mockUpdate = vi.fn().mockResolvedValue({});
+
 vi.mock('./IssueContext.jsx', () => ({
   useIssues: () => ({
-    updateIssue: vi.fn().mockResolvedValue({}),
+    updateIssue: mockUpdate,
     deleteIssue: vi.fn().mockResolvedValue({}),
   }),
 }));
@@ -67,6 +69,25 @@ describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
     teamId: 't1',
     labelIds: [],
   };
+
+  it('keeps a draft through a delayed save response and resets it on navigation', () => {
+    const view = render(<IssueDetailModal issue={mockIssue} />);
+    const title = screen.getByPlaceholderText('Issue title...');
+    fireEvent.change(title, { target: { value: 'Still typing' } });
+    view.rerender(<IssueDetailModal issue={{ ...mockIssue, description: 'Saved' }} />);
+    expect(title).toHaveValue('Still typing');
+    view.rerender(<IssueDetailModal issue={{ ...mockIssue, id: 'other', title: 'Next' }} />);
+    expect(screen.getByPlaceholderText('Issue title...')).toHaveValue('Next');
+  });
+
+  it('restores the checklist after a rejected save', async () => {
+    mockUpdate.mockRejectedValueOnce(new Error('Save failed'));
+    render(<IssueDetailModal issue={{ ...mockIssue, description: '- [ ] Test login' }} />);
+    fireEvent.click(screen.getByLabelText('Mark completed'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
+    expect(screen.getByLabelText('Mark completed')).toBeEnabled();
+    expect(screen.getByText('(0/1)')).toBeInTheDocument();
+  });
 
   it('renders the issue identifier badge and copy link button', () => {
     render(<IssueDetailModal issue={mockIssue} onClose={vi.fn()} />);

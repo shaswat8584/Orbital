@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import {
   Inbox,
@@ -10,7 +10,6 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useIssues } from './IssueContext.jsx';
-import { useTeam } from '../teams/TeamContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 import {
@@ -23,14 +22,6 @@ import {
   PillAvatar,
   StatusIndicator,
 } from '../../components/kibo-ui/index.js';
-
-const DEFAULT_GROUPS = [
-  { name: 'Backlog', category: 'backlog', color: '#6E7681' },
-  { name: 'Todo', category: 'unstarted', color: '#E3B341' },
-  { name: 'In Progress', category: 'started', color: '#F0883E' },
-  { name: 'Done', category: 'completed', color: '#3FB950' },
-  { name: 'Canceled', category: 'canceled', color: '#8B949E' },
-];
 
 function formatTimestamp(dateStr) {
   if (!dateStr) return '';
@@ -50,12 +41,11 @@ function formatTimestamp(dateStr) {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export function IssueListView() {
+export function IssueListView({ groups, handleDragEnd, onCreate }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { issueIdentifier } = useParams();
-  const { issues, loading, setActiveIssue, updateIssue, setCreateModalOpen } = useIssues();
-  const { currentTeam } = useTeam() || {};
+  const { issues, loading, setActiveIssue, setCreateModalOpen } = useIssues();
   const [collapsedGroups, setCollapsedGroups] = useState({});
 
   const cleanPath = issueIdentifier
@@ -63,85 +53,13 @@ export function IssueListView() {
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
 
-  const baseGroups = useMemo(
-    () =>
-      currentTeam?.statuses && currentTeam.statuses.length > 0
-        ? currentTeam.statuses
-        : DEFAULT_GROUPS,
-    [currentTeam?.statuses]
-  );
-
-  const groupedIssues = useMemo(() => {
-    const groupsMap = new Map();
-
-    baseGroups.forEach((group) => {
-      groupsMap.set(group.name.toLowerCase(), {
-        ...group,
-        issues: [],
-      });
-    });
-
-    issues.forEach((issue) => {
-      const statusKey = (issue.status || '').toLowerCase();
-      if (statusKey && groupsMap.has(statusKey)) {
-        groupsMap.get(statusKey).issues.push(issue);
-        return;
-      }
-
-      const categoryMatch = baseGroups.find(
-        (g) => issue.statusCategory && g.category === issue.statusCategory
-      );
-      if (categoryMatch) {
-        groupsMap.get(categoryMatch.name.toLowerCase()).issues.push(issue);
-        return;
-      }
-
-      const fallbackName = issue.status || 'Todo';
-      const fallbackKey = fallbackName.toLowerCase();
-      if (!groupsMap.has(fallbackKey)) {
-        groupsMap.set(fallbackKey, {
-          name: fallbackName,
-          category: issue.statusCategory || 'unstarted',
-          color: '#8B7CFF',
-          issues: [],
-        });
-      }
-      groupsMap.get(fallbackKey).issues.push(issue);
-    });
-
-    return Array.from(groupsMap.values()).filter((group) => group.issues.length > 0);
-  }, [baseGroups, issues]);
+  const groupedIssues = groups.filter((group) => group.issues.length);
 
   const toggleGroup = (name) => {
     setCollapsedGroups((prev) => ({
       ...prev,
       [name]: !prev[name],
     }));
-  };
-
-  const handleDragEnd = async (event) => {
-    const { active, over } = event;
-    if (!active || !over || !updateIssue) return;
-
-    const issueId = active.id;
-    const targetStatus = String(over.id);
-    const activeIssue =
-      active.data?.current?.issue ||
-      issues.find((item) => (item.id || item._id) === issueId);
-
-    if (!activeIssue) return;
-    if (
-      activeIssue.status &&
-      activeIssue.status.toLowerCase() === targetStatus.toLowerCase()
-    ) {
-      return;
-    }
-
-    try {
-      await updateIssue(issueId, { status: targetStatus });
-    } catch (err) {
-      console.error('Failed to update issue status:', err);
-    }
   };
 
   if (loading && issues.length === 0) {
@@ -213,7 +131,7 @@ export function IssueListView() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setCreateModalOpen(true);
+                  onCreate(group);
                 }}
                 title={`Add issue to ${group.name}`}
                 aria-label={`Add issue to ${group.name}`}

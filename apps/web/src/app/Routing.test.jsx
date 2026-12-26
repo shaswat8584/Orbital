@@ -131,7 +131,6 @@ function MockRoutingHarness({ initialEntries }) {
           <Route path="team/:teamKey/all" element={<TeamRouteVerifier tab="all" />} />
           <Route path="team/:teamKey/views/issues" element={<div data-testid="route-team-views">Team Active Views</div>} />
           <Route path="team/:teamKey/projects/all" element={<div data-testid="route-team-projects">Team Projects</div>} />
-          <Route path="team/:teamKey/overview" element={<TeamRouteVerifier tab="overview" />} />
           <Route path="team/:teamKey/:tab" element={<TeamRouteVerifier />} />
           <Route path="team/:teamKey/issue/:issueIdentifier" element={<IssueRouteVerifier />} />
         </Route>

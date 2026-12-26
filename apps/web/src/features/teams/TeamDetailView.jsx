@@ -34,9 +34,45 @@ import { IssuesMainView } from '../issues/IssuesMainView.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export function TeamDetailView() {
+  const { workspaceSlug, teamKey, teamId } = useParams();
+  const { teams, currentTeam, selectTeam, loading, error, fetchTeams } = useTeam();
+  const navigate = useNavigate();
+  const param = teamKey || teamId;
+  const target = teams.find((team) => team.key?.toUpperCase() === param?.toUpperCase() || team.id === param);
+
+  useEffect(() => {
+    if (!loading && !error && target && target.id !== currentTeam?.id) selectTeam(target);
+  }, [loading, error, target, currentTeam?.id, selectTeam]);
+
+  if (loading || (!error && target && target.id !== currentTeam?.id)) {
+    return (
+      <div role="status" className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
+        <Loader2 className="h-4 w-4 animate-spin text-accent" />
+        Loading team
+      </div>
+    );
+  }
+  if (error || !target) {
+    return (
+      <div role="alert" className="space-y-3 p-8 text-center text-xs text-text-secondary">
+        <p>{error ? 'Could not load teams. Try again.' : 'Team not found. Choose a team in this workspace.'}</p>
+        <button
+          type="button"
+          onClick={() => error ? fetchTeams({ forceRefresh: true }) : navigate(`/${workspaceSlug}/teams`)}
+          className="h-8 rounded-md border border-border px-3 text-text-primary transition-colors duration-150 ease-out hover:bg-surface-hover"
+        >
+          {error ? 'Retry' : 'View teams'}
+        </button>
+      </div>
+    );
+  }
+  return <TeamDetails key={target.id} />;
+}
+
+function TeamDetails() {
   const { workspaceSlug, teamKey, teamId, tab } = useParams();
   const navigate = useNavigate();
-  const { teams, currentTeam, selectTeam, refreshCurrentTeam, deleteTeam, loading: teamLoading } = useTeam();
+  const { teams, currentTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
   const resolvedTeamParam = teamKey || teamId;
   const activeTab = tab === 'all' ? 'issues' : (tab || 'issues'); // 'issues' | 'overview' | 'statuses' | 'members' | 'settings'
@@ -62,21 +98,6 @@ export function TeamDetailView() {
   const [settingsSuccess, setSettingsSuccess] = useState(false);
 
   const [error, setError] = useState(null);
-
-  // Auto-select team from URL parameter (key or id)
-  useEffect(() => {
-    if (resolvedTeamParam && teams && teams.length > 0) {
-      const normalizedParam = resolvedTeamParam.toUpperCase();
-      if (currentTeam?.key?.toUpperCase() !== normalizedParam && currentTeam?.id !== resolvedTeamParam) {
-        const found = teams.find(
-          (t) => t.key?.toUpperCase() === normalizedParam || t.id === resolvedTeamParam
-        );
-        if (found) {
-          selectTeam(found);
-        }
-      }
-    }
-  }, [resolvedTeamParam, teams, currentTeam, selectTeam]);
 
   // Initialize data when team changes
   useEffect(() => {
@@ -150,6 +171,7 @@ export function TeamDetailView() {
     try {
       await api.patch(`/teams/${currentTeam.id}/statuses`, {
         statuses: statuses.map((s, idx) => ({
+          id: s.id || s._id,
           name: s.name.trim(),
           category: s.category,
           position: idx,
@@ -186,35 +208,6 @@ export function TeamDetailView() {
       setSettingsSaving(false);
     }
   };
-
-  if (!currentTeam) {
-    if (teamLoading || (resolvedTeamParam && (!teams || teams.length === 0))) {
-      return (
-        <div className="flex items-center justify-center py-20 text-text-muted">
-          <Loader2 className="w-5 h-5 animate-spin mr-2 text-accent" />
-          <span className="text-xs">Loading team...</span>
-        </div>
-      );
-    }
-    const wsSlug = workspaceSlug || currentWorkspace?.slug || 'workspace';
-    return (
-      <div className="p-8 text-center text-xs text-text-muted space-y-3">
-        <p>Team not found or no team selected.</p>
-        <button
-          onClick={() => {
-            if (teams && teams.length > 0) {
-              navigate(`/${wsSlug}/team/${teams[0].key}/all`);
-            } else {
-              navigate(`/${wsSlug}/issues`);
-            }
-          }}
-          className="px-3 py-1.5 rounded-md bg-accent text-white text-xs hover:bg-accent-hover transition-colors inline-block"
-        >
-          View all issues
-        </button>
-      </div>
-    );
-  }
 
   // Filter out workspace members already in the team
   const availableUsers = workspaceMembers.filter(

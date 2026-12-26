@@ -24,7 +24,7 @@ export async function createWorkspace(req, res, next) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid workspace input',
+          message: parseResult.error.issues[0]?.message || 'Invalid workspace input',
           details: parseResult.error.issues,
         },
       });
@@ -64,7 +64,7 @@ export async function updateWorkspace(req, res, next) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid workspace update input',
+          message: parseResult.error.issues[0]?.message || 'Invalid workspace update input',
           details: parseResult.error.issues,
         },
       });
@@ -241,6 +241,18 @@ export async function updateMemberRole(req, res, next) {
     res.json({
       data: { member },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function revokeInvitation(req, res, next) {
+  try {
+    await workspaceService.revokeWorkspaceInvitation({
+      workspaceId: req.params.workspaceId,
+      invitationId: req.params.invitationId,
+    });
+    res.json({ data: { message: 'Invitation revoked' } });
   } catch (err) {
     next(err);
   }

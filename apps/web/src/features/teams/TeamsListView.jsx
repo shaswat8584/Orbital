@@ -63,7 +63,7 @@ export function TeamsListView({ onSelectTeam }) {
                 <span className="text-xs text-text-muted">Loading teams</span>
               </div>
             </TableEmpty>
-          ) : error && teams.length === 0 ? (
+          ) : error ? (
             <TableEmpty colSpan={4}>
               <div className="flex flex-col items-center">
                 <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-danger mb-3">

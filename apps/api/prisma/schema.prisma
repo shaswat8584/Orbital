@@ -363,6 +363,7 @@ model GithubInstallation {
 }
 
 model IssueLink {
+  githubCommentReceipts GithubCommentReceipt[]
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId  String    @map("workspace_id") @db.Uuid
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -386,5 +387,14 @@ model IssueLink {
   @@unique([workspaceId, provider, type, externalId])
   @@index([workspaceId, issueId])
   @@map("issue_links")
+}
+
+model GithubCommentReceipt {
+  issueLinkId     String    @map("issue_link_id") @db.Uuid
+  issueLink       IssueLink @relation(fields: [issueLinkId], references: [id], onDelete: Cascade)
+  githubCommentId String    @map("github_comment_id")
+
+  @@id([issueLinkId, githubCommentId])
+  @@map("github_comment_receipts")
 }
 

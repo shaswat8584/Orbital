@@ -79,7 +79,7 @@ describe('TeamsListView readiness states', () => {
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
 
     await waitFor(() => {
-      expect(mockFetchWorkspaceTeams).toHaveBeenCalledWith({ forceRefresh: true });
+      expect(mockFetchWorkspaceTeams).toHaveBeenCalledWith({ forceRefresh: true, throwOnError: true });
     });
     expect(await screen.findByText('Operations')).toBeInTheDocument();
   });

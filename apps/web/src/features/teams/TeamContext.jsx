@@ -40,7 +40,7 @@ export function TeamProvider({ children }) {
     try {
       let list;
       if (fetchWorkspaceTeams) {
-        list = await fetchWorkspaceTeams(options);
+        list = await fetchWorkspaceTeams({ ...options, throwOnError: true });
       } else {
         const data = await api.get(`/workspaces/${targetWorkspaceId}/teams`);
         list = Array.isArray(data) ? data : data?.teams || data?.data || [];

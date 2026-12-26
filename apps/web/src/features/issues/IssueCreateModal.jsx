@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useCallback,
@@ -35,6 +36,7 @@ export function IssueCreateModal({
   isOpen,
   onClose,
   defaultTeamId = null,
+  defaultStatus = "",
   defaultProjectId = null,
   onCreated = null,
 }) {
@@ -63,7 +65,7 @@ export function IssueCreateModal({
   const [description, setDescription] = useState("");
   const [selectedTeamId, setSelectedTeamId] = useState("");
   const [projectId, setProjectId] = useState("");
-  const [status, setStatus] = useState("");
+  const [chosenStatus, setStatus] = useState("");
   const [priority, setPriority] = useState("none");
   const [assigneeId, setAssigneeId] = useState("");
   const [selectedLabelIds, setSelectedLabelIds] = useState([]);
@@ -75,13 +77,14 @@ export function IssueCreateModal({
 
   // Reset form when modal opens
   const wasOpenRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       setTitle("");
       setDescription("");
       setError(null);
       setLoading(false);
       setPriority("none");
+      setStatus(defaultStatus);
       setAssigneeId("");
       setSelectedLabelIds([]);
       setProjectId(defaultProjectId || "");
@@ -94,15 +97,14 @@ export function IssueCreateModal({
       setSelectedTeamId(initialTeamId);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, defaultTeamId, defaultProjectId, currentTeam, teams]);
+  }, [isOpen, defaultTeamId, defaultStatus, defaultProjectId, currentTeam, teams]);
 
   // Sync defaultTeamId or fallback if selectedTeamId is still empty
   useEffect(() => {
     if (!isOpen) return;
-    if (defaultTeamId) {
-      setSelectedTeamId(defaultTeamId);
-    } else if (!selectedTeamId) {
+    if (!selectedTeamId) {
       const initialTeamId =
+        defaultTeamId ||
         currentTeam?.id ||
         currentTeam?._id ||
         (teams.length > 0 ? teams[0].id || teams[0]._id : "");
@@ -188,17 +190,21 @@ export function IssueCreateModal({
     });
   }, [workspaceProjects, selectedTeamId]);
 
+  // A project detail page can load before the workspace project cache.
+  const missingDefaultProject = defaultProjectId && defaultTeamId === selectedTeamId &&
+    !workspaceProjects.some((project) => (project.id || project._id) === defaultProjectId);
+
   // If selected project does not belong to the selected team, clear it
   useEffect(() => {
     if (projectId) {
       const projectStillValid = filteredProjects.some(
         (p) => (p.id || p._id) === projectId,
       );
-      if (!projectStillValid) {
+      if (!projectStillValid && !(missingDefaultProject && projectId === defaultProjectId)) {
         setProjectId("");
       }
     }
-  }, [filteredProjects, projectId]);
+  }, [filteredProjects, projectId, missingDefaultProject, defaultProjectId]);
 
   // Available statuses for active team
   const availableStatuses = useMemo(() => {
@@ -207,21 +213,9 @@ export function IssueCreateModal({
     return activeTeam?.statuses || [];
   }, [teams, selectedTeamId, currentTeam]);
 
-  // Update status when team changes or when current status is no longer valid
-  const prevTeamIdRef = useRef(selectedTeamId);
-  useEffect(() => {
-    if (availableStatuses.length > 0) {
-      const isTeamChanged = prevTeamIdRef.current !== selectedTeamId;
-      const statusStillValid = availableStatuses.some((s) => s.name === status);
-      if (isTeamChanged || !status || !statusStillValid) {
-        const defaultStatus =
-          availableStatuses.find((s) => s.category === "unstarted") ||
-          availableStatuses[0];
-        setStatus(defaultStatus.name);
-      }
-    }
-    prevTeamIdRef.current = selectedTeamId;
-  }, [selectedTeamId, availableStatuses, status]);
+  const status = availableStatuses.find((s) => s.name === chosenStatus)?.name
+    || availableStatuses.find((s) => s.category === "unstarted")?.name
+    || availableStatuses[0]?.name || "";
 
   // Lock background scroll when open
   useEffect(() => {
@@ -328,10 +322,6 @@ export function IssueCreateModal({
         });
       }
 
-      if (onCreated) {
-        onCreated(created);
-      }
-
       // Clear & close
       setTitle("");
       setDescription("");
@@ -340,6 +330,12 @@ export function IssueCreateModal({
       setAssigneeId("");
       setSelectedLabelIds([]);
       onClose();
+      // Refresh failures must not invite a retry of an already successful POST.
+      try {
+        await onCreated?.(created);
+      } catch (refreshError) {
+        console.error("Issue created, but refreshing the view failed:", refreshError);
+      }
     } catch (err) {
       setError(err.message || "Failed to create issue");
     } finally {
@@ -494,7 +490,10 @@ export function IssueCreateModal({
                 id="issue-create-team-select"
                 value={hasValidSelectedTeam ? selectedTeamId : ""}
                 disabled={!isTeamsReady || teams.length === 0}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedTeamId(e.target.value);
+                  setStatus("");
+                }}
                 className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent disabled:opacity-60"
               >
                 {!isTeamsReady && !teamsError ? (
@@ -641,6 +640,7 @@ export function IssueCreateModal({
                 className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">No project</option>
+                {missingDefaultProject && <option value={defaultProjectId}>Current project</option>}
                 {filteredProjects.map((p) => (
                   <option key={p.id || p._id} value={p.id || p._id}>
                     {p.name}

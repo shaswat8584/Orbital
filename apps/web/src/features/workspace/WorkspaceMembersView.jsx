@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   UserPlus,
@@ -8,7 +8,6 @@ import {
   Loader2,
   Check,
   AlertCircle,
-  Copy,
   Mail,
   X,
   RefreshCw,
@@ -33,8 +32,21 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function WorkspaceMembersView() {
   const { currentWorkspace, loading: wsLoading, fetchWorkspaceMembers } = useWorkspace();
+  return (
+    <MemberList
+      key={currentWorkspace?.id}
+      currentWorkspace={currentWorkspace}
+      wsLoading={wsLoading}
+      fetchWorkspaceMembers={fetchWorkspaceMembers}
+    />
+  );
+}
+
+function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
+  const latestRequest = useRef(0);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -46,7 +58,6 @@ export function WorkspaceMembersView() {
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [inviteError, setInviteError] = useState(null);
   const [inviteToken, setInviteToken] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   // Remove confirmation modal state
   const [memberToRemove, setMemberToRemove] = useState(null);
@@ -54,7 +65,6 @@ export function WorkspaceMembersView() {
 
   // Invite row action states
   const [resendingId, setResendingId] = useState(null);
-  const [copiedId, setCopiedId] = useState(null);
 
   const isOwnerOrAdmin =
     currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'admin';
@@ -67,21 +77,20 @@ export function WorkspaceMembersView() {
       }
       return;
     }
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
-      setError(null);
-      if (fetchWorkspaceMembers) {
-        const res = await fetchWorkspaceMembers(options);
-        setMembers(Array.isArray(res) ? res : []);
-      } else {
-        const res = await api.get(`/workspaces/${currentWorkspace.id}/members`);
-        setMembers(Array.isArray(res) ? res : []);
-      }
+      setLoadError(null);
+      const res = fetchWorkspaceMembers
+        ? await fetchWorkspaceMembers({ ...options, throwOnError: true })
+        : await api.get(`/workspaces/${currentWorkspace.id}/members`);
+      if (request === latestRequest.current) setMembers(Array.isArray(res) ? res : []);
     } catch (err) {
-      setError(err.message || 'Failed to load workspace members');
+      if (request !== latestRequest.current) return;
+      setLoadError(err.message || 'Failed to load workspace members.');
       setMembers([]);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [currentWorkspace?.id, wsLoading, fetchWorkspaceMembers]);
 
@@ -138,42 +147,21 @@ export function WorkspaceMembersView() {
 
     setRemoving(true);
     setError(null);
+    const isInvitation = memberToRemove.status === 'invited';
     try {
       await api.delete(
-        `/workspaces/${currentWorkspace.id}/members/${memberToRemove.id}`
+        `/workspaces/${currentWorkspace.id}/${isInvitation ? 'invitations' : 'members'}/${memberToRemove.id}`
       );
-      setSuccess('Member removed from workspace');
+      setSuccess(isInvitation ? 'Invitation revoked' : 'Member removed from workspace');
       setTimeout(() => setSuccess(null), 3000);
       setMemberToRemove(null);
       await fetchMembers({ forceRefresh: true });
     } catch (err) {
-      setError(err.message || 'Failed to remove member');
+      setMemberToRemove(null);
+      setError(err.message || (isInvitation ? 'Could not revoke the invitation. Try again.' : 'Could not remove member. Try again.'));
+      if (err.status === 404) await fetchMembers({ forceRefresh: true });
     } finally {
       setRemoving(false);
-    }
-  };
-
-  const copyInviteLink = (token) => {
-    const link = `${window.location.origin}/invite/${token}`;
-    if (window.navigator?.clipboard?.writeText) {
-      window.navigator.clipboard.writeText(link);
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleCopyInviteLink = async (m) => {
-    if (m.invitationToken) {
-      const link = `${window.location.origin}/invite/${m.invitationToken}`;
-      if (window.navigator?.clipboard?.writeText) {
-        await window.navigator.clipboard.writeText(link);
-      }
-      setCopiedId(m.id);
-      setSuccess('Invitation link copied to clipboard');
-      setTimeout(() => setCopiedId(null), 2000);
-      setTimeout(() => setSuccess(null), 3000);
-    } else {
-      await handleResendInvite(m.id);
     }
   };
 
@@ -181,19 +169,22 @@ export function WorkspaceMembersView() {
     if (!currentWorkspace?.id) return;
     setResendingId(membershipId);
     setError(null);
+    setSuccess(null);
     try {
       const res = await api.post(
         `/workspaces/${currentWorkspace.id}/invitations/${membershipId}/resend`
       );
       if (res?.invitationToken) {
         const link = `${window.location.origin}/invite/${res.invitationToken}`;
-        if (window.navigator?.clipboard?.writeText) {
-          await window.navigator.clipboard.writeText(link);
+        try {
+          await navigator.clipboard.writeText(link);
+          setSuccess('Invitation resent. Link copied to clipboard.');
+        } catch {
+          setError('Invitation resent. Allow clipboard access and copy the link again.');
         }
-        setCopiedId(membershipId);
-        setTimeout(() => setCopiedId(null), 2000);
+      } else {
+        setSuccess('Invitation resent.');
       }
-      setSuccess('Invitation resent. Link copied to clipboard.');
       setTimeout(() => setSuccess(null), 3000);
       await fetchMembers({ forceRefresh: true });
     } catch (err) {
@@ -256,9 +247,11 @@ export function WorkspaceMembersView() {
         <div className="p-3 bg-surface border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-text-muted" />
-            <Pill className="font-mono tabular-nums bg-background">
-              {members.length} {members.length === 1 ? 'member' : 'members'}
-            </Pill>
+            {!loading && !loadError && (
+              <Pill className="font-mono tabular-nums bg-background">
+                {members.length} {members.length === 1 ? 'member' : 'members'}
+              </Pill>
+            )}
           </div>
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
@@ -289,6 +282,19 @@ export function WorkspaceMembersView() {
                 <div className="flex flex-col items-center gap-2">
                   <Loader2 className="w-5 h-5 animate-spin text-accent" />
                   <span>Loading members...</span>
+                </div>
+              </TableEmpty>
+            ) : loadError ? (
+              <TableEmpty colSpan={isOwnerOrAdmin ? 5 : 4}>
+                <div className="flex items-center justify-center gap-3">
+                  <span role="alert">{loadError}</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchMembers({ forceRefresh: true })}
+                    className="rounded border border-border px-3 py-1 text-xs text-text-primary transition-colors duration-150 ease-out hover:bg-surface-hover"
+                  >
+                    Retry
+                  </button>
                 </div>
               </TableEmpty>
             ) : !currentWorkspace ? (
@@ -338,7 +344,7 @@ export function WorkspaceMembersView() {
                     </TableCell>
 
                     <TableCell>
-                      {isOwnerOrAdmin && !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
+                      {m.status === 'active' && isOwnerOrAdmin && !isCurrentOwner && (isOwner || m.role !== 'admin') ? (
                         <select
                           value={m.role}
                           onChange={(e) => handleRoleChange(m.id, e.target.value)}
@@ -369,29 +375,20 @@ export function WorkspaceMembersView() {
                       <TableCell className="text-right">
                         {m.status === 'invited' ? (
                           <div className="flex items-center justify-end gap-1">
-                            {m.invitationToken ? (
+                            {m.invitationToken && (
                               <SnippetCopyButton
                                 value={`${window.location.origin}/invite/${m.invitationToken}`}
                                 label="Copy"
                                 onCopy={() => {
+                                  setError(null);
                                   setSuccess('Invitation link copied to clipboard');
                                   setTimeout(() => setSuccess(null), 3000);
                                 }}
+                                onCopyError={() => {
+                                  setSuccess(null);
+                                  setError('Could not copy the link. Allow clipboard access and try again.');
+                                }}
                               />
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyInviteLink(m)}
-                                title={copiedId === m.id ? 'Copied' : 'Copy invite link'}
-                                aria-label={`Copy invite link for ${u.email || 'user'}`}
-                                className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors"
-                              >
-                                {copiedId === m.id ? (
-                                  <Check className="w-4 h-4 text-success" />
-                                ) : (
-                                  <Copy className="w-4 h-4" />
-                                )}
-                              </button>
                             )}
                             <button
                               type="button"
@@ -494,6 +491,8 @@ export function WorkspaceMembersView() {
                     <SnippetCopyButton
                       value={`${window.location.origin}/invite/${inviteToken}`}
                       label="Copy"
+                      onCopy={() => setInviteError(null)}
+                      onCopyError={() => setInviteError('Could not copy the link. Select the link below and copy it manually.')}
                     />
                   </div>
                 </div>
@@ -626,7 +625,7 @@ export function WorkspaceMembersView() {
                     <span>{memberToRemove.status === 'invited' ? 'Revoking...' : 'Removing...'}</span>
                   </>
                 ) : (
-                  <span>{memberToRemove.status === 'invited' ? 'Revoke Invitation' : 'Remove Member'}</span>
+                  <span>{memberToRemove.status === 'invited' ? 'Revoke invitation' : 'Remove member'}</span>
                 )}
               </button>
             </div>

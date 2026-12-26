@@ -254,6 +254,7 @@ const prismaMock = vi.hoisted(() => {
         user: state.users.find((u) => u.id === data.userId) || state.currentUser,
       })),
     },
+    githubCommentReceipt: { createMany: vi.fn() },
     activity: {
       create: vi.fn(async ({ data }) => ({ id: 'act-1', createdAt: new Date(), ...data })),
     },
@@ -330,6 +331,7 @@ const prismaMock = vi.hoisted(() => {
 vi.mock('../src/database/prisma.js', () => ({ default: prismaMock }));
 
 import app from '../src/app.js';
+import { syncCommentToGithub, syncIssueUpdateToGithub } from '../src/modules/integrations/github/github.service.js';
 import { signInstallState } from '../src/modules/integrations/github/github.utils.js';
 import { env } from '../src/config/env.js';
 
@@ -337,6 +339,16 @@ function signWebhook(bodyObj, secret = WEBHOOK_SECRET) {
   const raw = JSON.stringify(bodyObj);
   const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
   return { raw, sig };
+}
+
+function deliverIssue(action, issue) {
+  const { raw, sig } = signWebhook({
+    action, issue, sender: { login: 'octocat', type: 'User' },
+    installation: { id: 98765 }, repository: { full_name: 'acme-org/api' },
+  });
+  return request(app).post('/api/v1/integrations/github/webhook')
+    .set('Content-Type', 'application/json').set('X-GitHub-Event', 'issues')
+    .set('X-Hub-Signature-256', sig).send(raw);
 }
 
 function resetFixture() {
@@ -541,6 +553,41 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(editRes.body.data.reason).toBe('duplicate_content');
   });
 
+  it('keeps omitted descriptions, clears explicit null, and ignores older retries', async () => {
+    const issue = { number: 42, title: 'Imported', state: 'open' };
+    await deliverIssue('opened', { ...issue, body: 'Keep me' }).expect(200);
+    await deliverIssue('edited', { ...issue, title: 'Renamed' }).expect(200);
+    expect(state.issues[1].description).toBe('Keep me');
+    const cleared = { ...issue, body: null, updated_at: '2026-01-03T00:00:00Z' };
+    await deliverIssue('edited', cleared).expect(200);
+    expect(state.issues[1].description).toBe('');
+    const retry = await deliverIssue('edited', cleared).expect(200);
+    expect(retry.body.data.reason).toBe('duplicate_content');
+    await deliverIssue('edited', { ...issue, body: 'Old', updated_at: '2026-01-02T00:00:00Z' }).expect(200);
+    expect(state.issues[1].description).toBe('');
+  });
+
+  it('delivers to healthy workspaces and safely retries a failed workspace', async () => {
+    const broken = {
+      ...state.installation, workspaceId: 'other', id: 'other-install',
+      repoMappings: { 'acme-org/api': { teamId: 'deleted', syncMode: 'two_way' } },
+    };
+    state.installations = [broken, state.installation];
+    const issue = { number: 42, title: 'Original', state: 'open' };
+    try {
+      const failed = await deliverIssue('opened', issue).expect(503);
+      expect(failed.body.error.code).toBe('GITHUB_DELIVERY_FAILED');
+      expect(state.links.map((l) => l.workspaceId)).toEqual([WS_ID]);
+      state.issues[1].title = 'Updated since first delivery';
+      broken.repoMappings['acme-org/api'].teamId = TEAM_ID;
+      await deliverIssue('opened', issue).expect(200);
+      expect(state.links.map((l) => l.workspaceId)).toEqual([WS_ID, 'other']);
+      expect(state.issues[1].title).toBe('Updated since first delivery');
+    } finally {
+      state.installations = null;
+    }
+  });
+
   it('handles installation.deleted webhook and removes workspace installation', async () => {
     const payload = {
       action: 'deleted',
@@ -662,6 +709,78 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(retryRes.body.data.link.syncError).toBeNull();
   });
 
+  it('only changes managed status labels on imported issues, leaving custom labels intact', async () => {
+    await deliverIssue('opened', { number: 42, title: 'Imported', state: 'open' }).expect(200);
+    const calls = [];
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url.endsWith('/access_tokens')) return Response.json({ token: 'token' });
+      calls.push([options.method, new URL(url).pathname, options.body && JSON.parse(options.body)]);
+      return Response.json({ labels: [{ name: 'bug' }, 'status:triage', { name: 'status:todo' }] });
+    });
+    await syncIssueUpdateToGithub({ issue: { ...state.issues[1], statusCategory: 'started' } });
+    expect(calls).toEqual([
+      ['PATCH', '/repos/acme-org/api/issues/42', { title: 'Imported', body: '', state: 'open' }],
+      ['POST', '/repos/acme-org/api/issues/42/labels', { labels: ['status:in-progress'] }],
+      ['DELETE', '/repos/acme-org/api/issues/42/labels/status%3Atodo', undefined],
+    ]);
+    expect(state.links[0].syncError).toBeNull();
+  });
+
+  it('skips automatic edits and comments when a mapping has been removed', async () => {
+    state.installation.repoMappings = {};
+    state.links.push({
+      id: 'link-1', workspaceId: WS_ID, issueId: ISSUE_ID, provider: 'github',
+      type: 'issue', repoFullName: 'acme-org/api', issueNumber: 42,
+    });
+    const issue = state.issues[0];
+    await syncIssueUpdateToGithub({ issue });
+    await syncCommentToGithub({ issue, comment: { body: 'Internal note' }, authorName: 'Ada' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed close without creating a second GitHub issue', async () => {
+    state.issues[0].statusCategory = 'completed';
+    const methods = [];
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url.endsWith('/access_tokens')) return Response.json({ token: 'token' });
+      methods.push(options.method);
+      if (options.method === 'POST') return Response.json({ number: 42, state: 'open' });
+      expect(url).toMatch(/issues\/42$/);
+      expect(state.links[0].issueNumber).toBe(42);
+      expect(JSON.parse(options.body)).toMatchObject({ state: 'closed', state_reason: 'completed' });
+      if (methods.length === 2) return new Response('Bad Gateway', { status: 502 });
+      return Response.json({ number: 42, state: 'closed', labels: [{ name: 'status:done' }] });
+    });
+    const path = `/api/v1/issues/${ISSUE_ID}/links/github`;
+    const failed = await request(app).post(path).set('Authorization', 'Bearer orb_test_key')
+      .send({ repoFullName: 'acme-org/api' }).expect(201);
+    expect(failed.body.data.link).toMatchObject({
+      externalId: 'acme-org/api#42', issueNumber: 42, syncError: expect.stringContaining('502'),
+    });
+    const retried = await request(app).post(`${path}/retry`).set('Authorization', 'Bearer orb_test_key').expect(200);
+    expect(retried.body.data.link).toMatchObject({ issueNumber: 42, state: 'closed', syncError: null });
+    expect(methods).toEqual(['POST', 'PATCH', 'PATCH']);
+    expect(state.links).toHaveLength(1);
+  });
+
+  it('imports subsequent pages even when all 100 first-page entries are pull requests', async () => {
+    const pages = [];
+    fetchMock.mockImplementation(async (url) => {
+      if (url.endsWith('/access_tokens')) return Response.json({ token: 'token' });
+      const params = new URL(url).searchParams;
+      pages.push(params.get('page'));
+      expect(params.get('state')).toBe('all');
+      if (pages.length === 1) return Response.json(Array(100).fill({ pull_request: {} }));
+      return Response.json([{ number: 123, title: 'Older issue', state: 'open' }]);
+    });
+    const res = await request(app).post(`/api/v1/workspaces/${WS_ID}/integrations/github/import`)
+      .set('Authorization', 'Bearer orb_test_key')
+      .send({ repoFullName: 'acme-org/api', includeClosed: true }).expect(200);
+    expect(pages).toEqual(['1', '2']);
+    expect(res.body.data).toMatchObject({ imported: 1, skipped: 0, total: 1 });
+    expect(state.links[0].issueNumber).toBe(123);
+  });
+
   it('formats outbound synced comments via POST /issues/:id/comments', async () => {
     state.currentUser = state.users[0]; // Ada Lovelace
     state.links.push({
@@ -687,6 +806,47 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(commentCall).toBeTruthy();
     const sentBody = JSON.parse(commentCall[1].body);
     expect(sentBody.body).toBe('**Ada Lovelace** (via Orbital):\n\nShipped the fix');
+  });
+
+  it.each(['off', 'inbound', 'unmapped', 'failed delete'])('never closes GitHub on %s', async (mode) => {
+    state.links.push({
+      workspaceId: WS_ID, issueId: ISSUE_ID, provider: 'github', type: 'issue',
+      repoFullName: 'acme-org/api', issueNumber: 42,
+    });
+    state.installation.settings.deleteBehavior = 'close_not_planned';
+    if (mode === 'failed delete') prismaMock.issue.delete.mockRejectedValueOnce(new Error('delete failed'));
+    else if (mode === 'unmapped') state.installation.repoMappings = {};
+    else state.installation.repoMappings['acme-org/api'].syncMode = mode;
+    const res = await request(app).delete(`/api/v1/issues/${ISSUE_ID}`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(res.status).toBe(mode === 'failed delete' ? 500 : 200);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent GitHub comments and respects older metadata', async () => {
+    state.links.push({
+      id: 'link-1', workspaceId: WS_ID, issueId: ISSUE_ID, provider: 'github',
+      type: 'issue', externalId: 'acme-org/api#42', metadata: { syncedCommentIds: ['7'] },
+    });
+    prismaMock.githubCommentReceipt.createMany
+      .mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    const deliver = (id) => {
+      const { raw, sig } = signWebhook({
+        action: 'created', sender: { login: 'adalovelace', type: 'User' },
+        installation: { id: 98765 }, repository: { full_name: 'acme-org/api' },
+        issue: { number: 42 }, comment: { id, user: { login: 'adalovelace' }, body: 'hello' },
+      });
+      return request(app).post('/api/v1/integrations/github/webhook')
+        .set('Content-Type', 'application/json').set('X-GitHub-Event', 'issue_comment')
+        .set('X-Hub-Signature-256', sig).send(raw).expect(200);
+    };
+    const responses = await Promise.all([deliver(8), deliver(8), deliver(7)]);
+    expect(responses.filter((r) => r.body.data.handled)).toHaveLength(1);
+    expect(prismaMock.githubCommentReceipt.createMany).toHaveBeenCalledTimes(2);
+    expect(prismaMock.githubCommentReceipt.createMany).toHaveBeenCalledWith({
+      data: [{ issueLinkId: 'link-1', githubCommentId: '8' }], skipDuplicates: true,
+    });
+    expect(prismaMock.comment.create).toHaveBeenCalledTimes(1);
   });
 
   it('respects deleteBehavior setting via DELETE /issues/:id (unlink vs close_not_planned)', async () => {
@@ -906,6 +1066,38 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(linkedRes.headers.location).toContain('github=connected');
   });
 
+  it.each([
+    ['access_denied', 'oauth_cancelled'],
+    ['redirect_uri_mismatch', 'oauth_redirect_mismatch'],
+    ['unexpected', 'oauth_failed'],
+    [undefined, 'oauth_failed'],
+  ])('returns a workspace error for picker callback %s without connecting', async (error, reason) => {
+    const state = signInstallState(
+      { workspaceId: WS_ID, workspaceSlug: 'acme', userId: ADMIN_ID, mode: 'picker' },
+      env.SESSION_SECRET
+    );
+    const response = await request(app).get('/api/v1/integrations/github/callback')
+      .query({ state, error, installation_id: '12345', error_description: 'provider detail' });
+    expect(response.status).toBe(302);
+    const url = new URL(response.headers.location);
+    expect(url.pathname).toBe('/acme/settings/integrations');
+    expect(url.search).toBe('?github=error&reason=' + reason);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a redirect mismatch during the OAuth code exchange', async () => {
+    process.env.GITHUB_CLIENT_ID = 'Iv1.testclientid';
+    process.env.GITHUB_CLIENT_SECRET = 'test_client_secret';
+    const state = signInstallState(
+      { workspaceId: WS_ID, workspaceSlug: 'acme', userId: ADMIN_ID, mode: 'picker' },
+      env.SESSION_SECRET
+    );
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'redirect_uri_mismatch' })));
+    const response = await request(app).get('/api/v1/integrations/github/callback')
+      .query({ state, code: 'test' });
+    expect(response.headers.location).toContain('/acme/settings/integrations?github=error&reason=oauth_redirect_mismatch');
+  });
+
   it('supports OAuth picker URL, callback, available-installations, and verified connect across workspaces', async () => {
     process.env.GITHUB_CLIENT_ID = 'Iv1.testclientid';
     process.env.GITHUB_CLIENT_SECRET = 'test_client_secret';
@@ -919,21 +1111,31 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     const oauthUrl = new URL(urlRes.body.data.url);
     const pickerState = oauthUrl.searchParams.get('state');
 
-    fetchMock.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ access_token: 'ghu_mock_token' }), { status: 200 })
-    );
-    fetchMock.mockImplementationOnce(
-      async () =>
-        new Response(
+    fetchMock.mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.includes('/login/oauth/access_token')) {
+        return new Response(JSON.stringify({ access_token: 'ghu_mock_token' }), { status: 200 });
+      }
+      if (target.endsWith('/user')) {
+        return new Response(JSON.stringify({ login: 'acme-org' }), { status: 200 });
+      }
+      if (target.includes('/user/installations')) {
+        return new Response(
           JSON.stringify({
             installations: [
               { id: 55555, account: { login: 'pinout-org', type: 'Organization', avatar_url: null } },
               { id: 98765, account: { login: 'acme-org', type: 'User', avatar_url: null } },
+              { id: 197402750, account: { login: 'LostRunes', type: 'User', avatar_url: null } },
             ],
           }),
           { status: 200 }
-        )
-    );
+        );
+      }
+      if (target.includes('/user/memberships/orgs/pinout-org')) {
+        return new Response(JSON.stringify({ state: 'active', role: 'admin' }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
 
     const cbRes = await request(app)
       .get('/api/v1/integrations/github/callback')

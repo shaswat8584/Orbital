@@ -40,6 +40,11 @@
     border-color: var(--border);
   }
 
+  /* Keep the viewport anchored when scrolling past either end of a page. */
+  html {
+    overscroll-behavior-y: none;
+  }
+
   .theme-switching,
   .theme-switching *,
   .theme-switching *::before,

@@ -52,6 +52,18 @@ describe('Workspace Invitation & Auto-Team Enrollment Flow', () => {
     await disconnectDB();
   });
 
+  it('revokes a pending link before the recipient can join, and permits reinviting', async () => {
+    const path = `/api/v1/workspaces/${workspace.id}/invitations`;
+    const { body: { data } } = await ownerAgent.post(path).send({ email: inviteeUser.email }).expect(201);
+    await ownerAgent.delete(`${path}/${data.membership.id}`).expect(200);
+    await request(app).get(`/api/v1/workspaces/invitations/${data.invitationToken}`).expect(404);
+    await inviteeAgent.post('/api/v1/workspaces/invitations/accept')
+      .send({ token: data.invitationToken }).expect(400);
+    expect(await prisma.workspaceMembership.count({
+      where: { workspaceId: workspace.id, userId: inviteeUser.id },
+    })).toBe(0);
+  });
+
   it('allows owner to invite member and returns raw 7-day token', async () => {
     const res = await ownerAgent
       .post(`/api/v1/workspaces/${workspace.id}/invitations`)

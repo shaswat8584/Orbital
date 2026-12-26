@@ -44,9 +44,10 @@ export function WorkspaceOverviewView({ onNavigate }) {
     setJoinLoading(true);
     setJoinError(null);
     try {
-      await api.post('/workspaces/invitations/accept', { token });
+      const { membership } = await api.post('/workspaces/invitations/accept', { token });
       setJoinSuccess('Joined workspace successfully');
-      await fetchWorkspaces();
+      await fetchWorkspaces({ selectWorkspaceId: membership.workspaceId });
+      onNavigate(`/${membership.workspace.slug}`);
       setTimeout(() => {
         setJoinModalOpen(false);
         setInviteInput('');
@@ -132,6 +133,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
         {/* Modals */}
         <WorkspaceCreateModal
           isOpen={createModalOpen}
+          onWorkspaceReady={(ws) => onNavigate(`/${ws.slug}`)}
           onClose={() => setCreateModalOpen(false)}
         />
 

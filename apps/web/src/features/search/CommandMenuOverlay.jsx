@@ -76,31 +76,36 @@ export function CommandMenuOverlay({
 
   // Live search debounced
   useEffect(() => {
-    if (!query.trim() || !currentWorkspace?.id) {
-      setSearchResults({ issues: [], projects: [] });
+    setSearchResults({ issues: [], projects: [] });
+    if (!isOpen || !query.trim() || !currentWorkspace?.id) {
       setSearching(false);
       return;
     }
 
+    let active = true;
     setSearching(true);
     const timer = setTimeout(async () => {
       try {
         const res = await api.get(
           `/workspaces/${currentWorkspace.id}/search?q=${encodeURIComponent(query.trim())}`
         );
+        if (!active) return;
         setSearchResults({
           issues: res?.issues || res?.data?.issues || [],
           projects: res?.projects || res?.data?.projects || [],
         });
       } catch (err) {
-        console.error('Search failed:', err);
+        if (active) console.error('Search failed:', err);
       } finally {
-        setSearching(false);
+        if (active) setSearching(false);
       }
     }, 200);
 
-    return () => clearTimeout(timer);
-  }, [query, currentWorkspace?.id]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [isOpen, query, currentWorkspace?.id]);
 
   // Standard commands
   const navigationCommands = [
@@ -184,7 +189,7 @@ export function CommandMenuOverlay({
     id: `project-${p.id}`,
     label: p.name,
     action: () => {
-      if (onOpenProject) onOpenProject(p.id);
+      if (onOpenProject) onOpenProject(p);
     },
   }));
 
@@ -245,7 +250,7 @@ export function CommandMenuOverlay({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search issues, projects, or commands (Ctrl+K)..."
+            placeholder="Search issues, projects, or commands..."
             className="w-full h-12 px-3 bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
           />
           <button
