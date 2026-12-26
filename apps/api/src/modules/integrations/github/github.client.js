@@ -166,33 +166,24 @@ export async function getGithubInstallation(installationId) {
   });
 }
 
-export async function listInstallationRepositories(
-  installationId,
-  { perPage = 100, maxPages = 5 } = {}
-) {
-  const token = await getInstallationAccessToken(installationId);
-  const repositories = [];
-
-  for (let page = 1; page <= maxPages; page++) {
-    const query = new URLSearchParams({
-      per_page: String(perPage),
-      page: String(page),
-    });
-    const data = await githubFetch(
-      `https://api.github.com/installation/repositories?${query.toString()}`,
-      {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-    const batch = Array.isArray(data?.repositories) ? data.repositories : [];
-    if (batch.length === 0) break;
-
-    repositories.push(...batch);
-    const totalCount =
-      typeof data?.total_count === 'number' ? data.total_count : repositories.length;
-    if (repositories.length >= totalCount) break;
+async function listGithubPages(path, field, headers, perPage = 100) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const query = new URLSearchParams({ per_page: String(perPage), page: String(page) });
+    const data = await githubFetch('https://api.github.com/' + path + '?' + query, { method: 'GET', headers });
+    const batch = data?.[field];
+    if (!Array.isArray(batch) || !batch.length) break;
+    items.push(...batch);
+    if (typeof data.total_count === 'number' ? items.length >= data.total_count : batch.length < perPage) break;
   }
+  return items;
+}
+
+export async function listInstallationRepositories(installationId, { perPage = 100 } = {}) {
+  const token = await getInstallationAccessToken(installationId);
+  const repositories = await listGithubPages('installation/repositories', 'repositories', {
+    Authorization: 'Bearer ' + token,
+  }, perPage);
 
   return repositories
     .map((r) => ({
@@ -241,13 +232,12 @@ export async function exchangeGithubOAuthCode({ code, redirectUri }) {
 
 export async function listUserInstallations(userAccessToken) {
   const headers = { Authorization: `Bearer ${userAccessToken}` };
-  const [userData, data] = await Promise.all([
+  const [userData, list] = await Promise.all([
     githubFetch('https://api.github.com/user', { method: 'GET', headers }),
-    githubFetch('https://api.github.com/user/installations?per_page=100', { method: 'GET', headers }),
+    listGithubPages('user/installations', 'installations', headers),
   ]);
 
   const currentLogin = String(userData?.login || '').toLowerCase();
-  const list = Array.isArray(data?.installations) ? data.installations : [];
   const candidates = list.filter((inst) => inst?.id && inst?.account?.login);
 
   const checks = await Promise.all(

@@ -18,14 +18,6 @@ export const linkGithubProfileSchema = z.object({
   githubAvatar: z.string().url().nullable().optional(),
 });
 
-export const connectGithubSchema = z.object({
-  installationId: z.string().trim().min(1, 'Installation ID is required'),
-  accountLogin: z.string().trim().min(1, 'Account login is required'),
-  defaultTeamId: z.string().uuid().nullable().optional(),
-  repoMappings: z.record(z.string().min(3), repoMappingSchema).optional(),
-  settings: githubSettingsSchema.partial().optional(),
-});
-
 export const updateGithubConfigSchema = z.object({
   installationId: z.string().trim().min(1).optional(),
   defaultTeamId: z.string().uuid().nullable().optional(),

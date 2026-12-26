@@ -236,7 +236,7 @@ describe('GithubIntegrationsSettings', () => {
     });
   });
 
-  it('starts OAuth and keeps manual connect separate from installation', async () => {
+  it('requires OAuth and keeps installation separate', async () => {
     api.get.mockImplementation((url) => {
       if (url.endsWith('/oauth-url')) {
         return Promise.resolve({ url: 'https://github.com/login/oauth/authorize?state=abc' });
@@ -264,10 +264,7 @@ describe('GithubIntegrationsSettings', () => {
       });
       expect(screen.queryByLabelText(/Installation ID/i)).not.toBeInTheDocument();
 
-      // Toggle manual connect fallback
-      fireEvent.click(screen.getByRole('button', { name: /Manual connect/i }));
-      expect(screen.getByLabelText(/Installation ID/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/GitHub org or user/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Manual connect/i })).toBeNull();
 
       // Trigger 1-click connect
       fireEvent.click(connectBtn);
@@ -555,53 +552,18 @@ describe('GithubIntegrationsSettings', () => {
     expect(screen.getByText(/Could not load repositories for/i)).toBeInTheDocument();
   });
 
-  it('submits manual connect form and displays the connected account without error', async () => {
-    api.get.mockImplementation((url) => {
-      if (url.endsWith('/repos')) {
-        return Promise.resolve({ repos: [] });
-      }
-      return Promise.resolve({ integration: null, integrations: [] });
-    });
-    api.post.mockResolvedValue({
-      integration: {
-        id: 'inst-manual-1',
-        workspaceId: 'ws-1',
-        installationId: '424242',
-        accountLogin: 'manual-org',
-        defaultTeamId: 'team-1',
-        settings: {
-          publishPermission: 'admins',
-          publishDefault: 'opt_in',
-          deleteBehavior: 'unlink',
-        },
-        repoMappings: {},
-      },
-    });
-
+  it('also requires verification when adding a second account', async () => {
     renderSettings();
+    expect(await screen.findByText('Connect another account')).toBeInTheDocument();
+    expect(screen.queryByText('Manual connect')).toBeNull();
+    expect(screen.getByText(/Only you can manage/)).toBeInTheDocument();
+  });
 
-    fireEvent.click(await screen.findByRole('button', { name: /Manual connect/i }));
-    fireEvent.change(screen.getByLabelText(/Installation ID/i), {
-      target: { value: '424242' },
-    });
-    fireEvent.change(screen.getByLabelText(/GitHub org or user/i), {
-      target: { value: 'manual-org' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Save connection/i }));
-
-    await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith(
-        '/workspaces/ws-1/integrations/github/connect',
-        expect.objectContaining({
-          installationId: '424242',
-          accountLogin: 'manual-org',
-        })
-      );
-    });
-
-    expect(await screen.findByText('@manual-org')).toBeInTheDocument();
-    expect(screen.getByText('GitHub App connected.')).toBeInTheDocument();
-    expect(screen.queryByText(/updates is not defined/i)).not.toBeInTheDocument();
+  it('points an empty picker to the installation action', async () => {
+    api.get.mockResolvedValue({ installations: [] });
+    renderSettings('/core-platform/settings/integrations?github=pick&picker=empty');
+    expect(await screen.findByText(/No eligible GitHub accounts/)).toHaveTextContent('Install on another account');
+    expect(screen.getByRole('button', { name: 'Install on another account' })).toBeEnabled();
   });
 
   it('shows verified OAuth account picker and connects a selected account', async () => {

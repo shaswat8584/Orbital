@@ -87,6 +87,12 @@ The SQL script enforces one pending invitation per workspace and normalized emai
 It retains the latest-expiring pending link and marks older duplicates declined.
 Review duplicate invitations before rollout. The script is safe to rerun.
 
+### GitHub connection ownership
+
+For an existing database, apply [the ownership migration](apps/api/prisma/sql/github-connection-ownership.sql) before deploying the new API. The migration adds the same column and index as the updated Prisma schema. Regenerate the Prisma client and release the API and web app together.
+
+Each admin must select **Connect GitHub** and verify their own installations once. Legacy rows remain hidden until verified. Existing mappings, policies and linked issues are retained. See the [connection flow](GITHUB-CONNECTION-FLOW.md) for details.
+
 ### Relational Integrity & Cascades
 
 - Foreign key relations utilize `onDelete: Cascade` to ensure complete cleanup (e.g., deleting a Workspace automatically cascades to Teams, Memberships, Issues, Labels, Views, and API Keys).

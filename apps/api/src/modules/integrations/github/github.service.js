@@ -129,9 +129,38 @@ export async function unlinkGithubProfile(userId) {
   return serialize(user);
 }
 
-async function getWorkspaceInstallations(workspaceId) {
+function ownedScope(workspaceId, actorId) {
+  if (!workspaceId || !actorId) throw new Error('Missing GitHub connection owner');
+  return { workspaceId, connectedById: actorId };
+}
+
+function belongsToAccount(installation, repo) {
+  const [owner, name, ...extra] = repo.split('/');
+  return Boolean(name && name !== '.' && name !== '..' && !extra.length &&
+    /^[a-z0-9_.-]+$/i.test(name) && owner.toLowerCase() === installation.accountLogin.toLowerCase());
+}
+
+// Legacy mappings could reference a different account. Never disclose those entries.
+function serializeConnection(row) {
+  const data = serialize(row);
+  data.repoMappings = Object.fromEntries(
+    Object.entries(data.repoMappings || {}).filter(([repo]) => belongsToAccount(row, repo))
+  );
+  return data;
+}
+
+async function isWorkspaceAdmin(workspaceId, userId, db = prisma) {
+  if (!userId) return false;
+  const membership = await db.workspaceMembership.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId } },
+    select: { role: true },
+  });
+  return membership?.role === 'owner' || membership?.role === 'admin';
+}
+
+async function getWorkspaceInstallations(workspaceId, actorId) {
   const rows = await prisma.githubInstallation.findMany({
-    where: { workspaceId },
+    where: ownedScope(workspaceId, actorId),
   });
   return rows.sort((a, b) =>
     String(a.accountLogin || '').localeCompare(String(b.accountLogin || ''), undefined, {
@@ -140,37 +169,26 @@ async function getWorkspaceInstallations(workspaceId) {
   );
 }
 
-async function findInstallationForRepo(workspaceId, repoFullName) {
-  const installations = await getWorkspaceInstallations(workspaceId);
-  if (installations.length === 0) return null;
-
-  if (repoFullName) {
-    const exactMatch = installations.find(
-      (inst) => inst.repoMappings && Object.prototype.hasOwnProperty.call(inst.repoMappings, repoFullName)
-    );
-    if (exactMatch) return exactMatch;
-
-    const owner = String(repoFullName).split('/')[0]?.toLowerCase();
-    if (owner) {
-      const ownerMatch = installations.find(
-        (inst) => String(inst.accountLogin || '').toLowerCase() === owner
-      );
-      if (ownerMatch) return ownerMatch;
-    }
-
-    return null;
-  }
-
-  return installations[0];
+async function findInstallationForRepo(workspaceId, repoFullName, actorId) {
+  const installations = await getWorkspaceInstallations(workspaceId, actorId);
+  return installations.find(inst => belongsToAccount(inst, repoFullName)) || null;
 }
 
-export async function getWorkspaceGithubIntegration(workspaceId) {
-  const installations = await getWorkspaceInstallations(workspaceId);
+// Existing issue links keep syncing regardless of who edits the workspace issue.
+async function findSyncInstallation(workspaceId, repoFullName) {
+  const installations = await prisma.githubInstallation.findMany({ where: { workspaceId } });
+  const row = installations.find(inst => belongsToAccount(inst, repoFullName) && getRepoMapping(inst, repoFullName));
+  return row && await isWorkspaceAdmin(workspaceId, row.connectedById) ? row : null;
+}
+
+export async function getWorkspaceGithubIntegration(workspaceId, actorId) {
+  if (!await isWorkspaceAdmin(workspaceId, actorId)) return { integration: null, integrations: [] };
+  const installations = await getWorkspaceInstallations(workspaceId, actorId);
   if (installations.length === 0) {
     return { integration: null, integrations: [] };
   }
 
-  const serializedList = installations.map(serialize);
+  const serializedList = installations.map(serializeConnection);
   const mergedRepoMappings = {};
   for (const inst of serializedList) {
     if (inst.repoMappings && typeof inst.repoMappings === 'object') {
@@ -187,55 +205,39 @@ export async function getWorkspaceGithubIntegration(workspaceId) {
   };
 }
 
-export async function connectWorkspaceGithub({
-  workspaceId,
-  installationId,
-  accountLogin,
-  defaultTeamId,
-  repoMappings,
-  settings = {},
-}) {
-  await validateMappedTeams({ workspaceId, defaultTeamId, repoMappings });
-
-  const existing = await prisma.githubInstallation.findUnique({
-    where: {
-      workspaceId_installationId: {
-        workspaceId,
-        installationId,
-      },
-    },
-  });
-
-  const mergedSettings = mergeSettings(existing?.settings, settings);
-
-  const installation = await prisma.githubInstallation.upsert({
-    where: {
-      workspaceId_installationId: {
-        workspaceId,
-        installationId,
-      },
-    },
-    update: {
-      accountLogin,
-      ...(defaultTeamId !== undefined ? { defaultTeamId } : {}),
-      ...(repoMappings !== undefined ? { repoMappings } : {}),
-      settings: mergedSettings,
-    },
-    create: {
-      workspaceId,
-      installationId,
-      accountLogin,
-      defaultTeamId: defaultTeamId ?? null,
-      repoMappings: repoMappings ?? {},
-      settings: mergedSettings,
-    },
-  });
-
-  return serialize(installation);
+async function connectWorkspaceGithub({ workspaceId, userId, installationId, accountLogin }) {
+  const owner = ownedScope(workspaceId, userId);
+  try {
+    const installation = await prisma.$transaction(async (tx) => {
+      if (!await isWorkspaceAdmin(workspaceId, userId, tx)) {
+        throw Object.assign(new Error('Workspace admin access is required.'), { statusCode: 403, code: 'FORBIDDEN' });
+      }
+      const key = { workspaceId_installationId: { workspaceId, installationId } };
+      const existing = await tx.githubInstallation.findUnique({ where: key });
+      const permitted = [{ connectedById: userId }, { connectedById: null }];
+      // Recover rows orphaned before membership changes began releasing connections.
+      if (existing?.connectedById && existing.connectedById !== userId &&
+          !await isWorkspaceAdmin(workspaceId, existing.connectedById, tx)) {
+        permitted.push({ connectedById: existing.connectedById });
+      }
+      return tx.githubInstallation.upsert({
+        where: { ...key, OR: permitted },
+        update: { accountLogin, connectedById: userId },
+        create: { ...owner, installationId, accountLogin, settings: DEFAULT_SETTINGS, repoMappings: {} },
+      });
+    }, { isolationLevel: 'Serializable' });
+    return serializeConnection(installation);
+  } catch (err) {
+    if (!['P2002', 'P2034'].includes(err.code)) throw err;
+    throw Object.assign(new Error('This GitHub connection is unavailable. Choose another account.'), {
+      statusCode: 409, code: 'GITHUB_CONNECTION_UNAVAILABLE',
+    });
+  }
 }
 
 export async function updateWorkspaceGithub({
   workspaceId,
+  actorId,
   installationId,
   defaultTeamId,
   repoMappings,
@@ -255,10 +257,10 @@ export async function updateWorkspaceGithub({
   const updated = await prisma.$transaction(async (tx) => {
     const installations = installationId
       ? []
-      : await tx.githubInstallation.findMany({ where: { workspaceId } });
+      : await tx.githubInstallation.findMany({ where: ownedScope(workspaceId, actorId) });
     const existing = installationId
       ? await tx.githubInstallation.findFirst({
-          where: { workspaceId, installationId },
+          where: { ...ownedScope(workspaceId, actorId), installationId },
         })
       : [...installations].sort((a, b) =>
           String(a.accountLogin || '').localeCompare(String(b.accountLogin || ''), undefined, {
@@ -271,6 +273,12 @@ export async function updateWorkspaceGithub({
       error.statusCode = 404;
       error.code = 'NOT_FOUND';
       throw error;
+    }
+
+    if (Object.keys(mappingsToValidate).some(repo => !belongsToAccount(existing, repo))) {
+      throw Object.assign(new Error('Choose a repository from your connected GitHub account.'), {
+        statusCode: 400, code: 'INVALID_GITHUB_REPOSITORY',
+      });
     }
 
     const data = {};
@@ -310,13 +318,13 @@ export async function updateWorkspaceGithub({
     return primary;
   });
 
-  return serialize(updated);
+  return serializeConnection(updated);
 }
 
-export async function disconnectWorkspaceGithub(workspaceId, installationId) {
+export async function disconnectWorkspaceGithub(workspaceId, installationId, actorId) {
   if (installationId) {
     const existing = await prisma.githubInstallation.findFirst({
-      where: { workspaceId, installationId },
+      where: { ...ownedScope(workspaceId, actorId), installationId },
     });
     if (!existing) {
       const error = new Error('GitHub installation not found for this workspace');
@@ -328,14 +336,14 @@ export async function disconnectWorkspaceGithub(workspaceId, installationId) {
     return { success: true };
   }
 
-  const installations = await getWorkspaceInstallations(workspaceId);
+  const installations = await getWorkspaceInstallations(workspaceId, actorId);
   if (installations.length === 0) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
     error.code = 'NOT_FOUND';
     throw error;
   }
-  await prisma.githubInstallation.deleteMany({ where: { workspaceId } });
+  await prisma.githubInstallation.deleteMany({ where: ownedScope(workspaceId, actorId) });
   return { success: true };
 }
 
@@ -368,7 +376,9 @@ export async function pushIssueToGithub({
   actorId,
   actorRole = 'member',
 }) {
-  const installation = await findInstallationForRepo(workspaceId, repoFullName);
+  const installation = actorRole === 'member'
+    ? await findSyncInstallation(workspaceId, repoFullName)
+    : await findInstallationForRepo(workspaceId, repoFullName, actorId);
   if (!installation) {
     const error = new Error(
       `No connected GitHub installation matches repository '${repoFullName}'`
@@ -378,7 +388,8 @@ export async function pushIssueToGithub({
     throw error;
   }
 
-  if (!canPublishToGithub(actorRole, installation.settings)) {
+  if ((actorRole === 'member' && (!installation.connectedById || !getRepoMapping(installation, repoFullName))) ||
+      !canPublishToGithub(actorRole, installation.settings)) {
     const error = new Error('You do not have permission to publish issues to GitHub');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
@@ -569,7 +580,7 @@ export async function syncIssueUpdateToGithub({ issue }) {
     });
 
     for (const link of links) {
-      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      const installation = await findSyncInstallation(issue.workspaceId, link.repoFullName);
       if (!installation) continue;
 
       const mapping = getRepoMapping(installation, link.repoFullName);
@@ -618,7 +629,7 @@ export async function syncIssueDeleteToGithub({ issue }) {
   try {
     for (const link of issue.links ?? []) {
       if (!link.issueNumber) continue;
-      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      const installation = await findSyncInstallation(issue.workspaceId, link.repoFullName);
       if (getRepoMapping(installation, link.repoFullName)?.syncMode !== 'two_way') continue;
       const deleteBehavior = installation.settings?.deleteBehavior || 'unlink';
       if (deleteBehavior !== 'close_not_planned') continue;
@@ -656,7 +667,7 @@ export async function syncCommentToGithub({ issue, comment, authorName }) {
     const formatted = formatSyncedCommentBody(authorName, comment.body);
 
     for (const link of links) {
-      const installation = await findInstallationForRepo(issue.workspaceId, link.repoFullName);
+      const installation = await findSyncInstallation(issue.workspaceId, link.repoFullName);
       if (!installation) continue;
       const mapping = getRepoMapping(installation, link.repoFullName);
       if (mapping?.syncMode !== 'two_way') continue;
@@ -807,7 +818,7 @@ export async function importGithubIssues({
   includeClosed = false,
   actorId,
 }) {
-  const installation = await findInstallationForRepo(workspaceId, repoFullName);
+  const installation = await findInstallationForRepo(workspaceId, repoFullName, actorId);
   if (!installation) {
     const error = new Error(
       `No connected GitHub installation matches repository '${repoFullName}'`
@@ -818,7 +829,7 @@ export async function importGithubIssues({
   }
 
   const mapping = getRepoMapping(installation, repoFullName);
-  const targetTeamId = teamId || mapping?.teamId || installation.defaultTeamId;
+  const targetTeamId = mapping && (teamId || mapping.teamId);
   if (!targetTeamId) {
     const error = new Error('No team mapped for this repository');
     error.statusCode = 400;
@@ -826,7 +837,8 @@ export async function importGithubIssues({
     throw error;
   }
 
-  const fallbackCreatorId = actorId || (await resolveWorkspaceFallbackCreator(workspaceId));
+  await validateMappedTeams({ workspaceId, defaultTeamId: targetTeamId });
+  const fallbackCreatorId = actorId;
   const rawIssues = await githubClient.listGithubIssues({
     installationId: installation.installationId,
     repoFullName,
@@ -899,10 +911,9 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: false, reason: 'missing_repository' };
   }
 
-  const targetInstallations =
-    installations.length === 1
-      ? installations
-      : installations.filter((inst) => Boolean(getRepoMapping(inst, repoFullName)));
+  const mapped = installations.filter(inst => getRepoMapping(inst, repoFullName));
+  const eligible = await Promise.all(mapped.map(inst => isWorkspaceAdmin(inst.workspaceId, inst.connectedById)));
+  const targetInstallations = mapped.filter((_, index) => eligible[index]);
   if (targetInstallations.length === 0) {
     return { handled: false, reason: 'repo_not_mapped' };
   }
@@ -966,7 +977,7 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
     }
 
     if (!existingLink && payload.action === 'opened') {
-      const targetTeamId = mapping?.teamId || installation.defaultTeamId;
+      const targetTeamId = mapping.teamId;
       if (!targetTeamId) {
         return { handled: false, reason: 'no_team_mapping' };
       }
@@ -1202,7 +1213,13 @@ export async function getVerifiedPickerInstallations({ workspaceId, userId, pick
     error.code = 'INVALID_PICKER_TOKEN';
     throw error;
   }
-  return { installations: payload.installations };
+  const existing = await prisma.githubInstallation.findMany({
+    where: { workspaceId }, select: { installationId: true, connectedById: true },
+  });
+  const others = existing.filter(row => row.connectedById && row.connectedById !== userId);
+  const active = await Promise.all(others.map(row => isWorkspaceAdmin(workspaceId, row.connectedById)));
+  const unavailable = new Set(others.filter((_, index) => active[index]).map(row => row.installationId));
+  return { installations: payload.installations.filter(row => !unavailable.has(row.installationId)) };
 }
 
 export async function connectVerifiedInstallation({ workspaceId, userId, picker, installationId }) {
@@ -1227,6 +1244,7 @@ export async function connectVerifiedInstallation({ workspaceId, userId, picker,
 
   return connectWorkspaceGithub({
     workspaceId,
+    userId,
     installationId: normalizedId,
     accountLogin: matched.accountLogin,
   });
@@ -1297,32 +1315,20 @@ export async function handleGithubInstallCallback({
     }
   }
 
-  const normalizedId = String(installationId || '').trim();
-  if (!/^\d+$/.test(normalizedId)) {
-    return wsRedirect('github=error&reason=github_error');
-  }
-
+  // An installation callback alone does not prove who controls the GitHub account.
+  if (!installationId) return wsRedirect('github=error&reason=github_error');
   try {
-    const ghInstallation = await githubClient.getGithubInstallation(normalizedId);
-    const accountLogin = ghInstallation?.account?.login;
-    if (!accountLogin) {
-      return wsRedirect('github=error&reason=github_error');
-    }
-
-    await connectWorkspaceGithub({
-      workspaceId: payload.workspaceId,
-      installationId: normalizedId,
-      accountLogin,
+    const { url } = await buildGithubOAuthPickerUrl({
+      workspaceId: payload.workspaceId, userId: payload.userId, callbackUrl,
     });
-
-    return wsRedirect('github=connected');
+    return { redirectUrl: url };
   } catch {
-    return wsRedirect('github=error&reason=github_error');
+    return wsRedirect('github=error&reason=oauth_failed');
   }
 }
 
-export async function listWorkspaceGithubRepos(workspaceId) {
-  const installations = await getWorkspaceInstallations(workspaceId);
+export async function listWorkspaceGithubRepos(workspaceId, actorId) {
+  const installations = await getWorkspaceInstallations(workspaceId, actorId);
   if (installations.length === 0) {
     const error = new Error('GitHub integration is not connected for this workspace');
     error.statusCode = 404;
@@ -1333,7 +1339,7 @@ export async function listWorkspaceGithubRepos(workspaceId) {
   const settled = await Promise.allSettled(
     installations.map(async (inst) => {
       const repos = await githubClient.listInstallationRepositories(inst.installationId);
-      return repos.map((repo) => ({
+      return repos.filter(repo => belongsToAccount(inst, repo.fullName)).map((repo) => ({
         ...repo,
         installationId: inst.installationId,
         accountLogin: inst.accountLogin,

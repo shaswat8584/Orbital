@@ -8,8 +8,6 @@ import {
   Download,
   Unlink,
   Link2,
-  ChevronDown,
-  ChevronRight,
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
@@ -83,7 +81,6 @@ export function GithubIntegrationsSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [showManualConnect, setShowManualConnect] = useState(false);
   const [importingRepo, setImportingRepo] = useState(null);
   const [includeClosed, setIncludeClosed] = useState(false);
   const [error, setError] = useState(null);
@@ -100,10 +97,6 @@ export function GithubIntegrationsSettings() {
   const [pickerAccounts, setPickerAccounts] = useState([]);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [linkingId, setLinkingId] = useState(null);
-
-  // Manual connect installation form (local dev fallback)
-  const [installationIdInput, setInstallationIdInput] = useState('');
-  const [accountLoginInput, setAccountLoginInput] = useState('');
 
   // Add repo mapping form
   const [newRepoName, setNewRepoName] = useState('');
@@ -338,40 +331,6 @@ export function GithubIntegrationsSettings() {
       setError(err.message || 'Failed to link GitHub account.');
     } finally {
       setLinkingId(null);
-    }
-  };
-
-  const handleConnect = async (e) => {
-    e.preventDefault();
-    if (!currentWorkspace?.id || !installationIdInput.trim() || !accountLoginInput.trim()) {
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await api.post(
-        `/workspaces/${currentWorkspace.id}/integrations/github/connect`,
-        {
-          installationId: installationIdInput.trim(),
-          accountLogin: accountLoginInput.trim(),
-          defaultTeamId: newRepoTeamId || teams[0]?.id || null,
-        }
-      );
-      const updated = res?.integration ?? res?.data?.integration ?? null;
-      if (updated) {
-        setInstallations((prev) => upsertInstallation(prev, updated));
-        setLoadedWorkspaceId(currentWorkspace.id);
-      } else {
-        await loadConfig();
-      }
-      setInstallationIdInput('');
-      setAccountLoginInput('');
-      setShowManualConnect(false);
-      showNotice('GitHub App connected.');
-    } catch (err) {
-      setError(err.message || 'Failed to connect GitHub App.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -692,7 +651,7 @@ export function GithubIntegrationsSettings() {
             </div>
           ) : pickerAccounts.length === 0 ? (
             <p className="py-2 text-xs text-text-secondary">
-              No Orbital Sync installations were found on your GitHub account. Use Connect GitHub to install it first.
+              No eligible GitHub accounts are available. Choose Install on another account or sign in to GitHub with an account that manages the installation.
             </p>
           ) : (
             <div className="divide-y divide-border rounded-md border border-border bg-background">
@@ -783,6 +742,11 @@ export function GithubIntegrationsSettings() {
           )}
         </div>
 
+        {isAdmin && (
+          <p className="text-xs text-text-muted">
+            Only you can manage your GitHub connections and browse their repositories. Imported issues are shared with the workspace.
+          </p>
+        )}
         {hasInstallations ? (
           <div className="space-y-3">
             <div className="divide-y divide-border rounded-md border border-border bg-background">
@@ -817,87 +781,12 @@ export function GithubIntegrationsSettings() {
               ))}
             </div>
 
-            {isAdmin && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowManualConnect((prev) => !prev)}
-                  aria-expanded={showManualConnect}
-                  className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-text-primary"
-                >
-                  {showManualConnect ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>Manual connect</span>
-                </button>
-
-                {showManualConnect && (
-                  <form
-                    onSubmit={handleConnect}
-                    className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
-                  >
-                    <div>
-                      <label
-                        htmlFor="gh-installation-id"
-                        className="mb-1 block text-xs font-medium text-text-secondary"
-                      >
-                        Installation ID
-                      </label>
-                      <input
-                        id="gh-installation-id"
-                        type="text"
-                        required
-                        value={installationIdInput}
-                        onChange={(e) => setInstallationIdInput(e.target.value)}
-                        placeholder="12345678"
-                        className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="gh-account-login"
-                        className="mb-1 block text-xs font-medium text-text-secondary"
-                      >
-                        GitHub org or user
-                      </label>
-                      <input
-                        id="gh-account-login"
-                        type="text"
-                        required
-                        value={accountLoginInput}
-                        onChange={(e) => setAccountLoginInput(e.target.value)}
-                        placeholder="acme-org"
-                        className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex items-end">
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50 sm:w-auto"
-                      >
-                        {saving ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Link2 className="h-3.5 w-3.5" />
-                        )}
-                        <span>Save connection</span>
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            )}
           </div>
         ) : isAdmin ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-text-secondary">
-                Install the Orbital GitHub App on an organization or account to sync issues and comments.
+                Connect GitHub to verify your account or restore an existing connection.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -925,79 +814,6 @@ export function GithubIntegrationsSettings() {
               </div>
             </div>
 
-            <div className="border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={() => setShowManualConnect((prev) => !prev)}
-                aria-expanded={showManualConnect}
-                className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-text-primary"
-              >
-                {showManualConnect ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" />
-                )}
-                <span>Manual connect</span>
-              </button>
-
-              {showManualConnect && (
-                <form
-                  onSubmit={handleConnect}
-                  className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
-                >
-                  <div>
-                    <label
-                      htmlFor="gh-installation-id"
-                      className="mb-1 block text-xs font-medium text-text-secondary"
-                    >
-                      Installation ID
-                    </label>
-                    <input
-                      id="gh-installation-id"
-                      type="text"
-                      required
-                      value={installationIdInput}
-                      onChange={(e) => setInstallationIdInput(e.target.value)}
-                      placeholder="12345678"
-                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs tabular-nums text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="gh-account-login"
-                      className="mb-1 block text-xs font-medium text-text-secondary"
-                    >
-                      GitHub org or user
-                    </label>
-                    <input
-                      id="gh-account-login"
-                      type="text"
-                      required
-                      value={accountLoginInput}
-                      onChange={(e) => setAccountLoginInput(e.target.value)}
-                      placeholder="acme-org"
-                      className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50 sm:w-auto"
-                    >
-                      {saving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Link2 className="h-3.5 w-3.5" />
-                      )}
-                      <span>Save connection</span>
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
           </div>
         ) : (
           <p className="text-xs text-text-muted">

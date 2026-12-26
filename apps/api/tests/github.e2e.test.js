@@ -52,7 +52,10 @@ const prismaMock = vi.hoisted(() => {
         where.id === WS_ID ? { id: WS_ID, slug: 'acme', createdById: OWNER_ID } : null
       ),
     },
+    teamMembership: { deleteMany: vi.fn() },
     workspaceMembership: {
+      update: vi.fn(async ({ where, data }) => Object.assign(state.memberships.find(m => m.id === where.id), data)),
+      delete: vi.fn(async ({ where }) => { state.memberships = state.memberships.filter(m => m.id !== where.id); }),
       findUnique: vi.fn(async ({ where }) => {
         const pair = where.workspaceId_userId;
         if (!pair) return null;
@@ -66,6 +69,7 @@ const prismaMock = vi.hoisted(() => {
         return (
           state.memberships.find(
             (m) =>
+              (!where.id || m.id === where.id) &&
               (!where.workspaceId || m.workspaceId === where.workspaceId) &&
               (!where.userId || m.userId === where.userId) &&
               (!where.role || m.role === where.role)
@@ -77,6 +81,11 @@ const prismaMock = vi.hoisted(() => {
       ),
     },
     githubInstallation: {
+      updateMany: vi.fn(async ({ where, data }) => {
+        for (const row of state.installations || [state.installation]) {
+          if (row.workspaceId === where.workspaceId && row.connectedById === where.connectedById) Object.assign(row, data);
+        }
+      }),
       findUnique: vi.fn(async ({ where }) => {
         const list = state.installations || (state.installation ? [state.installation] : []);
         if (where.workspaceId_installationId) {
@@ -100,6 +109,7 @@ const prismaMock = vi.hoisted(() => {
           list.find(
             (i) =>
               (!where.workspaceId || i.workspaceId === where.workspaceId) &&
+              (!where.connectedById || i.connectedById === where.connectedById) &&
               (!where.installationId || i.installationId === where.installationId)
           ) || null
         );
@@ -109,6 +119,7 @@ const prismaMock = vi.hoisted(() => {
         return list.filter(
           (i) =>
             (!where?.workspaceId || i.workspaceId === where.workspaceId) &&
+            (!where?.connectedById || i.connectedById === where.connectedById) &&
             (!where?.installationId || i.installationId === where.installationId)
         );
       }),
@@ -124,6 +135,9 @@ const prismaMock = vi.hoisted(() => {
             : i.workspaceId === where.workspaceId;
         });
         if (idx >= 0) {
+          if (where.OR && !where.OR.some(filter => filter.connectedById === list[idx].connectedById)) {
+            throw Object.assign(new Error('Duplicate connection'), { code: 'P2002' });
+          }
           const updated = { ...list[idx], ...update, updatedAt: new Date() };
           list[idx] = updated;
           if (state.installations) state.installations = list;
@@ -167,8 +181,9 @@ const prismaMock = vi.hoisted(() => {
           const before = state.installations.length;
           state.installations = state.installations.filter(
             (i) =>
-              (where?.workspaceId ? i.workspaceId !== where.workspaceId : false) &&
-              (where?.installationId ? i.installationId !== where.installationId : false)
+              (where.workspaceId && i.workspaceId !== where.workspaceId) ||
+              (where.connectedById && i.connectedById !== where.connectedById) ||
+              (where.installationId && i.installationId !== where.installationId)
           );
           return { count: before - state.installations.length };
         }
@@ -331,8 +346,9 @@ const prismaMock = vi.hoisted(() => {
 vi.mock('../src/database/prisma.js', () => ({ default: prismaMock }));
 
 import app from '../src/app.js';
+import { updateMemberRole, removeMemberFromWorkspace } from '../src/modules/workspaces/workspace.service.js';
 import { syncCommentToGithub, syncIssueUpdateToGithub } from '../src/modules/integrations/github/github.service.js';
-import { signInstallState } from '../src/modules/integrations/github/github.utils.js';
+import { signInstallState, signPickerToken } from '../src/modules/integrations/github/github.utils.js';
 import { env } from '../src/config/env.js';
 
 function signWebhook(bodyObj, secret = WEBHOOK_SECRET) {
@@ -352,6 +368,7 @@ function deliverIssue(action, issue) {
 }
 
 function resetFixture() {
+  state.installations = null;
   state.users = [
     { id: OWNER_ID, name: 'Ada Lovelace', email: 'ada@orbital.dev', githubUsername: 'adalovelace' },
     { id: ADMIN_ID, name: 'Grace Hopper', email: 'grace@orbital.dev', githubUsername: null },
@@ -379,6 +396,7 @@ function resetFixture() {
   };
   state.installation = {
     id: 'inst-row-1',
+    connectedById: ADMIN_ID,
     workspaceId: WS_ID,
     installationId: '98765',
     accountLogin: 'acme-org',
@@ -572,6 +590,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       ...state.installation, workspaceId: 'other', id: 'other-install',
       repoMappings: { 'acme-org/api': { teamId: 'deleted', syncMode: 'two_way' } },
     };
+    state.memberships.push({ workspaceId: 'other', userId: ADMIN_ID, role: 'admin' });
     state.installations = [broken, state.installation];
     const issue = { number: 42, title: 'Original', state: 'open' };
     try {
@@ -989,38 +1008,22 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     }
   });
 
-  it('handles GitHub install callback redirects (valid, invalid state, request, demoted, already_linked)', async () => {
+  it('handles GitHub install callback redirects (OAuth verification, invalid state, request, demoted)', async () => {
     const validState = signInstallState(
       { workspaceId: WS_ID, workspaceSlug: 'acme', userId: ADMIN_ID },
       env.SESSION_SECRET
     );
 
-    // 1. Valid callback fetches installation account login & redirects connected
-    // Reconnecting the existing installationId preserves defaultTeamId and repoMappings
-    const existingInstId = state.installation.installationId;
-    fetchMock.mockImplementation(async (url) => {
-      if (String(url).includes(`/app/installations/${existingInstId}`)) {
-        return new Response(
-          JSON.stringify({ id: Number(existingInstId), account: { login: 'acme-real' } }),
-          { status: 200 }
-        );
-      }
-      return new Response(JSON.stringify({ token: 'ghs_mock_token' }), { status: 201 });
-    });
-
+    process.env.GITHUB_CLIENT_ID = 'Iv1.testclientid';
+    process.env.GITHUB_CLIENT_SECRET = 'test_client_secret';
+    const before = structuredClone(state.installation);
     const okRes = await request(app)
       .get('/api/v1/integrations/github/callback')
-      .query({ installation_id: existingInstId, state: validState });
+      .query({ installation_id: '77777', state: validState });
     expect(okRes.status).toBe(302);
-    expect(okRes.headers.location).toBe(
-      `${env.WEB_ORIGIN}/acme/settings/integrations?github=connected`
-    );
-    expect(state.installation.installationId).toBe(existingInstId);
-    expect(state.installation.accountLogin).toBe('acme-real');
-    expect(state.installation.defaultTeamId).toBe(TEAM_ID);
-    expect(state.installation.repoMappings).toEqual({
-      'acme-org/api': { teamId: TEAM_ID, syncMode: 'two_way', statusLabels: true },
-    });
+    expect(okRes.headers.location).toContain('https://github.com/login/oauth/authorize?');
+    expect(state.installation).toEqual(before);
+    expect(prismaMock.githubInstallation.upsert).not.toHaveBeenCalled();
 
     // 2. Invalid state
     const badStateRes = await request(app)
@@ -1047,23 +1050,6 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(demotedRes.status).toBe(302);
     expect(demotedRes.headers.location).toContain('github=error&reason=forbidden');
 
-    // 5. Already linked to another workspace
-    prismaMock.githubInstallation.findUnique.mockImplementationOnce(async ({ where }) =>
-      where.installationId === '77777'
-        ? { id: 'other-row', workspaceId: 'other-ws-id', installationId: '77777' }
-        : null
-    );
-    fetchMock.mockImplementationOnce(
-      async () =>
-        new Response(JSON.stringify({ id: 77777, account: { login: 'other-org' } }), {
-          status: 200,
-        })
-    );
-    const linkedRes = await request(app)
-      .get('/api/v1/integrations/github/callback')
-      .query({ installation_id: '77777', state: validState });
-    expect(linkedRes.status).toBe(302);
-    expect(linkedRes.headers.location).toContain('github=connected');
   });
 
   it.each([
@@ -1216,6 +1202,125 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     }
   });
 
+  it.each(['removed', 'demoted'])('releases only the %s admin?s connections in this workspace', async change => {
+    const otherWorkspace = { ...state.installation, workspaceId: 'other' };
+    const otherAccount = { ...state.installation, connectedById: OWNER_ID };
+    state.installations = [state.installation, otherWorkspace, otherAccount];
+    const args = { workspaceId: WS_ID, membershipId: 'm-2', actorRole: 'owner' };
+    if (change === 'removed') await removeMemberFromWorkspace(args);
+    else await updateMemberRole({ ...args, role: 'member' });
+    expect(state.installation.connectedById).toBeNull();
+    expect(otherWorkspace.connectedById).toBe(ADMIN_ID);
+    expect(otherAccount.connectedById).toBe(OWNER_ID);
+    expect(state.installation.repoMappings['acme-org/api']).toBeDefined();
+  });
+
+  it.each(['removed', 'demoted', 'unclaimed', 'unmapped'])('pauses both sync directions when %s', async change => {
+    await deliverIssue('opened', { number: 81, title: 'Original', state: 'open' }).expect(200);
+    if (change === 'removed') state.memberships = state.memberships.filter(m => m.userId !== ADMIN_ID);
+    if (change === 'demoted') state.memberships[1].role = 'member';
+    if (change === 'unclaimed') state.installation.connectedById = null;
+    if (change === 'unmapped') state.installation.repoMappings = {};
+    await deliverIssue('edited', { number: 81, title: 'Changed', state: 'open' }).expect(200);
+    await deliverIssue('opened', { number: 82, title: 'New', state: 'open' }).expect(200);
+    expect(state.issues).toHaveLength(2);
+    expect(state.issues[1].title).toBe('Original');
+    const issue = { ...state.issues[1], title: 'Local change' };
+    await syncIssueUpdateToGithub({ issue });
+    await syncCommentToGithub({ issue, comment: { body: 'Internal note' }, authorName: 'Ada' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['removed', 'demoted'])('allows verified recovery of a stale %s owner without losing mappings', async change => {
+    if (change === 'removed') state.memberships = state.memberships.filter(m => m.userId !== ADMIN_ID);
+    else state.memberships[1].role = 'member';
+    state.currentUser = state.users[0];
+    const base = '/api/v1/workspaces/' + WS_ID + '/integrations/github';
+    const installations = [{ installationId: '98765', accountLogin: 'acme-org' }];
+    const picker = signPickerToken({ workspaceId: WS_ID, userId: OWNER_ID, installations }, env.SESSION_SECRET);
+    const options = await request(app).get(base + '/available-installations').query({ picker })
+      .set('Authorization', 'Bearer orb_test_key').expect(200);
+    expect(options.body.data.installations).toEqual(installations);
+    await request(app).post(base + '/connect-verified').set('Authorization', 'Bearer orb_test_key')
+      .send({ picker, installationId: '98765' }).expect(201);
+    expect(state.installation.connectedById).toBe(OWNER_ID);
+    expect(state.installation.repoMappings['acme-org/api'].teamId).toBe(TEAM_ID);
+    await deliverIssue('opened', { number: 84, title: 'Resumed', state: 'open' }).expect(200);
+    expect(state.issues[1].title).toBe('Resumed');
+  });
+
+  it('never auto-imports new issues from unmapped or unclaimed repositories', async () => {
+    const mapping = state.installation.repoMappings;
+    state.installation.repoMappings = {};
+    await deliverIssue('opened', { number: 80, title: 'Unmapped', state: 'open' }).expect(200);
+    state.installation.repoMappings = mapping;
+    state.installation.connectedById = null;
+    await deliverIssue('opened', { number: 81, title: 'Unclaimed', state: 'open' }).expect(200);
+    expect(state.links).toHaveLength(0);
+    expect(state.issues).toHaveLength(1);
+  });
+
+  it('isolates two admins in one workspace across configuration, repo access, imports and writes', async () => {
+    const base = '/api/v1/workspaces/' + WS_ID + '/integrations/github';
+    const call = (method, path = '') => request(app)[method](base + path).set('Authorization', 'Bearer orb_test_key');
+    const other = { ...state.installation, id: 'second', connectedById: OWNER_ID,
+      accountLogin: 'private-org', installationId: '333',
+      repoMappings: { 'private-org/private': { teamId: TEAM_ID } } };
+    const original = structuredClone(other);
+    state.installation.repoMappings['private-org/old'] = { teamId: TEAM_ID };
+    state.installations = [state.installation, other];
+    const cfg = await call('get').expect(200);
+    expect(cfg.body.data.integrations.map(row => row.installationId)).toEqual(['98765']);
+    expect(JSON.stringify(cfg.body)).not.toContain('private-org');
+    await call('post', '/import').send({ repoFullName: 'acme-org/unmapped', teamId: TEAM_ID }).expect(400);
+    await call('post', '/connect').send({ installationId: '333', accountLogin: 'private-org' }).expect(403);
+    await call('post', '/import').send({ repoFullName: 'private-org/private', teamId: TEAM_ID }).expect(404);
+    await call('patch').send({ installationId: '333', repoMappings: {} }).expect(404);
+    await call('patch').send({ installationId: '98765', repoMappingPatch: {
+      repoFullName: 'private-org/private', mapping: { teamId: TEAM_ID },
+    } }).expect(400);
+    await call('delete', '?installationId=333').expect(404);
+    const picker = signPickerToken({ workspaceId: WS_ID, userId: ADMIN_ID,
+      installations: [{ installationId: '333', accountLogin: 'private-org' }] }, env.SESSION_SECRET);
+    const options = await call('get', '/available-installations').query({ picker }).expect(200);
+    expect(options.body.data.installations).toEqual([]);
+    await call('post', '/connect-verified').send({ picker, installationId: '333' }).expect(409);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockImplementation(async url => {
+      if (String(url).includes('/access_tokens')) return Response.json({ token: 'test' });
+      return Response.json({ repositories: [{ full_name: 'acme-org/api', name: 'api' }] });
+    });
+    const repos = await call('get', '/repos').expect(200);
+    expect(repos.body.data.repos.map(repo => repo.fullName)).toEqual(['acme-org/api']);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/333/'))).toBe(false);
+    await call('patch').send({ settings: { publishDefault: 'opt_out' } }).expect(200);
+    await call('delete').expect(200);
+    expect(state.installations).toEqual([original]);
+    state.currentUser = state.users[0];
+    const own = await call('get').expect(200);
+    expect(own.body.data.integrations.map(row => row.installationId)).toEqual(['333']);
+    await call('post', '/import').send({ repoFullName: 'acme-org/api' }).expect(404);
+  });
+
+  it('hides legacy connections until verified, preserving existing mappings', async () => {
+    const base = '/api/v1/workspaces/' + WS_ID + '/integrations/github';
+    state.installation.connectedById = null;
+    const before = structuredClone(state.installation.repoMappings);
+    const cfg = await request(app).get(base).set('Authorization', 'Bearer orb_test_key').expect(200);
+    expect(cfg.body.data).toEqual({ integration: null, integrations: [] });
+    await request(app).get(base + '/repos').set('Authorization', 'Bearer orb_test_key').expect(404);
+    const picker = signPickerToken({ workspaceId: WS_ID, userId: ADMIN_ID,
+      installations: [{ installationId: '98765', accountLogin: 'acme-org' }] }, env.SESSION_SECRET);
+    const connect = () => request(app).post(base + '/connect-verified')
+      .set('Authorization', 'Bearer orb_test_key').send({ picker, installationId: '98765' });
+    state.currentUser = state.users[0];
+    await connect().expect(401);
+    state.currentUser = state.users[1];
+    await connect().expect(201);
+    expect(state.installation.connectedById).toBe(ADMIN_ID);
+    expect(state.installation.repoMappings).toEqual(before);
+  });
+
   it('lists installation repos and returns 404 when workspace is disconnected', async () => {
     fetchMock.mockImplementation(async (url) => {
       if (String(url).includes('/access_tokens')) {
@@ -1271,6 +1376,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       {
         id: 'inst-row-1',
         workspaceId: WS_ID,
+        connectedById: ADMIN_ID,
         installationId: '10001',
         accountLogin: 'beta-org',
         defaultTeamId: TEAM_ID,
@@ -1282,6 +1388,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       {
         id: 'inst-row-2',
         workspaceId: WS_ID,
+        connectedById: ADMIN_ID,
         installationId: '10002',
         accountLogin: 'Alpha-Org',
         defaultTeamId: TEAM_ID,
@@ -1334,6 +1441,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       {
         id: 'inst-row-1',
         workspaceId: WS_ID,
+        connectedById: ADMIN_ID,
         installationId: '20001',
         accountLogin: 'alpha-org',
         defaultTeamId: TEAM_ID,
@@ -1345,6 +1453,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       {
         id: 'inst-row-2',
         workspaceId: WS_ID,
+        connectedById: ADMIN_ID,
         installationId: '20002',
         accountLogin: 'beta-org',
         defaultTeamId: TEAM_ID,

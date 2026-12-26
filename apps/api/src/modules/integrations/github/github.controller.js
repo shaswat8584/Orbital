@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer';
 import {
-  connectGithubSchema,
   connectVerifiedGithubSchema,
   importGithubIssuesSchema,
   linkGithubProfileSchema,
@@ -45,7 +44,7 @@ export async function unlinkProfile(req, res, next) {
 export async function getWorkspaceConfig(req, res, next) {
   try {
     const result = await githubService.getWorkspaceGithubIntegration(
-      req.params.workspaceId
+      req.params.workspaceId, req.user.id
     );
     res.json({ data: result });
   } catch (err) {
@@ -53,27 +52,10 @@ export async function getWorkspaceConfig(req, res, next) {
   }
 }
 
-export async function connectWorkspace(req, res, next) {
-  try {
-    const parsed = connectGithubSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid GitHub installation payload',
-          details: parsed.error.issues,
-        },
-      });
-    }
-
-    const integration = await githubService.connectWorkspaceGithub({
-      workspaceId: req.params.workspaceId,
-      ...parsed.data,
-    });
-    res.status(201).json({ data: { integration } });
-  } catch (err) {
-    next(err);
-  }
+export function connectWorkspace(req, res) {
+  res.status(403).json({
+    error: { code: 'GITHUB_VERIFICATION_REQUIRED', message: 'Use Connect GitHub to verify your account.' },
+  });
 }
 
 export async function updateWorkspaceConfig(req, res, next) {
@@ -92,6 +74,7 @@ export async function updateWorkspaceConfig(req, res, next) {
     const integration = await githubService.updateWorkspaceGithub({
       workspaceId: req.params.workspaceId,
       ...parsed.data,
+      actorId: req.user.id,
     });
     res.json({ data: { integration } });
   } catch (err) {
@@ -106,7 +89,7 @@ export async function disconnectWorkspace(req, res, next) {
       : undefined;
     await githubService.disconnectWorkspaceGithub(
       req.params.workspaceId,
-      installationId
+      installationId, req.user.id
     );
     res.json({ data: { message: 'GitHub integration disconnected' } });
   } catch (err) {
@@ -301,7 +284,7 @@ export async function installCallback(req, res, next) {
 export async function listRepos(req, res, next) {
   try {
     const result = await githubService.listWorkspaceGithubRepos(
-      req.params.workspaceId
+      req.params.workspaceId, req.user.id
     );
     res.json({ data: result });
   } catch (err) {

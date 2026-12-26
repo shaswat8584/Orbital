@@ -348,6 +348,7 @@ model GithubInstallation {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId    String    @map("workspace_id") @db.Uuid
   workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connectedById  String?   @map("connected_by_id") @db.Uuid
   installationId String    @map("installation_id")
   accountLogin   String    @map("account_login")
   defaultTeamId  String?   @map("default_team_id") @db.Uuid
@@ -358,6 +359,7 @@ model GithubInstallation {
 
   @@unique([workspaceId, installationId])
   @@index([workspaceId])
+  @@index([workspaceId, connectedById])
   @@index([installationId])
   @@map("github_installations")
 }

@@ -528,6 +528,14 @@ export async function declinePendingInvitation({ membershipId, userEmail }) {
   return { success: true };
 }
 
+// Retain mappings for a future verified claim, but stop syncing immediately.
+function releaseGithubConnections(tx, workspaceId, userId) {
+  return tx.githubInstallation.updateMany({
+    where: { workspaceId, connectedById: userId },
+    data: { connectedById: null },
+  });
+}
+
 export async function updateMemberRole({ workspaceId, membershipId, role, actorRole }) {
   const membership = await prisma.workspaceMembership.findFirst({
     where: { id: membershipId, workspaceId },
@@ -561,14 +569,14 @@ export async function updateMemberRole({ workspaceId, membershipId, role, actorR
     throw error;
   }
 
-  const updated = await prisma.workspaceMembership.update({
-    where: { id: membershipId },
-    data: { role },
-    include: {
-      user: {
-        select: { id: true, name: true, email: true, avatarUrl: true },
-      },
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    const result = await tx.workspaceMembership.update({
+      where: { id: membershipId },
+      data: { role },
+      include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    });
+    if (role === 'member') await releaseGithubConnections(tx, workspaceId, membership.userId);
+    return result;
   });
 
   return {
@@ -622,6 +630,7 @@ export async function removeMemberFromWorkspace({ workspaceId, membershipId, act
       },
     });
 
+    await releaseGithubConnections(tx, workspaceId, membership.userId);
     await tx.workspaceMembership.delete({
       where: { id: membership.id },
     });

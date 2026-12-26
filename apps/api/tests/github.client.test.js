@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listInstallationRepositories } from '../src/modules/integrations/github/github.client.js';
+import { listInstallationRepositories, listUserInstallations } from '../src/modules/integrations/github/github.client.js';
 
 const { privateKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -65,7 +65,7 @@ describe('github.client — listInstallationRepositories', () => {
     });
     globalThis.fetch = fetchMock;
 
-    const repos = await listInstallationRepositories('999', { perPage: 2, maxPages: 5 });
+    const repos = await listInstallationRepositories('999', { perPage: 2 });
 
     expect(repos).toEqual([
       { fullName: 'Acme/web', name: 'web', private: false, defaultBranch: 'develop' },
@@ -73,6 +73,28 @@ describe('github.client — listInstallationRepositories', () => {
       { fullName: 'zeta/api', name: 'api', private: true, defaultBranch: 'main' },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(3); // token + page 1 + page 2
+  });
+
+  it('loads the sixth repository page and stops at the reported total', async () => {
+    globalThis.fetch = vi.fn(async url => {
+      if (url.includes('/access_tokens')) return Response.json({ token: 'test' });
+      const page = Number(new URL(url).searchParams.get('page'));
+      return Response.json({ total_count: 501, repositories: Array.from({ length: page === 6 ? 1 : 100 },
+        (_, i) => ({ full_name: 'org/repo-' + ((page - 1) * 100 + i) })) });
+    });
+    const repos = await listInstallationRepositories('999');
+    expect(repos).toHaveLength(501);
+    expect(repos.some(repo => repo.fullName === 'org/repo-500')).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(7);
+  });
+
+  it('checks account eligibility on later installation pages', async () => {
+    globalThis.fetch = vi.fn(async url => {
+      if (url.endsWith('/user')) return Response.json({ login: 'me' });
+      const page = Number(new URL(url).searchParams.get('page'));
+      return Response.json({ total_count: 2, installations: [{ id: page, account: { login: page === 1 ? 'other' : 'me' } }] });
+    });
+    expect(await listUserInstallations('test')).toMatchObject([{ accountLogin: 'me', installationId: '2' }]);
   });
 
   it('throws GITHUB_API_ERROR on non-2xx responses', async () => {
