@@ -143,5 +143,48 @@ describe('Orbital MCP Server & Tools', () => {
     expect(rendered.messages[0].content.text).toContain('workspace "ws-abc"');
     expect(rendered.messages[0].content.text).toContain('team "team-xyz"');
   });
+
+  it('OrbitalClient unwraps data/comment/label/issue/project, handles 204, encodes params, and sets timeout signal', async () => {
+    const client = new OrbitalClient({ baseUrl: 'http://localhost:5000/api/v1', apiKey: 'orb_test' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    try {
+      for (const [key, payload] of [
+        ['data', [{ id: '1' }]],
+        ['comment', { id: 'c1' }],
+        ['label', { id: 'l1' }],
+        ['issue', { id: 'i1' }],
+        ['project', { id: 'p1' }],
+      ]) {
+        fetchSpy.mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ [key]: payload }),
+        });
+        await expect(client.request('/test')).resolves.toEqual(payload);
+      }
+
+      const jsonSpy = vi.fn();
+      fetchSpy.mockResolvedValueOnce({ ok: true, status: 204, json: jsonSpy });
+      await expect(client.deleteIssue('ENG/1?x=2')).resolves.toBeNull();
+      expect(jsonSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls.at(-1)[0]).toContain('/issues/ENG%2F1%3Fx%3D2');
+      expect(fetchSpy.mock.calls.at(-1)[1].signal).toBeInstanceOf(AbortSignal);
+
+      fetchSpy.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: [] }) });
+      await client.search('ws/1', 'a&b', 'issue type');
+      expect(fetchSpy.mock.calls.at(-1)[0]).toBe(
+        'http://localhost:5000/api/v1/workspaces/ws%2F1/search?q=a%26b&type=issue%20type'
+      );
+
+      fetchSpy.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: [] }) });
+      await client.listLabels('ws/1', 'team&2');
+      expect(fetchSpy.mock.calls.at(-1)[0]).toBe(
+        'http://localhost:5000/api/v1/workspaces/ws%2F1/labels?teamId=team%262'
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
 

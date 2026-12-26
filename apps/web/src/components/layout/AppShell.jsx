@@ -476,7 +476,7 @@ export function AppShell({
       <WorkspaceCreateModal
         isOpen={createModalOpen}
         initialMode={workspaceModalMode}
-        onWorkspaceReady={(ws) => navigate(`/${ws.slug}`)}
+        onWorkspaceReady={(ws) => navigate(ws?.slug ? `/${ws.slug}` : '/')}
         onClose={() => setCreateModalOpen(false)}
       />
 

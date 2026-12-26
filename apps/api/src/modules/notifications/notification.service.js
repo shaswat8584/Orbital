@@ -66,14 +66,16 @@ export async function listNotifications({
     where.read = false;
   }
 
-  const skip = (page - 1) * limit;
+  const safePage = Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1);
+  const safeLimit = Math.min(100, Math.max(1, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 30));
+  const skip = (safePage - 1) * safeLimit;
 
   const [notifications, total, unreadCount] = await Promise.all([
     prisma.notification.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       skip,
-      take: limit,
+      take: safeLimit,
       include: {
         user: { select: { id: true, name: true, email: true, avatarUrl: true } },
       },
@@ -87,9 +89,9 @@ export async function listNotifications({
     unreadCount,
     pagination: {
       total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 }

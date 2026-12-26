@@ -388,6 +388,10 @@ export function WorkspaceProvider({ children }) {
 
   const invalidateWorkspaceMembers = useCallback((wsId = currentWorkspace?.id) => {
     if (wsId) {
+      const flightKey = `members_${wsId}`;
+      requestSeqRef.current[flightKey] = (requestSeqRef.current[flightKey] || 0) + 1;
+      delete inFlightRef.current[flightKey];
+      delete inFlightRef.current[`${flightKey}_force`];
       delete membersCacheRef.current[wsId];
       setMembersCache((prev) => {
         const next = { ...prev };
@@ -399,6 +403,10 @@ export function WorkspaceProvider({ children }) {
 
   const invalidateWorkspaceLabels = useCallback((wsId = currentWorkspace?.id) => {
     if (wsId) {
+      const flightKey = `labels_${wsId}`;
+      requestSeqRef.current[flightKey] = (requestSeqRef.current[flightKey] || 0) + 1;
+      delete inFlightRef.current[flightKey];
+      delete inFlightRef.current[`${flightKey}_force`];
       delete labelsCacheRef.current[wsId];
       setLabelsCache((prev) => {
         const next = { ...prev };
@@ -410,6 +418,10 @@ export function WorkspaceProvider({ children }) {
 
   const invalidateWorkspaceProjects = useCallback((wsId = currentWorkspace?.id) => {
     if (wsId) {
+      const flightKey = `projects_${wsId}`;
+      requestSeqRef.current[flightKey] = (requestSeqRef.current[flightKey] || 0) + 1;
+      delete inFlightRef.current[flightKey];
+      delete inFlightRef.current[`${flightKey}_force`];
       delete projectsCacheRef.current[wsId];
       setProjectsCache((prev) => {
         const next = { ...prev };
@@ -421,6 +433,10 @@ export function WorkspaceProvider({ children }) {
 
   const invalidateWorkspaceTeams = useCallback((wsId = currentWorkspace?.id) => {
     if (wsId) {
+      const flightKey = `teams_${wsId}`;
+      requestSeqRef.current[flightKey] = (requestSeqRef.current[flightKey] || 0) + 1;
+      delete inFlightRef.current[flightKey];
+      delete inFlightRef.current[`${flightKey}_force`];
       delete teamsCacheRef.current[wsId];
       setTeamsCache((prev) => {
         const next = { ...prev };

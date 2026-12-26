@@ -11,7 +11,17 @@ import { isValidUUID, serialize } from '../../database/utils.js';
 export function createServiceAdapter(user) {
   const userId = user.id || user._id;
 
+  function assertUUID(value, name = 'id') {
+    if (!isValidUUID(value)) {
+      const error = new Error(`Invalid ${name}: must be a valid UUID`);
+      error.statusCode = 400;
+      error.code = 'VALIDATION_ERROR';
+      throw error;
+    }
+  }
+
   async function assertWorkspaceAccess(workspaceId) {
+    assertUUID(workspaceId, 'workspaceId');
     const membership = await prisma.workspaceMembership.findFirst({
       where: {
         workspaceId,
@@ -26,6 +36,28 @@ export function createServiceAdapter(user) {
     return serialize(membership);
   }
 
+  async function resolveProjectWorkspaceId(projectId) {
+    assertUUID(projectId, 'projectId');
+    const memberships = await prisma.workspaceMembership.findMany({
+      where: { userId },
+      select: { workspaceId: true },
+    });
+    const workspaceIds = memberships.map((m) => m.workspaceId);
+    const project = workspaceIds.length
+      ? await prisma.project.findFirst({
+          where: { id: projectId, workspaceId: { in: workspaceIds } },
+          select: { workspaceId: true },
+        })
+      : null;
+    if (!project) {
+      const error = new Error('Project not found');
+      error.statusCode = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+    return project.workspaceId;
+  }
+
   async function resolveIssueWithAccess(issueIdOrIdentifier, workspaceId) {
     const isUUID = isValidUUID(issueIdOrIdentifier);
     let where;
@@ -33,6 +65,7 @@ export function createServiceAdapter(user) {
     if (isUUID) {
       where = { id: issueIdOrIdentifier };
     } else if (workspaceId) {
+      assertUUID(workspaceId, 'workspaceId');
       where = {
         identifier: issueIdOrIdentifier.toUpperCase(),
         workspaceId,
@@ -103,6 +136,7 @@ export function createServiceAdapter(user) {
     },
 
     async getTeam(teamId) {
+      assertUUID(teamId, 'teamId');
       const team = await teamService.getTeamById(teamId);
       await assertWorkspaceAccess(team.workspaceId);
       return team;
@@ -115,9 +149,8 @@ export function createServiceAdapter(user) {
     },
 
     async getProject(projectId) {
-      const project = await projectService.getProject(projectId);
-      await assertWorkspaceAccess(project.workspaceId);
-      return project;
+      const workspaceId = await resolveProjectWorkspaceId(projectId);
+      return projectService.getProject(projectId, workspaceId);
     },
 
     async createProject(workspaceId, data) {
@@ -130,11 +163,10 @@ export function createServiceAdapter(user) {
     },
 
     async updateProject(projectId, data) {
-      const project = await projectService.getProject(projectId);
-      await assertWorkspaceAccess(project.workspaceId);
+      const workspaceId = await resolveProjectWorkspaceId(projectId);
       return projectService.updateProject({
         projectId,
-        workspaceId: project.workspaceId,
+        workspaceId,
         updates: data,
       });
     },
@@ -146,9 +178,13 @@ export function createServiceAdapter(user) {
 
     async listIssues(workspaceId, params = {}) {
       await assertWorkspaceAccess(workspaceId);
+      const { teamId, page, limit, ...filters } = params;
+      if (teamId) assertUUID(teamId, 'teamId');
       const res = await issueService.listIssues({
         workspaceId,
-        filters: params,
+        teamId,
+        filters,
+        pagination: { page, limit },
       });
       return res.data;
     },
@@ -160,6 +196,7 @@ export function createServiceAdapter(user) {
 
     async createIssue(workspaceId, data) {
       await assertWorkspaceAccess(workspaceId);
+      assertUUID(data?.teamId, 'teamId');
       return issueService.createIssue({
         workspaceId,
         teamId: data.teamId,
@@ -198,6 +235,7 @@ export function createServiceAdapter(user) {
 
     async listLabels(workspaceId, teamId) {
       await assertWorkspaceAccess(workspaceId);
+      if (teamId) assertUUID(teamId, 'teamId');
       return labelService.listLabels({ workspaceId, teamId });
     },
 

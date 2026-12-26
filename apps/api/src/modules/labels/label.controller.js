@@ -26,6 +26,15 @@ export async function createLabelHandler(req, res, next) {
 export async function listLabelsHandler(req, res, next) {
   try {
     const { teamId } = req.query;
+    if (teamId !== undefined && typeof teamId !== 'string') {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'teamId must be a string',
+          details: [],
+        },
+      });
+    }
     const labels = await listLabels({
       workspaceId: req.workspace._id,
       teamId: teamId || null,

@@ -1,6 +1,10 @@
 import crypto from 'crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listInstallationRepositories, listUserInstallations } from '../src/modules/integrations/github/github.client.js';
+import {
+  listInstallationRepositories,
+  listUserInstallations,
+  updateGithubIssue,
+} from '../src/modules/integrations/github/github.client.js';
 
 const { privateKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -119,5 +123,33 @@ describe('github.client — listInstallationRepositories', () => {
       statusCode: 502,
       message: expect.stringContaining('upstream failed'),
     });
+  });
+
+  it('ignores 404 when deleting a concurrently removed status label in updateGithubIssue', async () => {
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      if (url.includes('/access_tokens')) {
+        return Response.json({ token: 'ghs_test_token' });
+      }
+      if (opts?.method === 'PATCH') {
+        return Response.json({ number: 12, labels: [{ name: 'status:todo' }] });
+      }
+      if (opts?.method === 'POST' && url.endsWith('/labels')) {
+        return Response.json([{ name: 'status:in-progress' }]);
+      }
+      if (opts?.method === 'DELETE' && url.includes('status%3Atodo')) {
+        return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+      }
+      return new Response('{}', { status: 500 });
+    });
+
+    await expect(
+      updateGithubIssue({
+        installationId: '999',
+        repoFullName: 'acme/api',
+        issueNumber: 12,
+        statusLabel: 'status:in-progress',
+        patch: { title: 'Updated' },
+      })
+    ).resolves.toMatchObject({ number: 12 });
   });
 });

@@ -15,8 +15,12 @@ export function TeamCreateModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Lock background scroll when open
+  // Reset form when opening/closing and lock background scroll when open
   useEffect(() => {
+    setName('');
+    setKey('');
+    setDescription('');
+    setError(null);
     if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';

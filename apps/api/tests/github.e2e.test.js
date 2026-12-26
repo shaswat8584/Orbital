@@ -41,6 +41,25 @@ const prismaMock = vi.hoisted(() => {
         }
         return null;
       }),
+      findFirst: vi.fn(async ({ where }) => {
+        if (where.githubUsername && typeof where.githubUsername === 'object') {
+          const target = where.githubUsername.equals;
+          if (where.githubUsername.mode === 'insensitive') {
+            return (
+              state.users.find(
+                (u) =>
+                  typeof u.githubUsername === 'string' &&
+                  u.githubUsername.toLowerCase() === String(target).toLowerCase()
+              ) || null
+            );
+          }
+          return state.users.find((u) => u.githubUsername === target) || null;
+        }
+        if (where.githubUsername) {
+          return state.users.find((u) => u.githubUsername === where.githubUsername) || null;
+        }
+        return null;
+      }),
       update: vi.fn(async ({ where, data }) => {
         const u = state.users.find((x) => x.id === where.id);
         Object.assign(u, data);
@@ -310,7 +329,14 @@ const prismaMock = vi.hoisted(() => {
               (!where.issueId || l.issueId === where.issueId) &&
               (!where.provider || l.provider === where.provider) &&
               (!where.type || l.type === where.type) &&
-              (!where.repoFullName || l.repoFullName === where.repoFullName)
+              (!where.repoFullName || l.repoFullName === where.repoFullName) &&
+              (!where.OR ||
+                where.OR.some(
+                  (clause) =>
+                    (!clause.issueId || l.issueId === clause.issueId) &&
+                    (!clause.repoFullName || l.repoFullName === clause.repoFullName) &&
+                    (!clause.externalId || l.externalId === clause.externalId)
+                ))
           ) || null
         );
       }),
@@ -344,6 +370,15 @@ const prismaMock = vi.hoisted(() => {
 });
 
 vi.mock('../src/database/prisma.js', () => ({ default: prismaMock }));
+const supabaseMock = vi.hoisted(() => ({
+  auth: {
+    getUser: vi.fn(async () => ({ data: { user: null }, error: new Error('not configured') })),
+  },
+}));
+vi.mock('../src/database/supabase.js', () => ({
+  supabaseAdmin: supabaseMock,
+  default: supabaseMock,
+}));
 
 import app from '../src/app.js';
 import { updateMemberRole, removeMemberFromWorkspace } from '../src/modules/workspaces/workspace.service.js';
@@ -917,15 +952,45 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     });
   });
 
-  it('links and unlinks GitHub profile on /integrations/github/profile', async () => {
+  it('rejects unverified profile linking and links only verified Supabase GitHub identity', async () => {
     state.currentUser = state.users[2]; // Alan Turing
-    const linkRes = await request(app)
+    const unverifiedRes = await request(app)
       .post('/api/v1/integrations/github/profile')
       .set('Authorization', 'Bearer orb_test_key')
-      .send({ githubId: 'gh-99', githubUsername: '@alanturing' });
+      .send({ githubId: 'gh-spoof', githubUsername: 'adalovelace' });
+
+    expect(unverifiedRes.status).toBe(403);
+    expect(unverifiedRes.body.error.code).toBe('GITHUB_VERIFICATION_REQUIRED');
+
+    supabaseMock.auth.getUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: state.currentUser.id,
+          email: state.currentUser.email,
+          identities: [
+            {
+              provider: 'github',
+              id: 'gh-99',
+              identity_data: {
+                provider_id: 'gh-99',
+                user_name: 'alanturing',
+                avatar_url: 'https://avatars.githubusercontent.com/u/99',
+              },
+            },
+          ],
+        },
+      },
+      error: null,
+    });
+
+    const linkRes = await request(app)
+      .post('/api/v1/integrations/github/profile')
+      .set('Authorization', 'Bearer supabase-verified-jwt')
+      .send({ githubId: 'gh-spoof', githubUsername: 'adalovelace' });
 
     expect(linkRes.status).toBe(200);
     expect(linkRes.body.data.user.githubUsername).toBe('alanturing');
+    expect(linkRes.body.data.user.githubId).toBe('gh-99');
 
     const unlinkRes = await request(app)
       .delete('/api/v1/integrations/github/profile')
@@ -1542,5 +1607,32 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     } finally {
       delete state.installations;
     }
+  });
+
+  it('returns sanitized repoMappings to non-admin members only when publishPermission is all_members', async () => {
+    const member = state.users.find((u) => u.id === MEMBER_ID);
+    state.currentUser = member;
+
+    // Default admins-only policy stays hidden from members
+    const hiddenRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(hiddenRes.status).toBe(200);
+    expect(hiddenRes.body.data).toEqual({ integration: null, integrations: [] });
+
+    // Switching to all_members exposes only sanitized publish metadata
+    state.installation.settings = {
+      ...state.installation.settings,
+      publishPermission: 'all_members',
+    };
+    const visibleRes = await request(app)
+      .get(`/api/v1/workspaces/${WS_ID}/integrations/github`)
+      .set('Authorization', 'Bearer orb_test_key');
+    expect(visibleRes.status).toBe(200);
+    expect(visibleRes.body.data.integrations).toEqual([]);
+    expect(visibleRes.body.data.integration.installationId).toBeUndefined();
+    expect(visibleRes.body.data.integration.connectedById).toBeUndefined();
+    expect(visibleRes.body.data.integration.settings.publishPermission).toBe('all_members');
+    expect(visibleRes.body.data.integration.repoMappings['acme-org/api']).toBeDefined();
   });
 });

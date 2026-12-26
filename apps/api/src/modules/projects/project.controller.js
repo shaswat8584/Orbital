@@ -101,8 +101,10 @@ export async function getProjectIssues(req, res, next) {
     const { projectId } = req.params;
     const workspaceId = req.workspace._id;
 
-    // Verify project exists in workspace
-    await projectService.getProject(projectId, workspaceId);
+    // Verify project exists in workspace if middleware did not already load it
+    if (!req.project) {
+      await projectService.getProject(projectId, workspaceId);
+    }
 
     const validatedQuery = listIssuesQuerySchema.parse(req.query);
     const { page, limit, sort, ...filters } = validatedQuery;

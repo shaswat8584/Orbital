@@ -19,7 +19,9 @@ export function verifyGithubSignature(rawBody, signatureHeader, secret) {
 }
 
 export function computeContentHash(payload) {
-  const normalized = JSON.stringify(payload ?? {});
+  const normalized = JSON.stringify(payload ?? {}, (_key, value) =>
+    typeof value === 'string' ? value.replace(/\r\n/g, '\n') : value
+  );
   return crypto.createHash('sha256').update(normalized).digest('hex');
 }
 
@@ -59,16 +61,33 @@ export function mapGithubToOrbitalCategory(state, stateReason = null, labels = [
   return 'unstarted';
 }
 
-export function isBotEcho(sender, appSlug = process.env.GITHUB_APP_SLUG || '') {
-  if (!sender || typeof sender !== 'object') return false;
-  const login = String(sender.login || '').toLowerCase();
-  const type = String(sender.type || '').toLowerCase();
+export function isBotEcho(sender, appSlug = process.env.GITHUB_APP_SLUG || '', payload = null) {
   const slug = String(appSlug || '').trim().toLowerCase();
 
-  if (slug && login === `${slug}[bot]`) return true;
-  if (type === 'bot' && login.endsWith('[bot]') && slug && login.includes(slug)) {
-    return true;
+  if (sender && typeof sender === 'object') {
+    const login = String(sender.login || '').toLowerCase();
+    const type = String(sender.type || '').toLowerCase();
+    if (slug && login === `${slug}[bot]`) return true;
+    if (type === 'bot' && login.endsWith('[bot]') && slug && login.includes(slug)) {
+      return true;
+    }
   }
+
+  if (payload && typeof payload === 'object') {
+    const appFromPayload = String(payload.performed_via_github_app?.slug || '').trim().toLowerCase();
+    if (slug && appFromPayload === slug) return true;
+    const commentApp = String(payload.comment?.performed_via_github_app?.slug || '').trim().toLowerCase();
+    if (slug && commentApp === slug) return true;
+    const issueApp = String(payload.issue?.performed_via_github_app?.slug || '').trim().toLowerCase();
+    if (slug && issueApp === slug) return true;
+    if (
+      typeof payload.comment?.body === 'string' &&
+      /^\*\*.+\*\* \(via Orbital\):(?:\r?\n){2}/.test(payload.comment.body)
+    ) {
+      return true;
+    }
+  }
+
   return false;
 }
 

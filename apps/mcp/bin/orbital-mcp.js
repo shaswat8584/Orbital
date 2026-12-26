@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import { parseArgs } from 'util';
 import http from 'http';
+import { timingSafeEqual } from 'crypto';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { OrbitalClient } from '../src/client.js';
@@ -110,47 +111,85 @@ if (transportMode === 'stdio') {
 } else if (transportMode === 'sse') {
   const port = parseInt(args.port, 10) || 3001;
   const sessions = new Map();
+  const LOOPBACK_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
+  const authToken = process.env.ORBITAL_MCP_AUTH_TOKEN;
+
+  const isAuthorized = (req) => {
+    if (!authToken) return true;
+    const match = (req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+    if (!match) return false;
+    const provided = Buffer.from(match[1]);
+    const expected = Buffer.from(authToken);
+    return provided.length === expected.length && timingSafeEqual(provided, expected);
+  };
 
   const httpServer = http.createServer(async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-
-    // Enable CORS for allowed web client origin
-    const corsOrigin = process.env.ORBITAL_CORS_ORIGIN || 'http://localhost:5173';
-    res.setHeader('Access-Control-Allow-Origin', corsOrigin);
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    if (url.pathname === '/sse' && req.method === 'GET') {
-      const server = createOrbitalMcpServer({ client });
-      const transport = new SSEServerTransport('/messages', res);
-      sessions.set(transport.sessionId, { server, transport });
-
-      res.on('close', () => {
-        sessions.delete(transport.sessionId);
-        server.close().catch(() => {});
-      });
-
-      await server.connect(transport);
-    } else if (url.pathname === '/messages' && req.method === 'POST') {
-      const sessionId = url.searchParams.get('sessionId');
-      const session = sessions.get(sessionId);
-
-      if (!session) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Session not found or expired' }));
+    try {
+      const host = req.headers.host || '';
+      if (!LOOPBACK_HOST_RE.test(host)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid Host header' }));
         return;
       }
 
-      await session.transport.handlePostMessage(req, res);
-    } else {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Not found. SSE endpoint is at /sse' }));
+      const url = new URL(req.url || '/', `http://${host}`);
+
+      // Enable CORS for allowed web client origin
+      const corsOrigin = process.env.ORBITAL_CORS_ORIGIN || 'http://localhost:5173';
+      res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (url.pathname === '/sse' && req.method === 'GET') {
+        if (!isAuthorized(req)) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Unauthorized' }));
+          return;
+        }
+        const server = createOrbitalMcpServer({ client });
+        const transport = new SSEServerTransport('/messages', res);
+        sessions.set(transport.sessionId, { server, transport });
+
+        res.on('close', () => {
+          sessions.delete(transport.sessionId);
+          server.close().catch(() => {});
+        });
+
+        await server.connect(transport);
+      } else if (url.pathname === '/messages' && req.method === 'POST') {
+        if (!isAuthorized(req)) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Unauthorized' }));
+          return;
+        }
+        const sessionId = url.searchParams.get('sessionId');
+        const session = sessions.get(sessionId);
+
+        if (!session) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Session not found or expired' }));
+          return;
+        }
+
+        await session.transport.handlePostMessage(req, res);
+      } else {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Not found. SSE endpoint is at /sse' }));
+      }
+    } catch (err) {
+      if (!res.headersSent) {
+        const status = err?.code === 'ERR_INVALID_URL' || err?.statusCode === 400 ? 400 : 500;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: status === 400 ? 'Invalid request' : 'Internal server error' }));
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 

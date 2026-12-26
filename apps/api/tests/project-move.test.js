@@ -5,7 +5,7 @@ import { updateProject } from '../src/modules/projects/project.service.js';
 vi.mock('../src/database/prisma.js', () => ({
   default: {
     $transaction: vi.fn(),
-    issue: { findMany: vi.fn().mockResolvedValue([]) },
+    issue: { groupBy: vi.fn().mockResolvedValue([]) },
   },
 }));
 

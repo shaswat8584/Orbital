@@ -79,7 +79,10 @@ export function LabelManagerModal({ isOpen, onClose }) {
         name: name.trim(),
         color,
       });
-      setLabels((prev) => [...prev, res.label]);
+      const created = res?.label || res;
+      if (created) {
+        setLabels((prev) => [...prev, created]);
+      }
       setName('');
       fetchWorkspaceLabels?.({ forceRefresh: true });
     } catch (err) {
@@ -96,9 +99,12 @@ export function LabelManagerModal({ isOpen, onClose }) {
         name: editName.trim(),
         color: editColor,
       });
-      setLabels((prev) =>
-        prev.map((l) => ((l.id || l._id) === id ? res.label : l))
-      );
+      const updated = res?.label || res;
+      if (updated) {
+        setLabels((prev) =>
+          prev.map((l) => ((l.id || l._id) === id ? updated : l))
+        );
+      }
       setEditingId(null);
       fetchWorkspaceLabels?.({ forceRefresh: true });
     } catch (err) {

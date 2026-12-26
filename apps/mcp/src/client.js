@@ -22,11 +22,16 @@ export class OrbitalClient {
       response = await fetch(url, {
         ...options,
         headers,
+        signal: options.signal ?? AbortSignal.timeout(30000),
       });
     } catch (err) {
       throw new Error(
         `Failed to connect to Orbital API at ${this.baseUrl}: ${err.message}`,
       );
+    }
+
+    if (response.status === 204) {
+      return null;
     }
 
     let json;
@@ -49,7 +54,14 @@ export class OrbitalClient {
       throw error;
     }
 
-    return json.data;
+    if (json && typeof json === "object") {
+      if ("data" in json) return json.data;
+      if ("comment" in json) return json.comment;
+      if ("label" in json) return json.label;
+      if ("issue" in json) return json.issue;
+      if ("project" in json) return json.project;
+    }
+    return json;
   }
 
   // Workspaces & Members
@@ -58,20 +70,20 @@ export class OrbitalClient {
   }
 
   async getWorkspace(workspaceId) {
-    return this.request(`/workspaces/${workspaceId}`);
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}`);
   }
 
   async listWorkspaceMembers(workspaceId) {
-    return this.request(`/workspaces/${workspaceId}/members`);
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/members`);
   }
 
   // Teams
   async listTeams(workspaceId) {
-    return this.request(`/workspaces/${workspaceId}/teams`);
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/teams`);
   }
 
   async getTeam(teamId) {
-    return this.request(`/teams/${teamId}`);
+    return this.request(`/teams/${encodeURIComponent(teamId)}`);
   }
 
   // Projects
@@ -81,23 +93,23 @@ export class OrbitalClient {
     if (params.teamId) query.set("teamId", params.teamId);
     const qs = query.toString();
     return this.request(
-      `/workspaces/${workspaceId}/projects${qs ? `?${qs}` : ""}`,
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects${qs ? `?${qs}` : ""}`,
     );
   }
 
   async getProject(projectId) {
-    return this.request(`/projects/${projectId}`);
+    return this.request(`/projects/${encodeURIComponent(projectId)}`);
   }
 
   async createProject(workspaceId, data) {
-    return this.request(`/workspaces/${workspaceId}/projects`, {
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
       method: "POST",
       body: JSON.stringify(data),
     });
   }
 
   async updateProject(projectId, data) {
-    return this.request(`/projects/${projectId}`, {
+    return this.request(`/projects/${encodeURIComponent(projectId)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
@@ -106,7 +118,7 @@ export class OrbitalClient {
   // Search
   async search(workspaceId, query, type = "all") {
     return this.request(
-      `/workspaces/${workspaceId}/search?q=${encodeURIComponent(query)}&type=${type}`,
+      `/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`,
     );
   }
 
@@ -126,12 +138,12 @@ export class OrbitalClient {
     if (params.limit) query.set("limit", String(params.limit));
     const qs = query.toString();
     return this.request(
-      `/workspaces/${workspaceId}/issues${qs ? `?${qs}` : ""}`,
+      `/workspaces/${encodeURIComponent(workspaceId)}/issues${qs ? `?${qs}` : ""}`,
     );
   }
 
   async getIssue(issueId) {
-    return this.request(`/issues/${issueId}`);
+    return this.request(`/issues/${encodeURIComponent(issueId)}`);
   }
 
   async createIssue(workspaceId, data) {
@@ -140,7 +152,7 @@ export class OrbitalClient {
         "teamId is required to create an issue (use POST /teams/:teamId/issues)",
       );
     }
-    const res = await this.request(`/teams/${data.teamId}/issues`, {
+    const res = await this.request(`/teams/${encodeURIComponent(data.teamId)}/issues`, {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -148,25 +160,25 @@ export class OrbitalClient {
   }
 
   async updateIssue(issueId, data) {
-    return this.request(`/issues/${issueId}`, {
+    return this.request(`/issues/${encodeURIComponent(issueId)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
   }
 
   async deleteIssue(issueId) {
-    return this.request(`/issues/${issueId}`, {
+    return this.request(`/issues/${encodeURIComponent(issueId)}`, {
       method: "DELETE",
     });
   }
 
   // Comments
   async listComments(issueId) {
-    return this.request(`/issues/${issueId}/comments`);
+    return this.request(`/issues/${encodeURIComponent(issueId)}/comments`);
   }
 
   async addComment(issueId, body) {
-    return this.request(`/issues/${issueId}/comments`, {
+    return this.request(`/issues/${encodeURIComponent(issueId)}/comments`, {
       method: "POST",
       body: JSON.stringify({ body }),
     });
@@ -174,12 +186,12 @@ export class OrbitalClient {
 
   // Labels
   async listLabels(workspaceId, teamId) {
-    const qs = teamId ? `?teamId=${teamId}` : "";
-    return this.request(`/workspaces/${workspaceId}/labels${qs}`);
+    const qs = teamId ? `?teamId=${encodeURIComponent(teamId)}` : "";
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/labels${qs}`);
   }
 
   async createLabel(workspaceId, data) {
-    return this.request(`/workspaces/${workspaceId}/labels`, {
+    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/labels`, {
       method: "POST",
       body: JSON.stringify(data),
     });

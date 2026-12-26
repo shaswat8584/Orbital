@@ -15,7 +15,22 @@ export const githubSettingsSchema = z.object({
 export const linkGithubProfileSchema = z.object({
   githubId: z.string().trim().min(1, 'GitHub ID is required').optional(),
   githubUsername: z.string().trim().min(1, 'GitHub username is required'),
-  githubAvatar: z.string().url().nullable().optional(),
+  githubAvatar: z
+    .string()
+    .url()
+    .refine(
+      (val) => {
+        try {
+          const { protocol } = new URL(val);
+          return protocol === 'http:' || protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      { message: 'Avatar URL must use http or https protocol' }
+    )
+    .nullable()
+    .optional(),
 });
 
 export const updateGithubConfigSchema = z.object({

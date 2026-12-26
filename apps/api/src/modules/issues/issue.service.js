@@ -91,15 +91,16 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
   // Validate labels if provided
   let validatedLabelIds = [];
   if (data.labelIds && data.labelIds.length > 0) {
+    const uniqueLabelIds = [...new Set(data.labelIds)];
     const validLabels = await prisma.label.findMany({
       where: {
-        id: { in: data.labelIds },
+        id: { in: uniqueLabelIds },
         workspaceId,
         OR: [{ teamId: null }, { teamId }],
       },
     });
 
-    if (validLabels.length !== data.labelIds.length) {
+    if (validLabels.length !== uniqueLabelIds.length) {
       const error = new Error('One or more selected labels are invalid or not accessible');
       error.statusCode = 400;
       error.code = 'INVALID_LABELS';
@@ -153,6 +154,26 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     return [teamRecord, newIssue];
   }, { maxWait: 15000, timeout: 30000, ...(data.projectId && { isolationLevel: 'Serializable' }) });
 
+  // Best-effort outbound GitHub sync on create when requested
+  if (data.syncToGithub && data.githubRepo) {
+    try {
+      const link = await pushIssueToGithub({
+        issueId: issue.id,
+        workspaceId,
+        repoFullName: data.githubRepo,
+        actorId: creatorId,
+        actorRole,
+      });
+      issue.links = link ? [link] : [];
+    } catch (err) {
+      if (err?.statusCode === 403 || err?.code === 'FORBIDDEN') {
+        await prisma.issue.delete({ where: { id: issue.id } }).catch(() => {});
+        throw err;
+      }
+      console.warn('Best-effort GitHub issue creation sync failed:', err.message);
+    }
+  }
+
   // Record audit activity
   await recordActivity({
     workspaceId,
@@ -179,25 +200,6 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
       title: `Assigned to ${issue.identifier}`,
       body: `You were assigned to "${issue.title}"`,
     });
-  }
-
-  // Best-effort outbound GitHub sync on create when requested
-  if (data.syncToGithub && data.githubRepo) {
-    try {
-      const link = await pushIssueToGithub({
-        issueId: issue.id,
-        workspaceId,
-        repoFullName: data.githubRepo,
-        actorId: creatorId,
-        actorRole,
-      });
-      issue.links = link ? [link] : [];
-    } catch (err) {
-      if (err?.statusCode === 403 || err?.code === 'FORBIDDEN') {
-        throw err;
-      }
-      console.warn('Best-effort GitHub issue creation sync failed:', err.message);
-    }
   }
 
   return formatIssueOutput(issue);
@@ -350,15 +352,16 @@ async function updateIssueRecord(tx, issueId, workspaceId, updates, actorId) {
   }
 
   if (updates.labelIds !== undefined) {
+    const uniqueLabelIds = [...new Set(updates.labelIds)];
     const validLabels = await tx.label.findMany({
       where: {
-        id: { in: updates.labelIds },
+        id: { in: uniqueLabelIds },
         workspaceId,
         OR: [{ teamId: null }, { teamId: issue.teamId }],
       },
     });
 
-    if (validLabels.length !== updates.labelIds.length) {
+    if (validLabels.length !== uniqueLabelIds.length) {
       const error = new Error('One or more selected labels are invalid or not accessible');
       error.statusCode = 400;
       error.code = 'INVALID_LABELS';
@@ -366,9 +369,9 @@ async function updateIssueRecord(tx, issueId, workspaceId, updates, actorId) {
     }
 
     const oldLabels = (issue.labels || []).map((l) => l.id);
-    if (oldLabels.length !== updates.labelIds.length || oldLabels.some((id) => !updates.labelIds.includes(id))) {
-      data.labels = { set: updates.labelIds.map((id) => ({ id })) };
-      track('issue.labels_changed', oldLabels, updates.labelIds);
+    if (oldLabels.length !== uniqueLabelIds.length || oldLabels.some((id) => !uniqueLabelIds.includes(id))) {
+      data.labels = { set: uniqueLabelIds.map((id) => ({ id })) };
+      track('issue.labels_changed', oldLabels, uniqueLabelIds);
     }
   }
 
@@ -456,7 +459,7 @@ export async function listIssues({
   }
 
   if (filters.status) {
-    where.statusName = filters.status;
+    where.statusName = { equals: filters.status, mode: 'insensitive' };
   }
 
   if (filters.statusCategory) {

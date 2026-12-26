@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, matchPath, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
@@ -130,11 +130,24 @@ function MainApp() {
     const resolvedToken = match?.[1] || searchToken;
 
     if (resolvedToken) {
-      window.sessionStorage.setItem('orbital_pending_invite_token', resolvedToken);
-      window.localStorage.setItem('orbital_pending_invite_token', resolvedToken);
+      try {
+        window.sessionStorage.setItem('orbital_pending_invite_token', resolvedToken);
+        window.localStorage.setItem('orbital_pending_invite_token', resolvedToken);
+      } catch { /* Storage disabled. */ }
       setPendingInviteToken(resolvedToken);
     }
   }, [location.pathname, location.search]);
+  const prevUserRef = useRef(user);
+  useEffect(() => {
+    if (prevUserRef.current && !user) {
+      try {
+        window.sessionStorage.removeItem('orbital_pending_invite_token');
+        window.localStorage.removeItem('orbital_pending_invite_token');
+      } catch { /* Storage disabled. */ }
+      setPendingInviteToken(null);
+    }
+    prevUserRef.current = user;
+  }, [user]);
   const [showCreate, setShowCreate] = useState(false);
   const [skippedOnboarding, setSkippedOnboarding] = useState(false);
   const [pendingInvites, setPendingInvites] = useState([]);
@@ -172,11 +185,19 @@ function MainApp() {
   // Load preview if unauthenticated and pendingInviteToken exists
   useEffect(() => {
     if (!user && pendingInviteToken) {
+      let active = true;
+      setInvitePreview(null);
       api
         .get(`/workspaces/invitations/${pendingInviteToken}`)
-        .then((res) => setInvitePreview(res))
-        .catch(() => {});
+        .then((res) => {
+          if (active) setInvitePreview(res);
+        })
+        .catch(() => {
+          if (active) setInvitePreview(null);
+        });
+      return () => { active = false; };
     }
+    setInvitePreview(null);
   }, [user, pendingInviteToken]);
 
   const respondToInvite = async (inv, action) => {
@@ -414,10 +435,10 @@ function WorkspaceApp({ pendingInvites, respondToInvite, responding, inviteFeedb
   // Derive active section for sidebar highlighting from URL pathname
   const getActiveSectionFromPath = (pathname) => {
     if (pathname.includes('/my-issues')) return 'my-issues';
+    if (pathname.includes('/projects')) return 'projects';
     if (pathname.includes('/team/')) return 'team-detail';
     if (pathname.includes('/issues') || pathname.endsWith('/all')) return 'issues';
     if (pathname.includes('/teams')) return 'teams';
-    if (pathname.includes('/projects')) return 'projects';
     if (pathname.includes('/settings') || pathname.includes('/members') || pathname.includes('/profile')) return 'settings';
     return 'overview';
   };
@@ -472,16 +493,21 @@ function WorkspaceApp({ pendingInvites, respondToInvite, responding, inviteFeedb
 
   // Load unread notifications count
   useEffect(() => {
+    let active = true;
+    setUnreadCount(0);
     if (currentWorkspace?.id) {
       api
         .get(`/workspaces/${currentWorkspace.id}/notifications?unreadOnly=true`)
         .then((res) => {
-          if (res?.unreadCount !== undefined) {
+          if (active && res?.unreadCount !== undefined) {
             setUnreadCount(res.unreadCount);
           }
         })
-        .catch((err) => console.error('Failed to load notification count:', err));
+        .catch((err) => {
+          if (active) console.error('Failed to load notification count:', err);
+        });
     }
+    return () => { active = false; };
   }, [currentWorkspace?.id]);
 
   return (

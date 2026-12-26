@@ -64,15 +64,23 @@ export function NotificationInboxModal({
     return () => { active = false; };
   }, [isOpen, currentWorkspace?.id, unreadOnly, onUnreadCountChange, retry]);
 
-  // Lock background scroll when open
+  // Lock background scroll and dismiss on Escape when open
   useEffect(() => {
     if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
+      window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = originalOverflow;
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

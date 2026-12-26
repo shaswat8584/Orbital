@@ -114,6 +114,7 @@ model WorkspaceMembership {
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
   @@unique([workspaceId, userId])
+  @@index([userId])
   @@map("workspace_memberships")
 }
 
@@ -132,6 +133,7 @@ model WorkspaceInvitation {
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
   @@index([workspaceId, email])
+  @@index([email])
   @@map("workspace_invitations")
 }
 
@@ -207,6 +209,7 @@ model Project {
 
   issues      Issue[]
 
+  @@index([workspaceId, updatedAt])
   @@map("projects")
 }
 
@@ -244,6 +247,9 @@ model Issue {
   @@unique([teamId, sequenceNumber])
   @@unique([workspaceId, identifier])
   @@index([workspaceId, teamId])
+  @@index([workspaceId, updatedAt])
+  @@index([projectId])
+  @@index([statusId])
   @@index([assigneeId])
   @@map("issues")
 }
@@ -323,6 +329,7 @@ model ApiKey {
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
 
+  @@index([userId])
   @@map("api_keys")
 }
 

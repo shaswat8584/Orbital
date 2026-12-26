@@ -53,7 +53,7 @@ router.post("/messages", async (req, res, next) => {
       });
     }
 
-    await session.transport.handlePostMessage(req, res);
+    await session.transport.handlePostMessage(req, res, req.body);
   } catch (err) {
     next(err);
   }

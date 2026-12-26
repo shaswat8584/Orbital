@@ -22,7 +22,17 @@ export async function createSavedView(req, res, next) {
 export async function listSavedViews(req, res, next) {
   try {
     const workspaceId = req.params.workspaceId;
-    const scope = req.query.scope || 'issues';
+    const rawScope = req.query.scope;
+    if (rawScope !== undefined && typeof rawScope !== 'string') {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'scope must be a string',
+          details: [],
+        },
+      });
+    }
+    const scope = rawScope || 'issues';
     const views = await viewService.listSavedViews({
       workspaceId,
       userId: req.user._id,

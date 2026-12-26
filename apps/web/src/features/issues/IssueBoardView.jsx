@@ -22,7 +22,10 @@ export function IssueBoardView({ groups: columns, statusesFor, handleDragEnd, ch
   const { issueIdentifier } = useParams();
   const { issues, loading, setActiveIssue } = useIssues();
   const cleanPath = issueIdentifier
-    ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
+    ? location.pathname.replace(
+        new RegExp(`/${issueIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+        ''
+      )
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
 

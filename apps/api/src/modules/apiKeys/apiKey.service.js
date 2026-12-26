@@ -10,6 +10,13 @@ export async function createApiKey({ userId, name, expiresInDays }) {
     throw error;
   }
 
+  if (name.trim().length > 100) {
+    const error = new Error('API key name cannot exceed 100 characters');
+    error.statusCode = 400;
+    error.code = 'VALIDATION_ERROR';
+    throw error;
+  }
+
   // Generate secure token: orb_<32 base64url characters>
   const randomBytes = crypto.randomBytes(24).toString('base64url');
   const rawKey = `orb_${randomBytes}`;
@@ -17,8 +24,15 @@ export async function createApiKey({ userId, name, expiresInDays }) {
   const keyPrefix = `orb_${rawKey.slice(4, 8)}...${rawKey.slice(-4)}`;
 
   let expiresAt = null;
-  if (expiresInDays && Number(expiresInDays) > 0) {
-    expiresAt = new Date(Date.now() + Number(expiresInDays) * 24 * 60 * 60 * 1000);
+  if (expiresInDays !== undefined && expiresInDays !== null && expiresInDays !== '') {
+    const days = Number(expiresInDays);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      const error = new Error('expiresInDays must be an integer between 1 and 3650');
+      error.statusCode = 400;
+      error.code = 'VALIDATION_ERROR';
+      throw error;
+    }
+    expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
 
   const apiKey = await prisma.apiKey.create({

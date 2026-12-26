@@ -51,8 +51,8 @@ function findStatusForCategory(statuses = [], category = 'unstarted') {
 
 async function resolveUserByGithubLogin(login, workspaceId) {
   if (!login) return null;
-  const user = await prisma.user.findUnique({
-    where: { githubUsername: login },
+  const user = await prisma.user.findFirst({
+    where: { githubUsername: { equals: login, mode: 'insensitive' } },
   });
   if (!user || !workspaceId) return null;
 
@@ -182,7 +182,29 @@ async function findSyncInstallation(workspaceId, repoFullName) {
 }
 
 export async function getWorkspaceGithubIntegration(workspaceId, actorId) {
-  if (!await isWorkspaceAdmin(workspaceId, actorId)) return { integration: null, integrations: [] };
+  if (!await isWorkspaceAdmin(workspaceId, actorId)) {
+    const allRows = await prisma.githubInstallation.findMany({ where: { workspaceId } });
+    const mergedRepoMappings = {};
+    let publishDefault = DEFAULT_SETTINGS.publishDefault;
+    for (const row of allRows) {
+      const rowSettings = mergeSettings(row.settings);
+      if (rowSettings.publishPermission !== 'all_members') continue;
+      if (!await isWorkspaceAdmin(workspaceId, row.connectedById)) continue;
+      const safe = serializeConnection(row);
+      Object.assign(mergedRepoMappings, safe.repoMappings);
+      if (rowSettings.publishDefault === 'opt_out') publishDefault = 'opt_out';
+    }
+    if (Object.keys(mergedRepoMappings).length === 0) {
+      return { integration: null, integrations: [] };
+    }
+    return {
+      integration: {
+        repoMappings: mergedRepoMappings,
+        settings: { publishPermission: 'all_members', publishDefault },
+      },
+      integrations: [],
+    };
+  }
   const installations = await getWorkspaceInstallations(workspaceId, actorId);
   if (installations.length === 0) {
     return { integration: null, integrations: [] };
@@ -465,9 +487,11 @@ export async function pushIssueToGithub({
       syncError: needsClose ? 'GitHub issue closure pending' : null,
       lastSyncedAt: needsClose ? null : new Date(),
     };
-    existingLink = existingLink
-      ? await prisma.issueLink.update({ where: { id: existingLink.id }, data })
-      : await prisma.issueLink.create({
+    if (existingLink) {
+      existingLink = await prisma.issueLink.update({ where: { id: existingLink.id }, data });
+    } else {
+      try {
+        existingLink = await prisma.issueLink.create({
           data: {
             ...data,
             workspaceId,
@@ -478,6 +502,20 @@ export async function pushIssueToGithub({
             metadata: { pushedBy: actorId || null },
           },
         });
+      } catch (createErr) {
+        if (createErr?.code !== 'P2002') throw createErr;
+        const raced = await prisma.issueLink.findFirst({
+          where: {
+            workspaceId,
+            provider: 'github',
+            type: 'issue',
+            OR: [{ issueId: issue.id, repoFullName }, { externalId: data.externalId }],
+          },
+        });
+        if (!raced) throw createErr;
+        existingLink = await prisma.issueLink.update({ where: { id: raced.id }, data });
+      }
+    }
 
     if (needsClose) {
       const closed = await githubClient.updateGithubIssue({
@@ -496,12 +534,15 @@ export async function pushIssueToGithub({
     const syncError = err.message || 'GitHub sync failed';
     const pendingExternalId = existingLink?.externalId || `${repoFullName}#pending:${issue.id}`;
 
-    const failedLink = existingLink
-      ? await prisma.issueLink.update({
-          where: { id: existingLink.id },
-          data: { syncError },
-        })
-      : await prisma.issueLink.create({
+    let failedLink;
+    if (existingLink) {
+      failedLink = await prisma.issueLink.update({
+        where: { id: existingLink.id },
+        data: { syncError },
+      });
+    } else {
+      try {
+        failedLink = await prisma.issueLink.create({
           data: {
             workspaceId,
             issueId: issue.id,
@@ -519,6 +560,23 @@ export async function pushIssueToGithub({
             metadata: { pushedBy: actorId || null },
           },
         });
+      } catch (createErr) {
+        if (createErr?.code !== 'P2002') throw createErr;
+        const raced = await prisma.issueLink.findFirst({
+          where: {
+            workspaceId,
+            provider: 'github',
+            type: 'issue',
+            OR: [{ issueId: issue.id, repoFullName }, { externalId: pendingExternalId }],
+          },
+        });
+        if (!raced) throw createErr;
+        failedLink = await prisma.issueLink.update({
+          where: { id: raced.id },
+          data: { syncError },
+        });
+      }
+    }
 
     return serialize(failedLink);
   }
@@ -851,15 +909,23 @@ export async function importGithubIssues({
   let imported = 0;
   let skipped = 0;
   for (const ghIssue of ghIssues) {
-    const outcome = await importSingleGithubIssue({
-      installation,
-      repoFullName,
-      teamId: targetTeamId,
-      ghIssue,
-      fallbackCreatorId,
-    });
-    if (outcome.status === 'imported') imported++;
-    else skipped++;
+    try {
+      const outcome = await importSingleGithubIssue({
+        installation,
+        repoFullName,
+        teamId: targetTeamId,
+        ghIssue,
+        fallbackCreatorId,
+      });
+      if (outcome.status === 'imported') imported++;
+      else skipped++;
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        skipped++;
+        continue;
+      }
+      throw err;
+    }
   }
 
   return {
@@ -888,7 +954,7 @@ export async function handleGithubWebhook({ event, payload }) {
     return { handled: true, event: 'installation.deleted' };
   }
 
-  if (isBotEcho(payload.sender)) {
+  if (isBotEcho(payload.sender, undefined, payload)) {
     return { handled: false, reason: 'bot_echo' };
   }
 
@@ -995,7 +1061,9 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
     if (existingLink && existingLink.issue) {
       // A redelivered open must never undo edits made after the first import.
       if (payload.action === 'opened') return { handled: false, reason: 'duplicate_content', externalId };
-      if (Date.parse(ghIssue.updated_at) < Date.parse(existingLink.metadata?.githubUpdatedAt)) {
+      const incomingUpdatedAt = parseGhDate(ghIssue.updated_at);
+      const existingUpdatedAt = parseGhDate(existingLink.metadata?.githubUpdatedAt);
+      if (incomingUpdatedAt && existingUpdatedAt && incomingUpdatedAt.getTime() < existingUpdatedAt.getTime()) {
         return { handled: false, reason: 'stale_event', externalId };
       }
       const description = ghIssue.body === undefined ? existingLink.issue.description : ghIssue.body ?? '';
@@ -1103,9 +1171,10 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
     const authorId =
       mappedAuthor?.id || (await resolveWorkspaceFallbackCreator(installation.workspaceId));
 
+    const rawBody = payload.comment.body ?? '';
     const commentBody = mappedAuthor
-      ? payload.comment.body
-      : `**@${payload.comment.user?.login || 'github'}** (via GitHub):\n\n${payload.comment.body}`;
+      ? rawBody
+      : `**@${payload.comment.user?.login || 'github'}** (via GitHub):\n\n${rawBody}`;
 
     const comment = await prisma.$transaction(async (tx) => {
       const receipt = await tx.githubCommentReceipt.createMany({

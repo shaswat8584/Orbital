@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../lib/apiClient.js';
 import { applyTheme } from '../../lib/utils.js';
@@ -11,19 +11,24 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const authSeqRef = useRef(0);
+
   const checkAuth = useCallback(async () => {
+    const seq = ++authSeqRef.current;
     try {
       const data = await api.get('/auth/me');
+      if (seq !== authSeqRef.current) return null;
       setUser(data.user);
       if (data.user?.preferences?.theme) {
         applyTheme(data.user.preferences.theme);
       }
       return data.user;
     } catch {
+      if (seq !== authSeqRef.current) return null;
       setUser(null);
       return null;
     } finally {
-      setLoading(false);
+      if (seq === authSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -38,6 +43,7 @@ export function AuthProvider({ children }) {
           void checkAuth();
         }
       } else if (event === 'SIGNED_OUT') {
+        authSeqRef.current += 1;
         setUser(null);
         setLoading(false);
       }
@@ -116,11 +122,13 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    authSeqRef.current += 1;
     try {
       await supabase.auth.signOut();
       await api.post('/auth/logout').catch(() => {});
     } finally {
       setUser(null);
+      setLoading(false);
     }
   };
 

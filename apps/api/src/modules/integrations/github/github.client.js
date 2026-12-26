@@ -121,7 +121,11 @@ export async function updateGithubIssue({ installationId, repoFullName, issueNum
   }
   for (const name of labels) {
     if (managedLabels.has(name.toLowerCase()) && name.toLowerCase() !== statusLabel) {
-      await githubFetch(`${url}/labels/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
+      try {
+        await githubFetch(`${url}/labels/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
+      } catch (err) {
+        if (err?.statusCode !== 404) throw err;
+      }
     }
   }
   return issue;

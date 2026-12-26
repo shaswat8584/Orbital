@@ -11,7 +11,24 @@ import { verifyGithubSignature } from './github.utils.js';
 
 export async function linkProfile(req, res, next) {
   try {
-    const parsed = linkGithubProfileSchema.safeParse(req.body);
+    const identity = req.supabaseUser?.identities?.find((item) => item.provider === 'github');
+    const details = identity?.identity_data || {};
+    const verifiedUsername = details.user_name || details.preferred_username;
+    if (!identity || !verifiedUsername) {
+      return res.status(403).json({
+        error: {
+          code: 'GITHUB_VERIFICATION_REQUIRED',
+          message: 'Verify your GitHub account via OAuth before linking it.',
+          details: [],
+        },
+      });
+    }
+
+    const parsed = linkGithubProfileSchema.safeParse({
+      githubId: String(details.provider_id || identity.id),
+      githubUsername: verifiedUsername,
+      githubAvatar: details.avatar_url || null,
+    });
     if (!parsed.success) {
       return res.status(400).json({
         error: {

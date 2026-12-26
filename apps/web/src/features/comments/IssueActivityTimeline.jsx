@@ -69,6 +69,7 @@ export function IssueActivityTimeline({ issueId }) {
   }, [loadData]);
 
   const handleCommentAdded = (newComment) => {
+    if (!newComment) return;
     setComments((prev) => [...prev, newComment]);
     api
       .get(`/issues/${issueId}/activities`)

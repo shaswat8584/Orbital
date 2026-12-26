@@ -3,26 +3,29 @@ import { runTransaction } from '../../database/transaction.js';
 import { serialize } from '../../database/utils.js';
 
 export async function calculateProjectStats(projectId) {
-  const issues = await prisma.issue.findMany({
+  const grouped = await prisma.issue.groupBy({
+    by: ['statusCategory'],
     where: { projectId },
-    select: { statusCategory: true },
+    _count: { _all: true },
   });
 
-  const totalIssues = issues.length;
   let completedIssues = 0;
   let startedIssues = 0;
   let unstartedIssues = 0;
   let backlogIssues = 0;
   let canceledIssues = 0;
 
-  for (const issue of issues) {
-    if (issue.statusCategory === 'completed') completedIssues++;
-    else if (issue.statusCategory === 'started') startedIssues++;
-    else if (issue.statusCategory === 'unstarted') unstartedIssues++;
-    else if (issue.statusCategory === 'backlog') backlogIssues++;
-    else if (issue.statusCategory === 'canceled') canceledIssues++;
+  for (const row of grouped) {
+    const count = row._count._all;
+    if (row.statusCategory === 'completed') completedIssues = count;
+    else if (row.statusCategory === 'started') startedIssues = count;
+    else if (row.statusCategory === 'unstarted') unstartedIssues = count;
+    else if (row.statusCategory === 'backlog') backlogIssues = count;
+    else if (row.statusCategory === 'canceled') canceledIssues = count;
   }
 
+  const totalIssues =
+    completedIssues + startedIssues + unstartedIssues + backlogIssues + canceledIssues;
   const progressPercentage =
     totalIssues > 0 ? Math.round((completedIssues / totalIssues) * 100) : 0;
 

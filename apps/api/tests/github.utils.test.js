@@ -26,9 +26,9 @@ describe('github.utils', () => {
     expect(verifyGithubSignature(null, validSig, secret)).toBe(false);
   });
 
-  it('computes deterministic content hashes', () => {
-    const a = computeContentHash({ title: 'Bug', body: 'Details', state: 'open' });
-    const b = computeContentHash({ title: 'Bug', body: 'Details', state: 'open' });
+  it('computes deterministic content hashes and normalizes CRLF', () => {
+    const a = computeContentHash({ title: 'Bug', body: 'Details\nLine 2', state: 'open' });
+    const b = computeContentHash({ title: 'Bug', body: 'Details\r\nLine 2', state: 'open' });
     const c = computeContentHash({ title: 'Bug 2', body: 'Details', state: 'open' });
 
     expect(a).toBe(b);
@@ -83,12 +83,26 @@ describe('github.utils', () => {
     expect(mapGithubToOrbitalCategory('CLOSED', 'not_planned', [])).toBe('canceled');
   });
 
-  it('detects bot echoes for the configured app slug', () => {
+  it('detects bot echoes for the configured app slug and Orbital payload markers', () => {
     expect(isBotEcho({ login: 'orbital-app[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
     expect(isBotEcho({ login: 'Orbital-App[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
     expect(isBotEcho({ login: 'dependabot[bot]', type: 'Bot' }, 'orbital-app')).toBe(false);
     expect(isBotEcho({ login: 'octocat', type: 'User' }, 'orbital-app')).toBe(false);
     expect(isBotEcho(null, 'orbital-app')).toBe(false);
+    expect(
+      isBotEcho(
+        { login: 'octocat', type: 'User' },
+        'orbital-app',
+        { performed_via_github_app: { slug: 'orbital-app' } }
+      )
+    ).toBe(true);
+    expect(
+      isBotEcho(
+        { login: 'octocat', type: 'User' },
+        'orbital-app',
+        { comment: { body: '**Alice** (via Orbital):\n\nEchoed comment' } }
+      )
+    ).toBe(true);
   });
 
   it('formats outbound synced comments', () => {

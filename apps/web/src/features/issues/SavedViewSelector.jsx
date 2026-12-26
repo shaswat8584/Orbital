@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bookmark, Plus, Trash2, Globe, Lock, ChevronDown, Loader2 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -20,19 +20,21 @@ export function SavedViewSelector({
 
   const containerRef = useRef(null);
 
-  const loadViews = useCallback(async () => {
-    if (!currentWorkspace?.id) return;
-    try {
-      const res = await api.get(`/workspaces/${currentWorkspace.id}/saved-views?scope=issues`);
-      setViews(Array.isArray(res) ? res : res?.data || []);
-    } catch (err) {
-      console.error('Failed to load saved views:', err);
-    }
-  }, [currentWorkspace?.id]);
-
   useEffect(() => {
-    loadViews();
-  }, [loadViews]);
+    setViews([]);
+    setActiveViewId(null);
+    if (!currentWorkspace?.id) return;
+    let active = true;
+    api
+      .get(`/workspaces/${currentWorkspace.id}/saved-views?scope=issues`)
+      .then((res) => {
+        if (active) setViews(Array.isArray(res) ? res : res?.data || []);
+      })
+      .catch((err) => {
+        if (active) console.error('Failed to load saved views:', err);
+      });
+    return () => { active = false; };
+  }, [currentWorkspace?.id]);
 
   useEffect(() => {
     function handleClickOutside(e) {

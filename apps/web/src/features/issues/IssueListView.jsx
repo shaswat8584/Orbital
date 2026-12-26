@@ -49,7 +49,10 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
   const [collapsedGroups, setCollapsedGroups] = useState({});
 
   const cleanPath = issueIdentifier
-    ? location.pathname.replace(new RegExp(`/${issueIdentifier}$`), '')
+    ? location.pathname.replace(
+        new RegExp(`/${issueIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+        ''
+      )
     : location.pathname.replace(/\/$/, '');
   const basePath = cleanPath || '/issues';
 

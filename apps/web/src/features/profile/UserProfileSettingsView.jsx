@@ -17,7 +17,7 @@ async function getGithubProfile() {
 
   const details = identity.identity_data || {};
   const username = details.user_name || details.preferred_username;
-  if (!username) throw new Error('GitHub did not return a username. Enter your GitHub username to link it.');
+  if (!username) throw new Error('GitHub did not return a username. Try linking again.');
   return {
     githubId: String(details.provider_id || identity.id),
     githubUsername: username,
@@ -35,7 +35,6 @@ export function UserProfileSettingsView() {
   const [error, setError] = useState(null);
   const [ghLoading, setGhLoading] = useState(false);
   const [ghError, setGhError] = useState(null);
-  const [ghUsernameInput, setGhUsernameInput] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const previewOrigin = useRef(null);
 
@@ -127,16 +126,6 @@ export function UserProfileSettingsView() {
     setGhError(null);
     let linkingIdentity = false;
     try {
-      const handle = ghUsernameInput.trim().replace(/^@/, '');
-      if (handle) {
-        await api.post('/integrations/github/profile', {
-          githubUsername: handle,
-        });
-        await checkAuth?.();
-        setGhUsernameInput('');
-        return;
-      }
-
       const profile = await getGithubProfile();
       if (profile) {
         await api.post('/integrations/github/profile', profile);
@@ -216,6 +205,7 @@ export function UserProfileSettingsView() {
             <div className="relative">
               {avatarUrl ? (
                 <img
+                  key={avatarUrl}
                   src={avatarUrl}
                   alt={name || 'User avatar'}
                   className="w-14 h-14 rounded-full object-cover border border-border bg-surface-hover"
@@ -428,29 +418,19 @@ export function UserProfileSettingsView() {
               <span>Disconnect</span>
             </button>
           ) : (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={ghUsernameInput}
-                onChange={(e) => setGhUsernameInput(e.target.value)}
-                placeholder="Optional @username"
-                aria-label="GitHub username"
-                className="h-8 w-36 px-2.5 rounded-md bg-background border border-border font-mono text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
-              />
-              <button
-                type="button"
-                onClick={handleLinkGithub}
-                disabled={ghLoading}
-                className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
-              >
-                {ghLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Github className="w-3.5 h-3.5" />
-                )}
-                <span>Link GitHub</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleLinkGithub}
+              disabled={ghLoading}
+              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              {ghLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Github className="w-3.5 h-3.5" />
+              )}
+              <span>Link GitHub</span>
+            </button>
           )}
         </div>
       </div>

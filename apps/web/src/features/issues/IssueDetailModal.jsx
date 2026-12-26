@@ -53,6 +53,7 @@ function IssueDetails({
     fetchWorkspaceProjects,
   } = useWorkspace() || {};
 
+  const issueId = issue?.id || issue?._id;
   const [titleDraft, setTitle] = useState(null);
   const [descriptionDraft, setDescription] = useState(null);
   const title = titleDraft ?? issue.title ?? '';
@@ -182,7 +183,7 @@ function IssueDetails({
     setGhLinks(issue.links || []);
     setGhError(null);
     api
-      .get(`/issues/${issue.id}/links`)
+      .get(`/issues/${issueId}/links`)
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res) ? res : res?.links || res?.data || [];
@@ -223,7 +224,7 @@ function IssueDetails({
     setSaving(true);
     setError(null);
     try {
-      await updateIssue(issue.id, { [field]: value });
+      await updateIssue(issueId, { [field]: value });
       if (field === 'description') setDescription(current => current === value ? null : current);
       if (field === 'title') setTitle(current => current?.trim() === value ? null : current);
       setSaveSuccess(true);
@@ -259,7 +260,7 @@ function IssueDetails({
     setDeleting(true);
     try {
       if (deleteIssue) {
-        await deleteIssue(issue.id);
+        await deleteIssue(issueId);
       }
       onClose();
     } catch (err) {
@@ -271,23 +272,26 @@ function IssueDetails({
   const handleCopyLink = () => {
     const slug = currentWorkspace?.slug;
     const path = slug
-      ? `/${slug}/issues/${issue.identifier || issue.id}`
-      : `/issues/${issue.identifier || issue.id}`;
+      ? `/${slug}/issues/${issue.identifier || issueId}`
+      : `/issues/${issue.identifier || issueId}`;
     const url = `${window.location.origin}${path}`;
     if (window.navigator?.clipboard?.writeText) {
-      window.navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
+      Promise.resolve(window.navigator.clipboard.writeText(url))
+        .then(() => {
+          setCopiedLink(true);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
+        })
+        .catch(() => {});
     }
   };
 
   const handlePushToGithub = async () => {
-    if (!issue?.id || !pushRepo) return;
+    if (!issueId || !pushRepo) return;
     setGhBusy(true);
     setGhError(null);
     try {
-      const res = await api.post(`/issues/${issue.id}/links/github`, {
+      const res = await api.post(`/issues/${issueId}/links/github`, {
         repoFullName: pushRepo,
       });
       const link = res?.link || res?.data?.link || res;
@@ -305,11 +309,11 @@ function IssueDetails({
   };
 
   const handleRetryGithubSync = async () => {
-    if (!issue?.id) return;
+    if (!issueId) return;
     setGhBusy(true);
     setGhError(null);
     try {
-      const res = await api.post(`/issues/${issue.id}/links/github/retry`);
+      const res = await api.post(`/issues/${issueId}/links/github/retry`);
       const link = res?.link || res?.data?.link || res;
       if (link) {
         setGhLinks((prev) =>
@@ -499,7 +503,7 @@ function IssueDetails({
 
             {/* Activity & Comments Timeline */}
             <div className="pt-6 border-t border-border">
-              <IssueActivityTimeline issueId={issue.id} />
+              <IssueActivityTimeline issueId={issueId} />
             </div>
           </div>
         </div>

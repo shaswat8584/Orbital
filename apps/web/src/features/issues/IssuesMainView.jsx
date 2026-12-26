@@ -228,7 +228,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
       <div role="alert" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
         <span>{teamsError ? 'Could not load teams. Check your connection.' : 'Team not found in this workspace.'}</span>
         <button type="button"
-          onClick={() => teamsError ? fetchTeams({ forceRefresh: true }) : navigate(`/${workspaceSlug || currentWorkspace.slug}/issues`)}
+          onClick={() => teamsError ? fetchTeams({ forceRefresh: true }) : navigate(`/${workspaceSlug || currentWorkspace?.slug}/issues`)}
           className="h-8 rounded-md border border-border px-3 transition-colors duration-150 ease-out hover:bg-surface-hover">
           {teamsError ? 'Retry' : 'View all issues'}
         </button>
@@ -262,9 +262,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         new RegExp(`/${issueIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
         ''
       ) || (workspaceSlug ? `/${workspaceSlug}/issues` : '/issues')
-    : workspaceSlug
-      ? `/${workspaceSlug}/issues`
-      : '/issues';
+    : location.pathname.replace(/\/$/, '') || (workspaceSlug ? `/${workspaceSlug}/issues` : '/issues');
 
   const matchesRouteIssue =
     !issueIdentifier ||
@@ -606,12 +604,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           issues={issues}
           onNavigateIssue={(nextIssue) => {
             setActiveIssue(nextIssue);
-            const slug = workspaceSlug || currentWorkspace?.slug;
-            if (slug) {
-              navigate(`/${slug}/issues/${nextIssue.identifier || nextIssue.id}`);
-            } else {
-              navigate(`/issues/${nextIssue.identifier || nextIssue.id}`);
-            }
+            navigate(`${parentListPath}/${nextIssue.identifier || nextIssue.id}`);
           }}
           onClose={() => {
             setActiveIssue(null);

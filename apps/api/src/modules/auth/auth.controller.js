@@ -17,7 +17,17 @@ export async function register(req, res, next) {
 
     const user = await authService.registerUser(parseResult.data);
 
-    // Establish session (if session middleware is used)
+    // Establish session with regeneration to prevent session fixation
+    if (req.session && req.session.regenerate) {
+      return req.session.regenerate((err) => {
+        if (err) return next(err);
+        req.session.userId = user.id;
+        res.status(201).json({
+          data: { user },
+        });
+      });
+    }
+
     if (req.session) {
       req.session.userId = user.id;
     }

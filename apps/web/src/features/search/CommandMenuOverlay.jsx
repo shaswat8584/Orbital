@@ -203,6 +203,12 @@ export function CommandMenuOverlay({
 
   const allItems = [...issueItems, ...projectItems, ...commandItems];
 
+  useEffect(() => {
+    setSelectedIndex((prev) =>
+      allItems.length === 0 ? 0 : Math.min(prev, allItems.length - 1)
+    );
+  }, [allItems.length]);
+
   // Keyboard navigation inside menu
   const handleKeyDown = (e) => {
     if (e.key === 'Escape') {

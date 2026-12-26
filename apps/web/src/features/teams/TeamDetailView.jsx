@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   Settings,
@@ -98,6 +98,14 @@ function TeamDetails() {
   const [settingsSuccess, setSettingsSuccess] = useState(false);
 
   const [error, setError] = useState(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Initialize data when team changes
   useEffect(() => {
@@ -117,12 +125,13 @@ function TeamDetails() {
         api.get(`/teams/${currentTeam.id}/members`),
         api.get(`/workspaces/${currentWorkspace.id}/members`),
       ]);
-      setMembers(teamMems || []);
-      setWorkspaceMembers(wsMems || []);
+      if (!mountedRef.current) return;
+      setMembers(Array.isArray(teamMems) ? teamMems : teamMems?.data || []);
+      setWorkspaceMembers(Array.isArray(wsMems) ? wsMems : wsMems?.data || []);
     } catch (err) {
-      setError(err.message);
+      if (mountedRef.current) setError(err.message);
     } finally {
-      setMembersLoading(false);
+      if (mountedRef.current) setMembersLoading(false);
     }
   }, [currentTeam?.id, currentWorkspace?.id]);
 

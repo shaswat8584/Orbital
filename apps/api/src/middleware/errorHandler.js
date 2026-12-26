@@ -24,6 +24,16 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  if (err.name === 'PrismaClientValidationError') {
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request parameters',
+        details: [],
+      },
+    });
+  }
+
   if (err.code === 'P2034') {
     return res.status(409).json({
       error: {
@@ -69,7 +79,10 @@ export function errorHandler(err, req, res, _next) {
   const errorResponse = {
     error: {
       code: err.code || (statusCode === 500 ? 'INTERNAL_SERVER_ERROR' : 'ERROR'),
-      message: err.message || 'An unexpected error occurred',
+      message:
+        statusCode === 500 && env.NODE_ENV === 'production'
+          ? 'An unexpected error occurred'
+          : err.message || 'An unexpected error occurred',
       details: err.details || [],
     },
   };

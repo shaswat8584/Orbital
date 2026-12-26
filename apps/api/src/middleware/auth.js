@@ -32,10 +32,18 @@ export async function requireAuth(req, res, next) {
 
     // 1b. Supabase JWT Authentication
     if (supabaseAdmin) {
+      let supabaseUser = null;
       try {
         const { data, error } = await supabaseAdmin.auth.getUser(rawKey);
         if (!error && data?.user) {
-          const supabaseUser = data.user;
+          supabaseUser = data.user;
+        }
+      } catch (err) {
+        console.warn('Supabase token verification error:', err.message);
+      }
+
+      if (supabaseUser) {
+        try {
           let user = await prisma.user.findUnique({
             where: { id: supabaseUser.id },
           });
@@ -46,21 +54,33 @@ export async function requireAuth(req, res, next) {
               supabaseUser.user_metadata?.full_name ||
               (supabaseUser.email ? supabaseUser.email.split('@')[0] : 'User');
 
-            user = await prisma.user.create({
-              data: {
-                id: supabaseUser.id,
-                email: supabaseUser.email || `${supabaseUser.id}@orbital.internal`,
-                name: fallbackName,
-                avatarUrl: supabaseUser.user_metadata?.avatar_url || null,
-              },
-            });
+            try {
+              user = await prisma.user.create({
+                data: {
+                  id: supabaseUser.id,
+                  email: supabaseUser.email || `${supabaseUser.id}@orbital.internal`,
+                  name: fallbackName,
+                  avatarUrl: supabaseUser.user_metadata?.avatar_url || null,
+                },
+              });
+            } catch (createErr) {
+              if (createErr.code === 'P2002') {
+                user = await prisma.user.findUnique({
+                  where: { id: supabaseUser.id },
+                });
+                if (!user) throw createErr;
+              } else {
+                throw createErr;
+              }
+            }
           }
 
+          req.supabaseUser = supabaseUser;
           req.user = serialize(user);
           return next();
+        } catch (err) {
+          return next(err);
         }
-      } catch (err) {
-        console.warn('Supabase token verification error:', err.message);
       }
     }
   }
@@ -292,7 +312,10 @@ export async function requireIssueAccess(req, res, next) {
 
     const issue = isUUID
       ? await prisma.issue.findFirst({ where: { id: issueId, ...workspaceScope } })
-      : await prisma.issue.findFirst({ where: { identifier: issueId.toUpperCase(), ...workspaceScope } });
+      : await prisma.issue.findFirst({
+          where: { identifier: issueId.toUpperCase(), ...workspaceScope },
+          orderBy: { createdAt: 'asc' },
+        });
 
     if (!issue) {
       return res.status(404).json({
