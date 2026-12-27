@@ -227,7 +227,8 @@ This setup uses zero-cost / low-cost production hosting with continuous delivery
    ```text
    https://<your-vercel-domain>.vercel.app/**
    ```
-5. Click **Save**. This ensures magic links, email confirmations, and OAuth providers (GitHub/Google) redirect back to your live frontend.
+5. Go to the **Email** sign-in provider and turn on **Confirm email**. Invitations are matched by email address, so an unconfirmed address must never be able to sign in.
+6. Click **Save**. This ensures magic links, email confirmations, and OAuth providers (GitHub/Google) redirect back to your live frontend.
 
 ---
 
