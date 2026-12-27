@@ -127,6 +127,49 @@ async function resolveWorkspaceFallbackCreator(workspaceId) {
   return workspace?.createdById || null;
 }
 
+async function backfillUnmappedGithubAssignments({ userId, githubUsername }) {
+  const target = `@${githubUsername}`.toLowerCase();
+  const memberships = await prisma.workspaceMembership.findMany({
+    where: { userId },
+    select: { workspaceId: true },
+  });
+  const workspaceIds = memberships.map((m) => m.workspaceId);
+  if (workspaceIds.length === 0) return 0;
+
+  const links = await prisma.issueLink.findMany({
+    where: {
+      workspaceId: { in: workspaceIds },
+      provider: 'github',
+      type: 'issue',
+      issue: { assigneeId: null },
+    },
+    select: { id: true, issueId: true, metadata: true },
+  });
+
+  const matching = links.filter(
+    (link) => String(link.metadata?.unmappedAssignee || '').toLowerCase() === target
+  );
+  if (matching.length === 0) return 0;
+
+  await prisma.$transaction(
+    matching.flatMap((link) => {
+      const nextMeta = { ...(link.metadata || {}) };
+      delete nextMeta.unmappedAssignee;
+      return [
+        prisma.issue.update({
+          where: { id: link.issueId, assigneeId: null },
+          data: { assigneeId: userId },
+        }),
+        prisma.issueLink.update({
+          where: { id: link.id },
+          data: { metadata: nextMeta },
+        }),
+      ];
+    })
+  );
+  return matching.length;
+}
+
 export async function linkGithubProfile({ userId, githubId, githubUsername, githubAvatar = null }) {
   const username = githubUsername.replace(/^@/, '').trim();
   const user = await prisma.$transaction(async (tx) => {
@@ -144,6 +187,13 @@ export async function linkGithubProfile({ userId, githubId, githubUsername, gith
       },
     });
   });
+
+  try {
+    await backfillUnmappedGithubAssignments({ userId, githubUsername: username });
+  } catch (err) {
+    console.warn('Best-effort GitHub assignee backfill skipped:', err.message);
+  }
+
   return serialize(user);
 }
 
