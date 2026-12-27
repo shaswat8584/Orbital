@@ -1,12 +1,15 @@
 import { env } from '../../../config/env.js';
 import prisma from '../../../database/prisma.js';
 import { isValidUUID, serialize } from '../../../database/utils.js';
+import { isWorkspaceAdminRole, resolveTeamAccess } from '../../../access/teamAccess.js';
 import * as githubClient from './github.client.js';
+import { belongsToAccount, findMappingKey, redactIssueLinks } from './github.visibility.js';
 import {
   canPublishToGithub,
   computeContentHash,
   formatSyncedCommentBody,
   isBotEcho,
+  isStatusLabel,
   mapGithubToOrbitalCategory,
   mapOrbitalCategoryToGithub,
   signInstallState,
@@ -36,8 +39,8 @@ function mergeSettings(base, updates) {
 }
 
 function getRepoMapping(installation, repoFullName) {
-  const mappings = installation?.repoMappings || {};
-  return mappings[repoFullName] || null;
+  const key = findMappingKey(installation, repoFullName);
+  return key ? installation.repoMappings[key] : null;
 }
 
 function findStatusForCategory(statuses = [], category = 'unstarted') {
@@ -66,6 +69,13 @@ async function resolveUserByGithubLogin(login, workspaceId) {
     select: { id: true },
   });
   return membership ? user : null;
+}
+
+// Assigning someone outside the team would hand them an issue they cannot open.
+async function resolveAssigneeByGithubLogin(login, { workspaceId, teamId }) {
+  const user = await resolveUserByGithubLogin(login, workspaceId);
+  if (!user) return null;
+  return await resolveTeamAccess({ workspaceId, teamId, userId: user.id }) ? user : null;
 }
 
 async function validateMappedTeams({ workspaceId, defaultTeamId, repoMappings }) {
@@ -134,12 +144,6 @@ function ownedScope(workspaceId, actorId) {
   return { workspaceId, connectedById: actorId };
 }
 
-function belongsToAccount(installation, repo) {
-  const [owner, name, ...extra] = repo.split('/');
-  return Boolean(name && name !== '.' && name !== '..' && !extra.length &&
-    /^[a-z0-9_.-]+$/i.test(name) && owner.toLowerCase() === installation.accountLogin.toLowerCase());
-}
-
 // Legacy mappings could reference a different account. Never disclose those entries.
 function serializeConnection(row) {
   const data = serialize(row);
@@ -155,7 +159,7 @@ async function isWorkspaceAdmin(workspaceId, userId, db = prisma) {
     where: { workspaceId_userId: { workspaceId, userId } },
     select: { role: true },
   });
-  return membership?.role === 'owner' || membership?.role === 'admin';
+  return isWorkspaceAdminRole(membership?.role);
 }
 
 async function getWorkspaceInstallations(workspaceId, actorId) {
@@ -181,37 +185,40 @@ async function findSyncInstallation(workspaceId, repoFullName) {
   return row && await isWorkspaceAdmin(workspaceId, row.connectedById) ? row : null;
 }
 
-export async function getWorkspaceGithubIntegration(workspaceId, actorId) {
-  if (!await isWorkspaceAdmin(workspaceId, actorId)) {
-    const allRows = await prisma.githubInstallation.findMany({ where: { workspaceId } });
-    const mergedRepoMappings = {};
-    let publishDefault = DEFAULT_SETTINGS.publishDefault;
-    for (const row of allRows) {
-      const rowSettings = mergeSettings(row.settings);
-      if (rowSettings.publishPermission !== 'all_members') continue;
-      if (!await isWorkspaceAdmin(workspaceId, row.connectedById)) continue;
-      const safe = serializeConnection(row);
-      Object.assign(mergedRepoMappings, safe.repoMappings);
-      if (rowSettings.publishDefault === 'opt_out') publishDefault = 'opt_out';
-    }
-    if (Object.keys(mergedRepoMappings).length === 0) {
-      return { integration: null, integrations: [] };
-    }
-    return {
-      integration: {
-        repoMappings: mergedRepoMappings,
-        settings: { publishPermission: 'all_members', publishDefault },
-      },
-      integrations: [],
-    };
+// Mappings that an active connector shares with every member. Contains no connection details.
+async function getSharedIntegration(workspaceId) {
+  const allRows = await prisma.githubInstallation.findMany({ where: { workspaceId } });
+  const mergedRepoMappings = {};
+  let publishDefault = DEFAULT_SETTINGS.publishDefault;
+  for (const row of allRows) {
+    const rowSettings = mergeSettings(row.settings);
+    if (rowSettings.publishPermission !== 'all_members') continue;
+    if (!await isWorkspaceAdmin(workspaceId, row.connectedById)) continue;
+    const safe = serializeConnection(row);
+    Object.assign(mergedRepoMappings, safe.repoMappings);
+    if (rowSettings.publishDefault === 'opt_out') publishDefault = 'opt_out';
   }
-  const installations = await getWorkspaceInstallations(workspaceId, actorId);
-  if (installations.length === 0) {
+  if (Object.keys(mergedRepoMappings).length === 0) {
     return { integration: null, integrations: [] };
   }
+  return {
+    integration: {
+      repoMappings: mergedRepoMappings,
+      settings: { publishPermission: 'all_members', publishDefault },
+    },
+    integrations: [],
+  };
+}
+
+export async function getWorkspaceGithubIntegration(workspaceId, actorId) {
+  const shared = await getSharedIntegration(workspaceId);
+  const installations = await isWorkspaceAdmin(workspaceId, actorId)
+    ? await getWorkspaceInstallations(workspaceId, actorId)
+    : [];
+  if (installations.length === 0) return shared;
 
   const serializedList = installations.map(serializeConnection);
-  const mergedRepoMappings = {};
+  const mergedRepoMappings = { ...shared.integration?.repoMappings };
   for (const inst of serializedList) {
     if (inst.repoMappings && typeof inst.repoMappings === 'object') {
       Object.assign(mergedRepoMappings, inst.repoMappings);
@@ -369,7 +376,7 @@ export async function disconnectWorkspaceGithub(workspaceId, installationId, act
   return { success: true };
 }
 
-export async function listIssueLinks({ issueId, workspaceId }) {
+export async function listIssueLinks({ issueId, workspaceId, userId }) {
   const isUUID = isValidUUID(issueId);
   const issue = await prisma.issue.findFirst({
     where: isUUID
@@ -388,34 +395,55 @@ export async function listIssueLinks({ issueId, workspaceId }) {
     where: { issueId: issue.id, workspaceId },
     orderBy: { createdAt: 'desc' },
   });
-  return links.map(serialize);
+  return (await redactIssueLinks({ workspaceId, userId, links })).map(serialize);
 }
 
 export async function pushIssueToGithub({
   issueId,
   workspaceId,
-  repoFullName,
+  repoFullName: requestedRepo,
   actorId,
   actorRole = 'member',
 }) {
-  const installation = actorRole === 'member'
-    ? await findSyncInstallation(workspaceId, repoFullName)
-    : await findInstallationForRepo(workspaceId, repoFullName, actorId);
+  // Admins publish through their own connection first, then through one shared with all members.
+  const own = actorRole === 'member'
+    ? null
+    : await findInstallationForRepo(workspaceId, requestedRepo, actorId);
+  const installation = own || await findSyncInstallation(workspaceId, requestedRepo);
   if (!installation) {
     const error = new Error(
-      `No connected GitHub installation matches repository '${repoFullName}'`
+      `No connected GitHub installation matches repository '${requestedRepo}'`
     );
     error.statusCode = 404;
     error.code = 'GITHUB_NOT_CONNECTED';
     throw error;
   }
 
-  if ((actorRole === 'member' && (!installation.connectedById || !getRepoMapping(installation, repoFullName))) ||
+  if (!own && installation.settings?.publishPermission !== 'all_members') {
+    // Do not confirm to other admins that a private connection exists.
+    if (actorRole !== 'member') {
+      throw Object.assign(
+        new Error(`No connected GitHub installation matches repository '${requestedRepo}'`),
+        { statusCode: 404, code: 'GITHUB_NOT_CONNECTED' }
+      );
+    }
+  }
+
+  const repoFullName = findMappingKey(installation, requestedRepo) || requestedRepo;
+  if ((!own && (!installation.connectedById || !getRepoMapping(installation, repoFullName))) ||
       !canPublishToGithub(actorRole, installation.settings)) {
     const error = new Error('You do not have permission to publish issues to GitHub');
     error.statusCode = 403;
     error.code = 'FORBIDDEN';
     throw error;
+  }
+
+  const syncMode = getRepoMapping(installation, repoFullName)?.syncMode;
+  if (syncMode && syncMode !== 'two_way') {
+    throw Object.assign(
+      new Error('This repository is not set to two-way sync. Change its sync mode in GitHub settings.'),
+      { statusCode: 409, code: 'GITHUB_SYNC_DISABLED' }
+    );
   }
 
   const isUUID = isValidUUID(issueId);
@@ -512,7 +540,7 @@ export async function pushIssueToGithub({
             OR: [{ issueId: issue.id, repoFullName }, { externalId: data.externalId }],
           },
         });
-        if (!raced) throw createErr;
+        if (!raced || raced.issueId !== issue.id) throw createErr;
         existingLink = await prisma.issueLink.update({ where: { id: raced.id }, data });
       }
     }
@@ -792,7 +820,9 @@ async function importSingleGithubIssue({ installation, repoFullName, teamId, ghI
 
   const firstAssigneeLogin = ghIssue.assignee?.login || ghIssue.assignees?.[0]?.login || null;
   const mappedAssignee = firstAssigneeLogin
-    ? await resolveUserByGithubLogin(firstAssigneeLogin, installation.workspaceId)
+    ? await resolveAssigneeByGithubLogin(firstAssigneeLogin, {
+        workspaceId: installation.workspaceId, teamId: team.id,
+      })
     : null;
 
   const contentHash = computeContentHash({
@@ -1083,14 +1113,20 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
         return { handled: false, reason: 'duplicate_content', externalId };
       }
 
-      const statusObj = findStatusForCategory(
-        existingLink.issue.team?.statuses || [],
-        targetCategory
-      );
+      // Titles, bodies and assignees say nothing about workflow. Only a state change or a managed
+      // status label may move the issue, and never between statuses of the same category.
+      const changesStatus = ['closed', 'reopened'].includes(payload.action) ||
+        (['labeled', 'unlabeled'].includes(payload.action) && isStatusLabel(payload.label));
+      const moves = changesStatus && targetCategory !== existingLink.issue.statusCategory;
+      const statusObj = moves
+        ? findStatusForCategory(existingLink.issue.team?.statuses || [], targetCategory)
+        : null;
 
       const firstAssigneeLogin = ghIssue.assignee?.login || ghIssue.assignees?.[0]?.login || null;
       const mappedAssignee = firstAssigneeLogin
-        ? await resolveUserByGithubLogin(firstAssigneeLogin, installation.workspaceId)
+        ? await resolveAssigneeByGithubLogin(firstAssigneeLogin, {
+            workspaceId: installation.workspaceId, teamId: existingLink.issue.teamId,
+          })
         : null;
 
       const updatedMetadata = { ...(existingLink.metadata || {}) };
@@ -1104,13 +1140,14 @@ async function handleWebhookForInstallation({ installation, event, payload, repo
       const issueUpdate = {
         title: (ghIssue.title || existingLink.issue.title).slice(0, 250),
         description,
-        statusCategory: statusObj?.category || targetCategory,
-        statusName: statusObj?.name || existingLink.issue.statusName,
-        statusId: statusObj?.id || existingLink.issue.statusId,
-        completedAt:
-          targetCategory === 'completed'
-            ? parseGhDate(ghIssue.closed_at) || existingLink.issue.completedAt || new Date()
+        ...(statusObj && {
+          statusCategory: statusObj.category,
+          statusName: statusObj.name,
+          statusId: statusObj.id,
+          completedAt: statusObj.category === 'completed'
+            ? parseGhDate(ghIssue.closed_at) || new Date()
             : null,
+        }),
       };
       if (payload.action === 'assigned' || payload.action === 'unassigned') {
         issueUpdate.assigneeId = mappedAssignee?.id || null;

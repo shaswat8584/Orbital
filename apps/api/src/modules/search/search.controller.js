@@ -8,6 +8,7 @@ export async function searchWorkspace(req, res, next) {
 
     const results = await searchService.performWorkspaceSearch({
       workspaceId,
+      userId: req.user._id,
       query: q,
       type,
       limit,

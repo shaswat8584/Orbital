@@ -1,6 +1,12 @@
 import prisma from '../../database/prisma.js';
 import { runTransaction } from '../../database/transaction.js';
 import { serialize } from '../../database/utils.js';
+import {
+  assertAssignable,
+  assertTeamAccess,
+  getVisibleTeamIds,
+  optionalTeamWhere,
+} from '../../access/teamAccess.js';
 
 export async function calculateProjectStats(projectId) {
   const grouped = await prisma.issue.groupBy({
@@ -51,23 +57,13 @@ export async function createProject({ workspaceId, data, createdBy }) {
       error.code = 'INVALID_TEAM';
       throw error;
     }
+    await assertTeamAccess({ workspaceId, teamId: team.id, userId: createdBy });
   }
 
   if (data.ownerId) {
-    const membership = await prisma.workspaceMembership.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId,
-          userId: data.ownerId,
-        },
-      },
+    await assertAssignable({
+      workspaceId, teamId: data.teamId, userId: data.ownerId, code: 'INVALID_OWNER', subject: 'Owner',
     });
-    if (!membership) {
-      const error = new Error('Owner must be an active member of this workspace');
-      error.statusCode = 400;
-      error.code = 'INVALID_OWNER';
-      throw error;
-    }
   }
 
   const existing = await prisma.project.findFirst({
@@ -137,8 +133,9 @@ export async function getProject(projectId, workspaceId) {
   };
 }
 
-export async function listProjects({ workspaceId, query = {} }) {
+export async function listProjects({ workspaceId, userId, query = {} }) {
   const where = { workspaceId };
+  where.AND = [optionalTeamWhere(await getVisibleTeamIds({ workspaceId, userId }))];
 
   if (query.teamId) {
     where.teamId = query.teamId;
@@ -238,16 +235,16 @@ export async function listProjects({ workspaceId, query = {} }) {
   };
 }
 
-export async function updateProject({ projectId, workspaceId, updates }) {
+export async function updateProject({ projectId, workspaceId, updates, actorId }) {
   const updated = await runTransaction(
-    (tx) => updateProjectRecord(tx, projectId, workspaceId, updates),
+    (tx) => updateProjectRecord(tx, projectId, workspaceId, updates, actorId),
     { isolationLevel: 'Serializable' }
   );
   const stats = await calculateProjectStats(updated.id);
   return { ...formatProject(updated), stats };
 }
 
-async function updateProjectRecord(tx, projectId, workspaceId, updates) {
+async function updateProjectRecord(tx, projectId, workspaceId, updates, actorId) {
   const project = await tx.project.findFirst({
     where: { id: projectId, workspaceId },
   });
@@ -271,6 +268,7 @@ async function updateProjectRecord(tx, projectId, workspaceId, updates) {
       error.code = 'INVALID_TEAM';
       throw error;
     }
+    await assertTeamAccess({ workspaceId, teamId: team.id, userId: actorId }, tx);
     const incompatibleIssue = await tx.issue.findFirst({
       where: { projectId, teamId: { not: updates.teamId } },
       select: { id: true },
@@ -311,20 +309,13 @@ async function updateProjectRecord(tx, projectId, workspaceId, updates) {
     if (updates.ownerId === null) {
       data.ownerId = null;
     } else {
-      const membership = await tx.workspaceMembership.findUnique({
-        where: {
-          workspaceId_userId: {
-            workspaceId,
-            userId: updates.ownerId,
-          },
-        },
-      });
-      if (!membership) {
-        const error = new Error('Owner must be an active member of this workspace');
-        error.statusCode = 400;
-        error.code = 'INVALID_OWNER';
-        throw error;
-      }
+      await assertAssignable({
+        workspaceId,
+        teamId: data.teamId || project.teamId,
+        userId: updates.ownerId,
+        code: 'INVALID_OWNER',
+        subject: 'Owner',
+      }, tx);
       data.ownerId = updates.ownerId;
     }
   }

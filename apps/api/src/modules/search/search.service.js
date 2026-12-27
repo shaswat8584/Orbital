@@ -1,8 +1,10 @@
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
+import { getVisibleTeamIds, optionalTeamWhere, teamWhere } from '../../access/teamAccess.js';
 
-export async function performWorkspaceSearch({ workspaceId, query, type = 'all', limit = 20 }) {
+export async function performWorkspaceSearch({ workspaceId, userId, query, type = 'all', limit = 20 }) {
   const searchTerm = query.trim();
+  const teamIds = await getVisibleTeamIds({ workspaceId, userId });
   const results = { issues: [], projects: [] };
 
   const shouldSearchIssues = type === 'all' || type === 'issues';
@@ -13,6 +15,7 @@ export async function performWorkspaceSearch({ workspaceId, query, type = 'all',
       ? prisma.issue.findMany({
           where: {
             workspaceId,
+            AND: [teamWhere(teamIds)],
             OR: [
               { identifier: { contains: searchTerm, mode: 'insensitive' } },
               { title: { contains: searchTerm, mode: 'insensitive' } },
@@ -33,6 +36,7 @@ export async function performWorkspaceSearch({ workspaceId, query, type = 'all',
       ? prisma.project.findMany({
           where: {
             workspaceId,
+            AND: [optionalTeamWhere(teamIds)],
             OR: [
               { name: { contains: searchTerm, mode: 'insensitive' } },
               { description: { contains: searchTerm, mode: 'insensitive' } },

@@ -79,7 +79,7 @@ export async function updateSavedView({ viewId, workspaceId, userId, userRole, u
   }
 
   const isOwner = view.userId === userId;
-  const isAdmin = userRole === 'owner' || userRole === 'admin';
+  const isAdmin = view.visibility === 'workspace' && ['owner', 'admin'].includes(userRole);
   if (!isOwner && !isAdmin) {
     const error = new Error('Only the view owner or workspace admin can update this view');
     error.statusCode = 403;
@@ -136,7 +136,7 @@ export async function deleteSavedView({ viewId, workspaceId, userId, userRole })
   }
 
   const isOwner = view.userId === userId;
-  const isAdmin = userRole === 'owner' || userRole === 'admin';
+  const isAdmin = view.visibility === 'workspace' && ['owner', 'admin'].includes(userRole);
   if (!isOwner && !isAdmin) {
     const error = new Error('Only the view owner or workspace admin can delete this view');
     error.statusCode = 403;

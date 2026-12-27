@@ -73,6 +73,19 @@ const sessionConfig = {
 // shortcut: uses in-memory session store until a Postgres store is added; prefer Supabase JWT bearer auth for multi-instance deploys
 app.use(session(sessionConfig));
 
+// Production cookies are SameSite=None, so browsers attach them to cross-site form posts.
+// Browsers always send Origin on those requests. Servers (GitHub, MCP clients) do not send one.
+app.use((req, res, next) => {
+  const { origin } = req.headers;
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !origin || req.headers.authorization) {
+    return next();
+  }
+  if (origin === new URL(env.WEB_ORIGIN).origin) return next();
+  res.status(403).json({
+    error: { code: 'ORIGIN_NOT_ALLOWED', message: 'This request came from another site.', details: [] },
+  });
+});
+
 // Request logging in non-test environments
 if (env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));

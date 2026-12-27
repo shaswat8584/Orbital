@@ -179,10 +179,21 @@ export async function deleteComment({ commentId, workspaceId, userId, userRole }
     throw error;
   }
 
-  await prisma.comment.update({
-    where: { id: commentId },
-    data: { deletedAt: new Date() },
-  });
+  await prisma.$transaction([
+    prisma.comment.update({
+      where: { id: commentId },
+      data: { deletedAt: new Date() },
+    }),
+    // The activity entry stored a preview of the text. Remove it with the comment.
+    prisma.activity.updateMany({
+      where: {
+        issueId: comment.issueId,
+        type: 'comment.created',
+        metadata: { path: ['commentId'], equals: commentId },
+      },
+      data: { metadata: { commentId } },
+    }),
+  ]);
 
   return { success: true };
 }

@@ -37,6 +37,7 @@ export async function listLabelsHandler(req, res, next) {
     }
     const labels = await listLabels({
       workspaceId: req.workspace._id,
+      userId: req.user._id,
       teamId: teamId || null,
     });
     return res.status(200).json({ data: labels });

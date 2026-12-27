@@ -1,3 +1,4 @@
+import { assertCanDelete } from '../../access/teamAccess.js';
 import * as projectService from './project.service.js';
 import * as issueService from '../issues/issue.service.js';
 import {
@@ -31,6 +32,7 @@ export async function listProjects(req, res, next) {
     const validatedQuery = listProjectsQuerySchema.parse(req.query);
     const result = await projectService.listProjects({
       workspaceId,
+      userId: req.user._id,
       query: validatedQuery,
     });
     res.status(200).json({
@@ -86,6 +88,9 @@ export async function deleteProject(req, res, next) {
   try {
     const { projectId } = req.params;
     const workspaceId = req.workspace._id;
+    assertCanDelete({
+      access: req, userId: req.user._id, creatorId: req.project.createdById, resource: 'project',
+    });
     await projectService.deleteProject(projectId, workspaceId);
     res.status(200).json({
       status: 'success',
@@ -107,10 +112,12 @@ export async function getProjectIssues(req, res, next) {
     }
 
     const validatedQuery = listIssuesQuerySchema.parse(req.query);
-    const { page, limit, sort, ...filters } = validatedQuery;
+    const { page, limit, sort, teamId, ...filters } = validatedQuery;
 
     const result = await issueService.listIssues({
       workspaceId,
+      userId: req.user._id,
+      teamId,
       filters: { ...filters, projectId },
       pagination: { page, limit },
       sort,

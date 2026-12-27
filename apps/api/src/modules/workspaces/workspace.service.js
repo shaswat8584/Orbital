@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
-import { generateDefaultTeamKey } from '../teams/team.service.js';
+import { generateDefaultTeamKey, releaseOpenWork } from '../teams/team.service.js';
+import { getVisibleTeamIds } from '../../access/teamAccess.js';
 import { RESERVED_SLUGS } from './workspace.validation.js';
 
 function slugify(text) {
@@ -163,7 +164,16 @@ export async function updateWorkspace(workspaceId, { name, slug }) {
   return serialize(updated);
 }
 
-export async function listWorkspaceMembers(workspaceId, callerRole = null) {
+export async function listWorkspaceMembers(workspaceId, callerRole = null, viewerId = null) {
+  // Callers learn who belongs to the teams they can see, and nothing about other teams.
+  const visibleTeamIds = viewerId ? await getVisibleTeamIds({ workspaceId, userId: viewerId }) : [];
+  const teamRows = await prisma.teamMembership.findMany({
+    where: {
+      team: { workspaceId },
+      ...(visibleTeamIds && { teamId: { in: visibleTeamIds } }),
+    },
+    select: { teamId: true, userId: true },
+  });
   const memberships = await prisma.workspaceMembership.findMany({
     where: { workspaceId },
     include: {
@@ -185,6 +195,7 @@ export async function listWorkspaceMembers(workspaceId, callerRole = null) {
     role: m.role,
     status: 'active',
     user: serialize(m.user),
+    teamIds: teamRows.filter((row) => row.userId === m.userId).map((row) => row.teamId),
     createdAt: m.createdAt,
   }));
 
@@ -380,25 +391,17 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
       },
     });
 
-    // Auto-enroll into workspace teams as member.
-    const teams = await tx.team.findMany({
+    // Join the default (first) team only. Access to any other team is granted by its lead or an admin.
+    const defaultTeam = await tx.team.findFirst({
       where: { workspaceId: invitation.workspaceId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
     });
-
-    for (const team of teams) {
+    if (defaultTeam) {
       await tx.teamMembership.upsert({
-        where: {
-          teamId_userId: {
-            teamId: team.id,
-            userId,
-          },
-        },
+        where: { teamId_userId: { teamId: defaultTeam.id, userId } },
         update: {},
-        create: {
-          teamId: team.id,
-          userId,
-          role: 'member',
-        },
+        create: { teamId: defaultTeam.id, userId, role: 'member' },
       });
     }
 
@@ -575,7 +578,17 @@ export async function updateMemberRole({ workspaceId, membershipId, role, actorR
       data: { role },
       include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
     });
-    if (role === 'member') await releaseGithubConnections(tx, workspaceId, membership.userId);
+    if (role === 'member') {
+      await releaseGithubConnections(tx, workspaceId, membership.userId);
+      // Former admins keep only the teams they actually belong to.
+      const lostTeams = await tx.team.findMany({
+        where: { workspaceId, memberships: { none: { userId: membership.userId } } },
+        select: { id: true },
+      });
+      await releaseOpenWork(tx, {
+        workspaceId, userId: membership.userId, teamIds: lostTeams.map((team) => team.id),
+      });
+    }
     return result;
   });
 
@@ -634,6 +647,7 @@ export async function removeMemberFromWorkspace({ workspaceId, membershipId, act
     await tx.workspaceMembership.delete({
       where: { id: membership.id },
     });
+    await releaseOpenWork(tx, { workspaceId, userId: membership.userId, teamIds });
   }, { maxWait: 15000, timeout: 30000 });
 
   return { success: true };

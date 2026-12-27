@@ -6,6 +6,7 @@ import {
   pushIssueToGithubSchema,
   updateGithubConfigSchema,
 } from './github.validation.js';
+import { redactIssueLinks } from './github.visibility.js';
 import * as githubService from './github.service.js';
 import { verifyGithubSignature } from './github.utils.js';
 
@@ -143,11 +144,19 @@ export async function listIssueLinks(req, res, next) {
     const links = await githubService.listIssueLinks({
       issueId: req.params.issueId,
       workspaceId: req.membership.workspaceId,
+      userId: req.user.id,
     });
     res.json({ data: { links } });
   } catch (err) {
     next(err);
   }
+}
+
+async function visibleLink(req, link) {
+  const [visible] = await redactIssueLinks({
+    workspaceId: req.membership.workspaceId, userId: req.user.id, links: [link],
+  });
+  return visible;
 }
 
 export async function pushIssueLink(req, res, next) {
@@ -170,7 +179,7 @@ export async function pushIssueLink(req, res, next) {
       actorId: req.user.id,
       actorRole: req.membership.role,
     });
-    res.status(201).json({ data: { link } });
+    res.status(201).json({ data: { link: await visibleLink(req, link) } });
   } catch (err) {
     next(err);
   }
@@ -184,7 +193,7 @@ export async function retryIssueLink(req, res, next) {
       actorId: req.user.id,
       actorRole: req.membership.role,
     });
-    res.json({ data: { link } });
+    res.json({ data: { link: await visibleLink(req, link) } });
   } catch (err) {
     next(err);
   }

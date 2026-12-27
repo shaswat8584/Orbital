@@ -8,7 +8,7 @@ import * as teamService from './team.service.js';
 
 export async function listTeams(req, res, next) {
   try {
-    const teams = await teamService.listWorkspaceTeams(req.params.workspaceId);
+    const teams = await teamService.listWorkspaceTeams(req.params.workspaceId, req.user._id);
     res.json({
       data: teams,
     });

@@ -61,6 +61,10 @@ export function mapGithubToOrbitalCategory(state, stateReason = null, labels = [
   return 'unstarted';
 }
 
+export function isStatusLabel(label) {
+  return String(label?.name || '').toLowerCase().startsWith('status:');
+}
+
 export function isBotEcho(sender, appSlug = process.env.GITHUB_APP_SLUG || '', payload = null) {
   const slug = String(appSlug || '').trim().toLowerCase();
 
@@ -78,8 +82,7 @@ export function isBotEcho(sender, appSlug = process.env.GITHUB_APP_SLUG || '', p
     if (slug && appFromPayload === slug) return true;
     const commentApp = String(payload.comment?.performed_via_github_app?.slug || '').trim().toLowerCase();
     if (slug && commentApp === slug) return true;
-    const issueApp = String(payload.issue?.performed_via_github_app?.slug || '').trim().toLowerCase();
-    if (slug && issueApp === slug) return true;
+    // payload.issue.performed_via_github_app names who created the issue, not who sent this event.
     if (
       typeof payload.comment?.body === 'string' &&
       /^\*\*.+\*\* \(via Orbital\):(?:\r?\n){2}/.test(payload.comment.body)

@@ -3,6 +3,7 @@ import {
   updateIssueSchema,
   listIssuesQuerySchema,
 } from './issue.validation.js';
+import { assertCanDelete } from '../../access/teamAccess.js';
 import * as issueService from './issue.service.js';
 
 export async function createIssue(req, res, next) {
@@ -36,7 +37,7 @@ export async function createIssue(req, res, next) {
 
 export async function getIssue(req, res, next) {
   try {
-    const issue = await issueService.getIssueById(req.params.issueId, req.membership.workspaceId);
+    const issue = await issueService.getIssueById(req.issue.id, req.issue.workspaceId, req.user._id);
     res.json({
       data: { issue },
     });
@@ -59,8 +60,8 @@ export async function updateIssue(req, res, next) {
     }
 
     const issue = await issueService.updateIssue(
-      req.params.issueId,
-      req.membership.workspaceId,
+      req.issue.id,
+      req.issue.workspaceId,
       parseResult.data,
       req.user?._id
     );
@@ -75,7 +76,10 @@ export async function updateIssue(req, res, next) {
 
 export async function deleteIssue(req, res, next) {
   try {
-    await issueService.deleteIssue(req.params.issueId, req.membership.workspaceId);
+    assertCanDelete({
+      access: req, userId: req.user._id, creatorId: req.issue.creatorId, resource: 'issue',
+    });
+    await issueService.deleteIssue(req.issue.id, req.issue.workspaceId);
     res.json({
       data: { message: 'Issue deleted successfully' },
     });
@@ -101,6 +105,7 @@ export async function listTeamIssues(req, res, next) {
 
     const result = await issueService.listIssues({
       workspaceId: req.team.workspaceId,
+      userId: req.user._id,
       teamId: req.team._id,
       filters,
       pagination: { page, limit },
@@ -126,10 +131,12 @@ export async function listWorkspaceIssues(req, res, next) {
       });
     }
 
-    const { page, limit, sort, ...filters } = queryResult.data;
+    const { page, limit, sort, teamId, ...filters } = queryResult.data;
 
     const result = await issueService.listIssues({
       workspaceId: req.params.workspaceId,
+      userId: req.user._id,
+      teamId,
       filters,
       pagination: { page, limit },
       sort,

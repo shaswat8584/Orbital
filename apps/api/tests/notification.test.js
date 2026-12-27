@@ -58,6 +58,9 @@ describe('Notification Pipeline & Inbox State', () => {
       .post(`/api/v1/workspaces/${workspace.id}/teams`)
       .send({ name: 'Platform Core', key: 'PLAT' });
     team = teamRes.body.data.team;
+    await prisma.teamMembership.createMany({
+      data: [{ teamId: team.id, userId: userB.id }],
+    });
   });
 
   afterAll(async () => {

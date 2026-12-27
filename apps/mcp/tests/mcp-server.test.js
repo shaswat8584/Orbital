@@ -16,6 +16,20 @@ describe('Orbital MCP Server & Tools', () => {
     expect(client.apiKey).toBe('orb_test_123');
   });
 
+  it('returns the saved record itself after creating or updating', async () => {
+    const reply = (data) => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data })));
+    const client = new OrbitalClient({ apiKey: 'orb_test_123' });
+    try {
+      reply({ issue: { identifier: 'ENG-1' } });
+      expect((await client.updateIssue('i', {})).identifier).toBe('ENG-1');
+      reply({ project: { name: 'Orbit' } });
+      expect((await client.createProject('w', {})).name).toBe('Orbit');
+      expect((await client.updateProject('p', {})).name).toBe('Orbit');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('registers all core Orbital tools and prompts on McpServer', () => {
     const mockClient = {
       listWorkspaces: vi.fn(),
