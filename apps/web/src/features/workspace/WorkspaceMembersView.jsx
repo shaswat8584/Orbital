@@ -95,7 +95,8 @@ function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
   }, [currentWorkspace?.id, wsLoading, fetchWorkspaceMembers]);
 
   useEffect(() => {
-    fetchMembers();
+    // People join and change roles outside this tab.
+    fetchMembers({ forceRefresh: true });
   }, [fetchMembers]);
 
   const handleRoleChange = async (membershipId, newRole) => {

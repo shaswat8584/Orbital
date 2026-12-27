@@ -2,7 +2,9 @@ import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tag, Plus, Edit2, Trash2, X, Check, Loader2, Search } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
+import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
+import { canManageTeam, isWorkspaceAdmin } from '../../lib/access.js';
 import { LabelBadge } from './LabelBadge.jsx';
 
 const PRESET_COLORS = [
@@ -18,6 +20,10 @@ const PRESET_COLORS = [
 
 export function LabelManagerModal({ isOpen, onClose }) {
   const { currentWorkspace, fetchWorkspaceLabels } = useWorkspace() || {};
+  const { teams = [] } = useTeam() || {};
+  const canManageLabel = (label) => label.teamId
+    ? canManageTeam(currentWorkspace, teams.find((team) => team.id === label.teamId))
+    : isWorkspaceAdmin(currentWorkspace);
   const [labels, setLabels] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -282,7 +288,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 text-text-muted">
+                  {canManageLabel(lbl) && <div className="flex items-center gap-1 text-text-muted">
                     <button
                       type="button"
                       onClick={() => {
@@ -303,7 +309,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               );
             })

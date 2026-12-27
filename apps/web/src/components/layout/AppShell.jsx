@@ -39,7 +39,7 @@ export function AppShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, updateProfile } = useAuth();
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { teams, currentTeam, selectTeam } = useTeam();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -91,7 +91,9 @@ export function AppShell({
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
     applyTheme(nextTheme);
-    localStorage.setItem('orbital-theme', nextTheme);
+    // The saved preference is applied again on every sign-in check, so store the choice there.
+    updateProfile?.({ preferences: { theme: nextTheme } })
+      ?.catch((err) => console.error('Failed to save theme:', err));
   };
 
   const currentActiveSection = activeSection || (() => {

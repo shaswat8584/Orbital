@@ -4,6 +4,13 @@ import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import {
+  assertAssignable,
+  assertTeamAccess,
+  getVisibleTeamIds,
+  teamWhere,
+} from '../../access/teamAccess.js';
+import { redactLinksOnIssues } from '../integrations/github/github.visibility.js';
+import {
   pushIssueToGithub,
   syncIssueDeleteToGithub,
   syncIssueUpdateToGithub,
@@ -41,6 +48,8 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     throw error;
   }
 
+  await assertTeamAccess({ workspaceId, teamId, userId: creatorId });
+
   // Determine status, statusCategory, and statusId
   let targetStatus = data.status;
   let statusCategory = 'unstarted';
@@ -71,21 +80,9 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
 
   // Validate assignee if provided
   if (data.assigneeId) {
-    const assigneeMembership = await prisma.workspaceMembership.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId,
-          userId: data.assigneeId,
-        },
-      },
+    await assertAssignable({
+      workspaceId, teamId, userId: data.assigneeId, code: 'INVALID_ASSIGNEE', subject: 'Assignee',
     });
-
-    if (!assigneeMembership) {
-      const error = new Error('Assignee must be an active member of this workspace');
-      error.statusCode = 400;
-      error.code = 'INVALID_ASSIGNEE';
-      throw error;
-    }
   }
 
   // Validate labels if provided
@@ -202,10 +199,10 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     });
   }
 
-  return formatIssueOutput(issue);
+  return presentIssue(issue, creatorId);
 }
 
-export async function getIssueById(issueId, workspaceId) {
+export async function getIssueById(issueId, workspaceId, userId) {
   const isUUID = isValidUUID(issueId);
   const where = isUUID
     ? { id: issueId, workspaceId }
@@ -237,7 +234,7 @@ export async function getIssueById(issueId, workspaceId) {
     throw error;
   }
 
-  return formatIssueOutput(issue);
+  return presentIssue(issue, userId);
 }
 
 export async function updateIssue(issueId, workspaceId, updates, actorId = null) {
@@ -247,7 +244,7 @@ export async function updateIssue(issueId, workspaceId, updates, actorId = null)
     { isolationLevel: updates.projectId ? 'Serializable' : 'RepeatableRead', maxWait: 15000, timeout: 30000 }
   );
   await syncIssueUpdateToGithub({ issue: updatedIssue });
-  return formatIssueOutput(updatedIssue);
+  return presentIssue(updatedIssue, actorId);
 }
 
 async function updateIssueRecord(tx, issueId, workspaceId, updates, actorId) {
@@ -303,20 +300,13 @@ async function updateIssueRecord(tx, issueId, workspaceId, updates, actorId) {
       if (updates.assigneeId === null) {
         data.assigneeId = null;
       } else {
-        const assigneeMembership = await tx.workspaceMembership.findUnique({
-          where: {
-            workspaceId_userId: {
-              workspaceId,
-              userId: updates.assigneeId,
-            },
-          },
-        });
-        if (!assigneeMembership) {
-          const error = new Error('Assignee must be an active member of this workspace');
-          error.statusCode = 400;
-          error.code = 'INVALID_ASSIGNEE';
-          throw error;
-        }
+        await assertAssignable({
+          workspaceId,
+          teamId: issue.teamId,
+          userId: updates.assigneeId,
+          code: 'INVALID_ASSIGNEE',
+          subject: 'Assignee',
+        }, tx);
         data.assigneeId = updates.assigneeId;
       }
 
@@ -447,12 +437,15 @@ export async function deleteIssue(issueId, workspaceId) {
 
 export async function listIssues({
   workspaceId,
+  userId,
   teamId,
   filters = {},
   pagination = {},
   sort = '-updatedAt',
 }) {
   const where = { workspaceId };
+  // AND keeps a requested team inside the caller's own teams.
+  where.AND = [teamWhere(await getVisibleTeamIds({ workspaceId, userId }))];
 
   if (teamId) {
     where.teamId = teamId;
@@ -522,7 +515,7 @@ export async function listIssues({
   ]);
 
   return {
-    data: issues.map(formatIssueOutput),
+    data: (await redactLinksOnIssues({ workspaceId, userId, issues })).map(formatIssueOutput),
     pagination: {
       total,
       page,
@@ -530,6 +523,13 @@ export async function listIssues({
       totalPages: Math.ceil(total / limit),
     },
   };
+}
+
+async function presentIssue(issue, userId) {
+  const [visible] = await redactLinksOnIssues({
+    workspaceId: issue.workspaceId, userId, issues: [issue],
+  });
+  return formatIssueOutput(visible);
 }
 
 function formatIssueOutput(issue) {

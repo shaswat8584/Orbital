@@ -70,7 +70,9 @@ async function githubFetch(url, options = {}) {
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     const err = new Error(`GitHub API error (${response.status}): ${text || response.statusText}`);
-    err.statusCode = response.status;
+    // A GitHub 401/403 is not an Orbital 401/403. Keep the original status separate.
+    err.githubStatus = response.status;
+    err.statusCode = 502;
     err.code = 'GITHUB_API_ERROR';
     throw err;
   }
@@ -124,7 +126,7 @@ export async function updateGithubIssue({ installationId, repoFullName, issueNum
       try {
         await githubFetch(`${url}/labels/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
       } catch (err) {
-        if (err?.statusCode !== 404) throw err;
+        if (err?.githubStatus !== 404) throw err;
       }
     }
   }

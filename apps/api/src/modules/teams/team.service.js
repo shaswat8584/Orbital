@@ -1,5 +1,6 @@
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
+import { accessError, getVisibleTeamIds, isWorkspaceAdminRole } from '../../access/teamAccess.js';
 
 export function generateDefaultTeamKey(workspaceName) {
   if (!workspaceName || typeof workspaceName !== 'string') return 'GEN';
@@ -37,13 +38,15 @@ export function generateDefaultTeamKey(workspaceName) {
   return 'GEN';
 }
 
-export async function listWorkspaceTeams(workspaceId) {
+export async function listWorkspaceTeams(workspaceId, userId) {
+  const teamIds = await getVisibleTeamIds({ workspaceId, userId });
   const teams = await prisma.team.findMany({
-    where: { workspaceId },
+    where: { workspaceId, ...(teamIds && { id: { in: teamIds } }) },
     include: {
       statuses: {
         orderBy: { position: 'asc' },
       },
+      memberships: { where: { userId }, select: { role: true } },
       _count: {
         select: { memberships: true },
       },
@@ -51,8 +54,9 @@ export async function listWorkspaceTeams(workspaceId) {
     orderBy: { createdAt: 'asc' },
   });
 
-  return teams.map((team) => ({
+  return teams.map(({ memberships, ...team }) => ({
     ...serialize(team),
+    userRole: memberships[0]?.role || null,
     memberCount: team._count.memberships,
   }));
 }
@@ -270,11 +274,42 @@ export async function removeTeamMember({ teamId, userId }) {
     throw error;
   }
 
-  await prisma.teamMembership.delete({
-    where: { id: membership.id },
+  await prisma.$transaction(async (tx) => {
+    const { team } = await tx.teamMembership.delete({
+      where: { id: membership.id },
+      include: { team: { select: { workspaceId: true } } },
+    });
+    await releaseOpenWork(tx, { workspaceId: team.workspaceId, userId, teamIds: [teamId] });
   });
 
   return { success: true };
+}
+
+// People who lose access to a team must not keep its open work assigned to them.
+export async function releaseOpenWork(tx, { workspaceId, userId, teamIds }) {
+  const membership = await tx.workspaceMembership.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId } },
+    select: { role: true },
+  });
+  if (isWorkspaceAdminRole(membership?.role)) return;
+  await tx.issue.updateMany({
+    where: {
+      workspaceId,
+      teamId: { in: teamIds },
+      assigneeId: userId,
+      statusCategory: { notIn: ['completed', 'canceled'] },
+    },
+    data: { assigneeId: null },
+  });
+  await tx.project.updateMany({
+    where: {
+      workspaceId,
+      teamId: { in: teamIds },
+      ownerId: userId,
+      status: { notIn: ['completed', 'canceled'] },
+    },
+    data: { ownerId: null },
+  });
 }
 
 export async function updateTeamStatuses(teamId, newStatuses) {
@@ -379,9 +414,40 @@ export async function deleteTeam(teamId) {
     throw error;
   }
 
-  await prisma.team.delete({
-    where: { id: teamId },
-  });
+  await prisma.$transaction(async (tx) => {
+    const openIssues = await tx.issue.count({
+      where: { teamId, statusCategory: { notIn: ['completed', 'canceled'] } },
+    });
+    // Projects lose their team on delete, which would make them visible to the whole workspace.
+    const projects = await tx.project.count({ where: { teamId } });
+    if (openIssues || projects) {
+      throw accessError(
+        409,
+        'TEAM_NOT_EMPTY',
+        `This team still has ${openIssues} open issues and ${projects} projects. Close, move or delete them first.`
+      );
+    }
+
+    // These columns have no foreign key, so clean them up here.
+    await tx.label.deleteMany({ where: { workspaceId: team.workspaceId, teamId } });
+    const installations = await tx.githubInstallation.findMany({
+      where: { workspaceId: team.workspaceId },
+    });
+    for (const row of installations) {
+      const mappings = Object.entries(row.repoMappings || {});
+      const kept = mappings.filter(([, mapping]) => mapping?.teamId !== teamId);
+      if (kept.length === mappings.length && row.defaultTeamId !== teamId) continue;
+      await tx.githubInstallation.update({
+        where: { id: row.id },
+        data: {
+          repoMappings: Object.fromEntries(kept),
+          ...(row.defaultTeamId === teamId && { defaultTeamId: null }),
+        },
+      });
+    }
+
+    await tx.team.delete({ where: { id: teamId } });
+  }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 30000 });
 
   return { success: true };
 }

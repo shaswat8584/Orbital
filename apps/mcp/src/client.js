@@ -22,7 +22,7 @@ export class OrbitalClient {
       response = await fetch(url, {
         ...options,
         headers,
-        signal: options.signal ?? AbortSignal.timeout(30000),
+        signal: options.signal ?? globalThis.AbortSignal.timeout(30000),
       });
     } catch (err) {
       throw new Error(
@@ -102,17 +102,19 @@ export class OrbitalClient {
   }
 
   async createProject(workspaceId, data) {
-    return this.request(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
+    const res = await this.request(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
       method: "POST",
       body: JSON.stringify(data),
     });
+    return res?.project || res;
   }
 
   async updateProject(projectId, data) {
-    return this.request(`/projects/${encodeURIComponent(projectId)}`, {
+    const res = await this.request(`/projects/${encodeURIComponent(projectId)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
+    return res?.project || res;
   }
 
   // Search
@@ -160,10 +162,11 @@ export class OrbitalClient {
   }
 
   async updateIssue(issueId, data) {
-    return this.request(`/issues/${encodeURIComponent(issueId)}`, {
+    const res = await this.request(`/issues/${encodeURIComponent(issueId)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
+    return res?.issue || res;
   }
 
   async deleteIssue(issueId) {

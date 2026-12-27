@@ -24,7 +24,8 @@ export function SettingsMainView({ initialTab }) {
       return routeTab;
     }
     // 2. Check path segments (supporting both scoped /:slug/settings/... and flat legacy /settings/...)
-    const p = location.pathname;
+    // Skip the workspace slug, which may itself contain a word such as "members".
+    const p = workspaceSlug ? location.pathname.slice(workspaceSlug.length + 1) : location.pathname;
     if (p.endsWith('/members') || p.includes('/members') || p.includes('/settings/members')) return 'members';
     if (p.endsWith('/integrations') || p.includes('/settings/integrations')) return 'integrations';
     if (p.endsWith('/api-keys') || p.includes('/api-keys') || p.includes('/settings/api-keys')) return 'api-keys';

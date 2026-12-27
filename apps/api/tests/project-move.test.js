@@ -10,13 +10,15 @@ vi.mock('../src/database/prisma.js', () => ({
 }));
 
 const project = { id: 'p1', workspaceId: 'w1', teamId: 'old', name: 'Launch' };
-const move = () => updateProject({ projectId: project.id, workspaceId: 'w1', updates: { teamId: 'new' } });
+const move = () => updateProject({ projectId: project.id, workspaceId: 'w1', actorId: 'lead', updates: { teamId: 'new' } });
 
 describe('project moves', () => {
   let tx;
   beforeEach(() => {
     tx = {
       team: { findFirst: vi.fn().mockResolvedValue({ id: 'new' }) },
+      workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ role: 'member' }) },
+      teamMembership: { findUnique: vi.fn().mockResolvedValue({ role: 'member' }) },
       issue: { findFirst: vi.fn().mockResolvedValue(null) },
       project: {
         findFirst: vi.fn().mockResolvedValueOnce(project).mockResolvedValue(null),
@@ -32,6 +34,12 @@ describe('project moves', () => {
     expect(tx.issue.findFirst).toHaveBeenCalledWith({
       where: { projectId: 'p1', teamId: { not: 'new' } }, select: { id: true },
     });
+    expect(tx.project.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects moves into a team the caller does not belong to', async () => {
+    tx.teamMembership.findUnique.mockResolvedValue(null);
+    await expect(move()).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
     expect(tx.project.update).not.toHaveBeenCalled();
   });
 

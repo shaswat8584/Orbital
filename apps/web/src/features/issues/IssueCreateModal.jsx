@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/apiClient.js";
 import { useIssues } from "./IssueContext.jsx";
+import { assignableMembers } from "../../lib/access.js";
 import { useTeam } from "../teams/TeamContext.jsx";
 import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
 import { LabelSelector } from "../labels/LabelSelector.jsx";
@@ -491,8 +492,18 @@ export function IssueCreateModal({
                 value={hasValidSelectedTeam ? selectedTeamId : ""}
                 disabled={!isTeamsReady || teams.length === 0}
                 onChange={(e) => {
-                  setSelectedTeamId(e.target.value);
+                  const nextTeamId = e.target.value;
+                  setSelectedTeamId(nextTeamId);
                   setStatus("");
+                  // Keep only what the new team can use.
+                  setSelectedLabelIds((prev) => prev.filter((label) => {
+                    const labelId = typeof label === "object" ? label.id || label._id : label;
+                    const teamId = workspaceLabels.find((l) => (l.id || l._id) === labelId)?.teamId;
+                    return !teamId || teamId === nextTeamId;
+                  }));
+                  setAssigneeId((prev) =>
+                    assignableMembers(workspaceMembers, nextTeamId)
+                      .some((m) => (m.user?.id || m.id) === prev) ? prev : "");
                 }}
                 className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent disabled:opacity-60"
               >
@@ -613,7 +624,7 @@ export function IssueCreateModal({
                 className="w-full h-8 px-3 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">Unassigned</option>
-                {workspaceMembers.map((m) => (
+                {assignableMembers(workspaceMembers, selectedTeamId).map((m) => (
                   <option
                     key={m.user?.id || m.id || m._id}
                     value={m.user?.id || m.id || m._id}

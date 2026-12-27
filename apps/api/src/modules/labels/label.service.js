@@ -1,7 +1,8 @@
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
+import { assertTeamAccess, getVisibleTeamIds, optionalTeamWhere } from '../../access/teamAccess.js';
 
-export async function createLabel({ workspaceId, _createdBy, data }) {
+export async function createLabel({ workspaceId, createdBy, data }) {
   let targetTeamId = null;
 
   if (data.teamId) {
@@ -14,6 +15,7 @@ export async function createLabel({ workspaceId, _createdBy, data }) {
       error.code = 'NOT_FOUND';
       throw error;
     }
+    await assertTeamAccess({ workspaceId, teamId: team.id, userId: createdBy });
     targetTeamId = team.id;
   }
 
@@ -45,8 +47,9 @@ export async function createLabel({ workspaceId, _createdBy, data }) {
   return serialize(label);
 }
 
-export async function listLabels({ workspaceId, teamId }) {
+export async function listLabels({ workspaceId, userId, teamId }) {
   const where = { workspaceId };
+  where.AND = [optionalTeamWhere(await getVisibleTeamIds({ workspaceId, userId }))];
 
   if (teamId) {
     where.OR = [{ teamId: null }, { teamId }];

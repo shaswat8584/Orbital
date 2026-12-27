@@ -15,7 +15,13 @@ export async function register(req, res, next) {
       });
     }
 
-    const user = await authService.registerUser(parseResult.data);
+    const { user, requiresEmailConfirmation } = await authService.registerUser(parseResult.data);
+
+    if (requiresEmailConfirmation) {
+      return res.status(201).json({
+        data: { user, requiresEmailConfirmation: true },
+      });
+    }
 
     // Establish session with regeneration to prevent session fixation
     if (req.session && req.session.regenerate) {

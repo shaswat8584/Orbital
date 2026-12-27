@@ -28,6 +28,7 @@ import {
   AvatarStack,
 } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
+import { assignableMembers, canManageTeam } from '../../lib/access.js';
 import { useTeam } from './TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { IssuesMainView } from '../issues/IssuesMainView.jsx';
@@ -74,6 +75,7 @@ function TeamDetails() {
   const navigate = useNavigate();
   const { teams, currentTeam, refreshCurrentTeam, deleteTeam } = useTeam();
   const { currentWorkspace } = useWorkspace();
+  const canManage = canManageTeam(currentWorkspace, currentTeam);
   const resolvedTeamParam = teamKey || teamId;
   const activeTab = tab === 'all' ? 'issues' : (tab || 'issues'); // 'issues' | 'overview' | 'statuses' | 'members' | 'settings'
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -219,7 +221,7 @@ function TeamDetails() {
   };
 
   // Filter out workspace members already in the team
-  const availableUsers = workspaceMembers.filter(
+  const availableUsers = assignableMembers(workspaceMembers).filter(
     (wm) => wm.user && !members.some((tm) => tm.user?.id === wm.user.id)
   );
 
@@ -392,7 +394,7 @@ function TeamDetails() {
               className="h-8 px-3 rounded-md border border-border bg-background hover:bg-surface-hover text-text-primary text-xs font-medium flex items-center gap-2 transition-colors"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Manage members</span>
+              <span>{canManage ? 'Manage members' : 'View members'}</span>
             </button>
           </div>
         </div>
@@ -404,7 +406,9 @@ function TeamDetails() {
           <div>
             <h2 className="text-sm font-medium text-text-primary">Workflow status configuration</h2>
             <p className="text-xs text-text-muted mt-0.5">
-              Customize the status names for each lifecycle phase. All 5 standard categories are preserved for issue tracking.
+              {canManage
+                ? 'Customize the status names for each lifecycle phase. All 5 standard categories are preserved for issue tracking.'
+                : 'Only a team lead or a workspace admin can change these statuses.'}
             </p>
           </div>
 
@@ -436,6 +440,7 @@ function TeamDetails() {
                       <input
                         type="text"
                         required
+                        disabled={!canManage}
                         value={status.name}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -443,7 +448,7 @@ function TeamDetails() {
                             prev.map((s, i) => (i === index ? { ...s, name: val } : s))
                           );
                         }}
-                        className="w-full max-w-xs h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                        className="w-full max-w-xs h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary disabled:opacity-60 focus:outline-none focus:border-accent"
                       />
                     </TableCell>
                   </TableRow>
@@ -451,7 +456,7 @@ function TeamDetails() {
               </TableBody>
             </Table>
 
-            <div className="pt-2">
+            {canManage && <div className="pt-2">
               <button
                 type="submit"
                 disabled={statusSaving}
@@ -466,7 +471,7 @@ function TeamDetails() {
                   <span>Save workflow statuses</span>
                 )}
               </button>
-            </div>
+            </div>}
           </form>
         </div>
       )}
@@ -475,7 +480,7 @@ function TeamDetails() {
       {activeTab === 'members' && (
         <div className="space-y-6">
           {/* Add member box */}
-          <div className="bg-surface border border-border rounded-lg p-5">
+          {canManage && <div className="bg-surface border border-border rounded-lg p-5">
             <div className="flex items-center gap-2 mb-3">
               <UserPlus className="w-4 h-4 text-accent" />
               <h2 className="text-sm font-medium text-text-primary">Add member to team</h2>
@@ -513,7 +518,7 @@ function TeamDetails() {
                 <span>Add to team</span>
               </button>
             </form>
-          </div>
+          </div>}
 
           {/* Members list */}
           <div className="space-y-3">
@@ -563,13 +568,13 @@ function TeamDetails() {
                         </Pill>
                       </TableCell>
                       <TableCell className="text-right">
-                        <button
+                        {canManage && <button
                           onClick={() => handleRemoveMember(member.user?.id)}
                           className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors inline-flex"
                           title="Remove member"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        </button>}
                       </TableCell>
                     </TableRow>
                   ))
@@ -586,7 +591,9 @@ function TeamDetails() {
           <div>
             <h2 className="text-sm font-medium text-text-primary">Team settings</h2>
             <p className="text-xs text-text-muted mt-0.5">
-              Update team title and description.
+              {canManage
+                ? 'Update team title and description.'
+                : 'Only a team lead or a workspace admin can change these settings.'}
             </p>
           </div>
 
@@ -620,9 +627,10 @@ function TeamDetails() {
               <input
                 type="text"
                 required
+                disabled={!canManage}
                 value={teamName}
                 onChange={(e) => setTeamName(e.target.value)}
-                className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary disabled:opacity-60 focus:outline-none focus:border-accent"
               />
             </div>
 
@@ -632,13 +640,14 @@ function TeamDetails() {
               </label>
               <textarea
                 rows={3}
+                disabled={!canManage}
                 value={teamDesc}
                 onChange={(e) => setTeamDesc(e.target.value)}
-                className="w-full p-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
+                className="w-full p-2.5 rounded-md bg-background border border-border text-xs text-text-primary disabled:opacity-60 focus:outline-none focus:border-accent resize-none"
               />
             </div>
 
-            <div className="pt-2">
+            {canManage && <div className="pt-2">
               <button
                 type="submit"
                 disabled={settingsSaving}
@@ -653,17 +662,17 @@ function TeamDetails() {
                   <span>Save changes</span>
                 )}
               </button>
-            </div>
+            </div>}
           </form>
 
           {/* Team Danger Zone */}
-          <div className="pt-6 mt-6 border-t border-border">
+          {canManage && <div className="pt-6 mt-6 border-t border-border">
             <div className="flex items-center gap-2 mb-2 text-danger">
               <AlertTriangle className="w-4 h-4" />
               <h3 className="text-xs font-medium">Danger zone</h3>
             </div>
             <p className="text-[11px] text-text-muted mb-3">
-              Deleting this team will remove all member assignments and team issues.
+              Close open issues and move or delete projects first. Deleting the team also removes its closed issues and labels.
             </p>
             <button
               type="button"
@@ -673,7 +682,7 @@ function TeamDetails() {
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete team</span>
             </button>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -725,6 +734,7 @@ function TeamDetails() {
                       navigate(`/${wsSlug}/issues`);
                     }
                   } catch (err) {
+                    setIsDeleteOpen(false);
                     setError(err.message || 'Failed to delete team');
                   } finally {
                     setDeleting(false);

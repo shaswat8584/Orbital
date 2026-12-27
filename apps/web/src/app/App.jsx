@@ -103,18 +103,15 @@ function MainApp() {
       const urlToken = params.get('token');
       if (urlToken) {
         window.sessionStorage.setItem('orbital_pending_invite_token', urlToken);
-        window.localStorage.setItem('orbital_pending_invite_token', urlToken);
         return urlToken;
       }
       const match = window.location.pathname.match(/^\/invite\/([a-zA-Z0-9_-]+)/);
       if (match && match[1]) {
         window.sessionStorage.setItem('orbital_pending_invite_token', match[1]);
-        window.localStorage.setItem('orbital_pending_invite_token', match[1]);
         return match[1];
       }
       return (
         window.sessionStorage.getItem('orbital_pending_invite_token') ||
-        window.localStorage.getItem('orbital_pending_invite_token') ||
         null
       );
     } catch {
@@ -132,7 +129,6 @@ function MainApp() {
     if (resolvedToken) {
       try {
         window.sessionStorage.setItem('orbital_pending_invite_token', resolvedToken);
-        window.localStorage.setItem('orbital_pending_invite_token', resolvedToken);
       } catch { /* Storage disabled. */ }
       setPendingInviteToken(resolvedToken);
     }
@@ -145,6 +141,8 @@ function MainApp() {
         window.localStorage.removeItem('orbital_pending_invite_token');
       } catch { /* Storage disabled. */ }
       setPendingInviteToken(null);
+      setShowCreate(false);
+      setSkippedOnboarding(false);
     }
     prevUserRef.current = user;
   }, [user]);
@@ -461,6 +459,10 @@ function WorkspaceApp({ pendingInvites, respondToInvite, responding, inviteFeedb
       return;
     }
     if (target === 'create-issue') {
+      // Only issue lists render the create dialog.
+      const showsIssues = ['issues', 'my-issues'].includes(activeSection) ||
+        /\/team\/[^/]+(\/(all|views|issue|issues)(\/.*)?)?$/.test(location.pathname);
+      if (!showsIssues) navigate(`/${currentWorkspace?.slug || 'workspace'}/issues`);
       setCreateModalOpen(true);
       return;
     }

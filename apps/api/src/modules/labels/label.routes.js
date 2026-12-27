@@ -1,6 +1,7 @@
 import express from 'express';
 import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
+import { assertCanManageLabel, resolveTeamAccess } from '../../access/teamAccess.js';
 import { requireAuth, requireWorkspaceAccess } from '../../middleware/auth.js';
 import {
   createLabelHandler,
@@ -58,6 +59,16 @@ export async function requireLabelAccess(req, res, next) {
     req.label = serialize(label);
     req.workspace = { _id: label.workspaceId };
     req.membership = serialize(membership);
+
+    const access = await resolveTeamAccess({
+      workspaceId: label.workspaceId, teamId: label.teamId, userId: req.user._id,
+    });
+    if (!access) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Label not found', details: [] },
+      });
+    }
+    assertCanManageLabel({ access, label });
     next();
   } catch (err) {
     next(err);

@@ -1,6 +1,7 @@
 import express from 'express';
 import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
+import { resolveTeamAccess } from '../../access/teamAccess.js';
 import { requireAuth, requireIssueAccess } from '../../middleware/auth.js';
 import {
   createCommentHandler,
@@ -54,6 +55,15 @@ export async function requireCommentAccess(req, res, next) {
           message: 'You do not have access to this comment',
           details: [],
         },
+      });
+    }
+
+    const access = await resolveTeamAccess({
+      workspaceId: comment.issue.workspaceId, teamId: comment.issue.teamId, userId: req.user._id,
+    });
+    if (!access) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Comment not found', details: [] },
       });
     }
 

@@ -93,6 +93,9 @@ describe('Comment Management', () => {
         key: 'PROD',
       });
     team = teamRes.body.data.team;
+    await prisma.teamMembership.createMany({
+      data: [{ teamId: team.id, userId: authorUser.id }, { teamId: team.id, userId: otherMemberUser.id }],
+    });
 
     const issueRes = await ownerAgent
       .post(`/api/v1/teams/${team.id}/issues`)

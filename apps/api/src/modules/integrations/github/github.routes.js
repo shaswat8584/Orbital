@@ -27,7 +27,9 @@ const githubPublicLimiter = rateLimit({
 export const githubRouter = Router();
 githubRouter.post('/profile', requireAuth, githubController.linkProfile);
 githubRouter.delete('/profile', requireAuth, githubController.unlinkProfile);
-githubRouter.post('/webhook', githubPublicLimiter, githubController.webhook);
+// No rate limit: GitHub sends from few addresses and does not redeliver a rejected event by itself.
+// The signature check rejects everyone else.
+githubRouter.post('/webhook', githubController.webhook);
 githubRouter.get('/callback', githubPublicLimiter, githubController.installCallback);
 
 // Mounted at /api/v1/workspaces/:workspaceId/integrations/github

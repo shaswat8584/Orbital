@@ -54,6 +54,27 @@ vi.mock('../../lib/apiClient.js', () => ({
 
 import { api } from '../../lib/apiClient.js';
 
+describe('IssueDetailModal access', () => {
+  const issue = { id: 'i-9', identifier: 'ENG-9', title: 'Linked', teamId: 't1', creatorId: { id: 'other' } };
+
+  it('shows a private GitHub link without its repository or a retry button', async () => {
+    api.get.mockImplementation(async (url) => (url.endsWith('/links')
+      ? [{ id: 'l1', provider: 'github', type: 'issue', state: 'open', syncError: 'GitHub sync failed', restricted: true }]
+      : []));
+    render(<IssueDetailModal issue={issue} onClose={vi.fn()} />);
+    expect(await screen.findByText('Private repository')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+    api.get.mockReset().mockResolvedValue([]);
+  });
+
+  it('hides delete from members who did not create the issue', () => {
+    const { rerender } = render(<IssueDetailModal issue={issue} onClose={vi.fn()} />);
+    expect(screen.queryByTitle('Delete issue')).toBeNull();
+    rerender(<IssueDetailModal issue={{ ...issue, id: 'i-10', creatorId: { id: 'user1' } }} onClose={vi.fn()} />);
+    expect(screen.getByTitle('Delete issue')).toBeInTheDocument();
+  });
+});
+
 describe('IssueDetailModal Deep-Link & Copy Link Features', () => {
   beforeEach(() => {
     vi.clearAllMocks();

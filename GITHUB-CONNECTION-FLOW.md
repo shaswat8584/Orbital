@@ -17,7 +17,7 @@ flowchart TD
   J --> K["List repositories for this workspace and admin"]
   K --> L["Map a repository to a workspace team"]
   L --> M["Check ownership and mapping before import"]
-  M --> N["Imported issues are visible in the workspace"]
+  M --> N["Imported issues are visible to the mapped team"]
   J --> O{"Owner still an admin?"}
   O -- No --> P["Pause sync and preserve mappings"]
   P --> D
@@ -32,7 +32,8 @@ flowchart TD
 | --- | --- | --- |
 | Browse available repositories | Account A only | Account B only |
 | Change mappings, import or disconnect | Account A only | Account B only |
-| Read imported issues | According to workspace access | According to workspace access |
+| Read imported issues | Yes, all teams | Yes, all teams |
+| See repository names and links on issues | Account A, plus anything B shares | Account B, plus anything A shares |
 
 The API derives the owner from the signed-in user. A typed installation ID cannot create a connection. The same GitHub installation can still be connected independently in another workspace.
 
@@ -42,4 +43,12 @@ Apply [the database migration](apps/api/prisma/sql/github-connection-ownership.s
 
 Removing or demoting an admin releases their connections in that workspace and preserves the mappings. Unclaimed connections pause automatic imports, updates and comments in both directions. To resume, an eligible workspace admin must select **Connect GitHub**, authorize the GitHub account and select the installation. The admin must own the personal GitHub account or administer the GitHub organization.
 
-Removing a repository mapping stops automatic sync for that repository, including previously linked issues. Imported issues and existing issue links can reveal their source repository to workspace users who can read those issues.
+Removing a repository mapping stops automatic sync for that repository, including previously linked issues. Imported issues stay in their team.
+
+## Who sees what
+
+- **Imported issues** belong to the mapped team. Members of that team, and workspace owners and admins, can read them.
+- **Repository names, issue numbers, URLs and sync errors** are visible to the person who connected the account. Everyone else sees "Private repository".
+- When that person sets publishing to **all members**, people who can open the issue also see the repository of mapped links. They can publish to it, but cannot change mappings, import or disconnect.
+- Issues can be pushed only to repositories mapped with two-way sync.
+- A change on GitHub moves an issue only when it is closed or reopened, or when a `status:` label changes.

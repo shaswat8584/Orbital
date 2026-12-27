@@ -15,26 +15,32 @@ export async function registerUser({ name, email, password }) {
   }
 
   let supabaseUserId = null;
+  let requiresEmailConfirmation = false;
 
-  // Create user in Supabase Auth when admin client is configured
+  // Sign up through the normal flow so Supabase verifies the address when the project requires it.
+  // Invitations are matched by email, so an unverified address must never get a session.
   if (supabaseAdmin) {
-    const { data, error } = await supabaseAdmin.auth.admin.createUser({
+    const { data, error } = await supabaseAdmin.auth.signUp({
       email,
       password,
-      user_metadata: { name },
-      email_confirm: true,
+      options: { data: { name } },
     });
-    if (error || !data?.user) {
+    // Supabase hides existing accounts behind a user without identities.
+    const hiddenConflict = data?.user && data.user.identities?.length === 0;
+    if (error || !data?.user || hiddenConflict) {
       const isConflict =
-        error?.status === 422 || /already|exists/i.test(error?.message || '');
+        hiddenConflict || error?.status === 422 || /already|exists/i.test(error?.message || '');
       const err = new Error(
-        error?.message || 'Failed to create authentication account'
+        hiddenConflict
+          ? 'An account with this email address already exists'
+          : error?.message || 'Failed to create authentication account'
       );
       err.statusCode = isConflict ? 409 : 502;
       err.code = isConflict ? 'EMAIL_ALREADY_EXISTS' : 'AUTH_SERVICE_ERROR';
       throw err;
     }
     supabaseUserId = data.user.id;
+    requiresEmailConfirmation = !data.session;
   }
 
   let user;
@@ -53,7 +59,7 @@ export async function registerUser({ name, email, password }) {
     throw err;
   }
 
-  return serialize(user);
+  return { user: serialize(user), requiresEmailConfirmation };
 }
 
 export async function loginUser({ email, password }) {

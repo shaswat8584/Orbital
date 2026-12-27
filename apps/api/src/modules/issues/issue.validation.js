@@ -30,6 +30,7 @@ export const updateIssueSchema = z.object({
 });
 
 export const listIssuesQuerySchema = z.object({
+  teamId: z.string().uuid('teamId must be a UUID').optional(),
   status: z.string().optional(),
   statusCategory: z.enum(STATUS_CATEGORIES).optional(),
   priority: z.enum(PRIORITY_VALUES).optional(),

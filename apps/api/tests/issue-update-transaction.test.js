@@ -25,7 +25,7 @@ describe('issue update transaction', () => {
         findFirst: vi.fn().mockResolvedValue(issue),
         update: vi.fn(async ({ data }) => ({ ...issue, ...data })),
       },
-      workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ userId: 'member' }) },
+      workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ userId: 'member', role: 'admin' }) },
       label: { findMany: vi.fn().mockResolvedValue([]) },
       project: { findUnique: vi.fn().mockResolvedValue({ workspaceId: 'ws', teamId: 'other' }) },
       activity: { create: vi.fn(async ({ data }) => data) },

@@ -2,6 +2,7 @@ import prisma from '../database/prisma.js';
 import { supabaseAdmin } from '../database/supabase.js';
 import { validateApiKey } from '../modules/apiKeys/apiKey.service.js';
 import { isValidUUID, serialize } from '../database/utils.js';
+import { canManageTeam, isWorkspaceAdminRole, resolveTeamAccess } from '../access/teamAccess.js';
 
 export async function requireAuth(req, res, next) {
   // 1. Check Bearer Token (Personal API Key or Supabase JWT)
@@ -31,14 +32,19 @@ export async function requireAuth(req, res, next) {
     }
 
     // 1b. Supabase JWT Authentication
+    // A supplied token decides the identity. Falling back to a leftover cookie could act as someone else.
+    let verificationUnavailable = !supabaseAdmin;
     if (supabaseAdmin) {
       let supabaseUser = null;
       try {
         const { data, error } = await supabaseAdmin.auth.getUser(rawKey);
         if (!error && data?.user) {
           supabaseUser = data.user;
+        } else if (error && (!error.status || error.status >= 500)) {
+          verificationUnavailable = true;
         }
       } catch (err) {
+        verificationUnavailable = true;
         console.warn('Supabase token verification error:', err.message);
       }
 
@@ -83,6 +89,20 @@ export async function requireAuth(req, res, next) {
         }
       }
     }
+
+    return res.status(verificationUnavailable ? 503 : 401).json({
+      error: verificationUnavailable
+        ? {
+            code: 'AUTH_SERVICE_UNAVAILABLE',
+            message: 'Could not verify your session. Try again.',
+            details: [],
+          }
+        : {
+            code: 'UNAUTHORIZED',
+            message: 'Your session is invalid or expired. Please sign in again.',
+            details: [],
+          },
+    });
   }
 
   // 2. Fall back to Cookie Session (if present)
@@ -232,13 +252,22 @@ export async function requireTeamAccess(req, res, next) {
       });
     }
 
-    // Check optional team-specific membership
     const teamMembership = await prisma.teamMembership.findFirst({
       where: {
         teamId: team.id,
         userId: req.user.id,
       },
     });
+
+    if (!teamMembership && !isWorkspaceAdminRole(workspaceMembership.role)) {
+      return res.status(403).json({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You are not a member of this team',
+          details: [],
+        },
+      });
+    }
 
     req.team = serialize(team);
     req.membership = serialize(workspaceMembership);
@@ -250,11 +279,7 @@ export async function requireTeamAccess(req, res, next) {
 }
 
 export function requireTeamLead(req, res, next) {
-  const isWorkspaceAdmin =
-    req.membership && (req.membership.role === 'owner' || req.membership.role === 'admin');
-  const isTeamLead = req.teamMembership && (req.teamMembership.role === 'lead' || req.teamMembership.role === 'admin');
-
-  if (!isWorkspaceAdmin && !isTeamLead) {
+  if (!canManageTeam(req)) {
     return res.status(403).json({
       error: {
         code: 'FORBIDDEN',
@@ -284,57 +309,46 @@ export async function requireIssueAccess(req, res, next) {
 
   try {
     let workspaceScope = {};
-    if (req.params.workspaceId) {
-      workspaceScope = { workspaceId: req.params.workspaceId };
+    const requestedWorkspaceId =
+      req.params.workspaceId || req.query?.workspaceId || req.headers?.['x-workspace-id'];
+    if (requestedWorkspaceId && isValidUUID(String(requestedWorkspaceId))) {
+      workspaceScope = { workspaceId: String(requestedWorkspaceId) };
     } else if (!isUUID) {
-      const candidateWorkspaceId =
-        req.query?.workspaceId || req.headers?.['x-workspace-id'];
-      if (candidateWorkspaceId && isValidUUID(String(candidateWorkspaceId))) {
-        workspaceScope = { workspaceId: String(candidateWorkspaceId) };
-      } else {
-        const userMemberships = await prisma.workspaceMembership.findMany({
-          where: { userId: req.user.id },
-          select: { workspaceId: true },
+      const userMemberships = await prisma.workspaceMembership.findMany({
+        where: { userId: req.user.id },
+        select: { workspaceId: true },
+      });
+      const allowedWorkspaceIds = userMemberships.map((m) => m.workspaceId);
+      if (allowedWorkspaceIds.length === 0) {
+        return res.status(404).json({
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Issue not found',
+            details: [],
+          },
         });
-        const allowedWorkspaceIds = userMemberships.map((m) => m.workspaceId);
-        if (allowedWorkspaceIds.length === 0) {
-          return res.status(404).json({
-            error: {
-              code: 'NOT_FOUND',
-              message: 'Issue not found',
-              details: [],
-            },
-          });
-        }
-        workspaceScope = { workspaceId: { in: allowedWorkspaceIds } };
       }
+      workspaceScope = { workspaceId: { in: allowedWorkspaceIds } };
     }
 
-    const issue = isUUID
-      ? await prisma.issue.findFirst({ where: { id: issueId, ...workspaceScope } })
-      : await prisma.issue.findFirst({
+    // Identifiers repeat across workspaces. Never guess which one the caller meant.
+    const matches = isUUID
+      ? [await prisma.issue.findFirst({ where: { id: issueId, ...workspaceScope } })].filter(Boolean)
+      : await prisma.issue.findMany({
           where: { identifier: issueId.toUpperCase(), ...workspaceScope },
-          orderBy: { createdAt: 'asc' },
         });
 
-    if (!issue) {
-      return res.status(404).json({
-        error: {
-          code: 'NOT_FOUND',
-          message: 'Issue not found',
-          details: [],
-        },
-      });
-    }
-
-    const workspaceMembership = await prisma.workspaceMembership.findFirst({
-      where: {
+    const accessible = [];
+    for (const issue of matches) {
+      const access = await resolveTeamAccess({
         workspaceId: issue.workspaceId,
+        teamId: issue.teamId,
         userId: req.user.id,
-      },
-    });
+      });
+      if (access) accessible.push({ issue, ...access });
+    }
 
-    if (!workspaceMembership) {
+    if (accessible.length === 0) {
       return res.status(404).json({
         error: {
           code: 'NOT_FOUND',
@@ -344,8 +358,20 @@ export async function requireIssueAccess(req, res, next) {
       });
     }
 
+    if (accessible.length > 1) {
+      return res.status(409).json({
+        error: {
+          code: 'AMBIGUOUS_IDENTIFIER',
+          message: `Multiple workspaces contain '${issueId.toUpperCase()}'. Use the issue UUID or add a workspaceId.`,
+          details: [],
+        },
+      });
+    }
+
+    const [{ issue, membership, teamMembership }] = accessible;
     req.issue = serialize(issue);
-    req.membership = serialize(workspaceMembership);
+    req.membership = serialize(membership);
+    req.teamMembership = teamMembership ? serialize(teamMembership) : null;
     next();
   } catch (err) {
     next(err);

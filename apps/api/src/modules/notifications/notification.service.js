@@ -1,5 +1,6 @@
 import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
+import { getVisibleTeamIds } from '../../access/teamAccess.js';
 
 export async function createNotification({
   workspaceId,
@@ -50,6 +51,38 @@ export async function createNotification({
   return formatNotification(notification);
 }
 
+// Maps each notification resource (an issue or a comment) to its issue.
+async function resolveIssues(resourceIds) {
+  const ids = resourceIds.filter(isValidUUID);
+  if (!ids.length) return new Map();
+  const [issues, comments] = await Promise.all([
+    prisma.issue.findMany({
+      where: { id: { in: ids } }, select: { id: true, identifier: true, teamId: true },
+    }),
+    prisma.comment.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, issue: { select: { id: true, identifier: true, teamId: true } } },
+    }),
+  ]);
+  return new Map([
+    ...issues.map((issue) => [issue.id, issue]),
+    ...comments.map((comment) => [comment.id, comment.issue]),
+  ]);
+}
+
+// Titles and previews must disappear when the recipient loses access to the team.
+async function findHiddenResourceIds(workspaceId, userId) {
+  const teamIds = await getVisibleTeamIds({ workspaceId, userId });
+  if (teamIds === null) return [];
+  const rows = await prisma.notification.findMany({
+    where: { workspaceId, userId, resourceId: { not: null } },
+    distinct: ['resourceId'],
+    select: { resourceId: true },
+  });
+  const issues = await resolveIssues(rows.map((row) => row.resourceId));
+  return [...issues].filter(([, issue]) => !teamIds.includes(issue.teamId)).map(([id]) => id);
+}
+
 export async function listNotifications({
   workspaceId,
   userId,
@@ -57,10 +90,13 @@ export async function listNotifications({
   page = 1,
   limit = 30,
 }) {
-  const where = {
+  const hidden = await findHiddenResourceIds(workspaceId, userId);
+  const scope = {
     workspaceId,
     userId,
+    ...(hidden.length && { OR: [{ resourceId: null }, { resourceId: { notIn: hidden } }] }),
   };
+  const where = { ...scope };
 
   if (unreadOnly) {
     where.read = false;
@@ -81,11 +117,20 @@ export async function listNotifications({
       },
     }),
     prisma.notification.count({ where }),
-    prisma.notification.count({ where: { workspaceId, userId, read: false } }),
+    prisma.notification.count({ where: { ...scope, read: false } }),
   ]);
 
+  const issues = await resolveIssues(notifications.map((n) => n.resourceId));
+
   return {
-    notifications: notifications.map(formatNotification),
+    notifications: notifications.map((n) => {
+      const issue = issues.get(n.resourceId);
+      return {
+        ...formatNotification(n),
+        issueId: issue?.id || null,
+        issueIdentifier: issue?.identifier || null,
+      };
+    }),
     unreadCount,
     pagination: {
       total,

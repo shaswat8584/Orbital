@@ -88,7 +88,8 @@ export async function listMembers(req, res, next) {
     const callerRole = req.membership?.role;
     const members = await workspaceService.listWorkspaceMembers(
       req.params.workspaceId,
-      callerRole
+      callerRole,
+      req.user._id
     );
     res.json({
       data: members,

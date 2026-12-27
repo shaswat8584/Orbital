@@ -64,7 +64,8 @@ export function ApiKeysSettingsView() {
     try {
       const res = await api.post('/api-keys', {
         name: keyName.trim(),
-        expiresInDays: expiresInDays ? parseInt(expiresInDays, 10) : undefined,
+        // "0" is the Never expires option.
+        expiresInDays: Number(expiresInDays) || undefined,
       });
 
       setGeneratedKey(res.rawKey);

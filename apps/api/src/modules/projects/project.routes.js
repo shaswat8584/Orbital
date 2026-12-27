@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as projectController from './project.controller.js';
 import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
+import { resolveTeamAccess } from '../../access/teamAccess.js';
 import { requireAuth, requireWorkspaceMember } from '../../middleware/auth.js';
 
 // Middleware to verify access to a specific project
@@ -42,9 +43,20 @@ export async function requireProjectAccess(req, res, next) {
       throw error;
     }
 
+    const access = await resolveTeamAccess({
+      workspaceId: project.workspaceId, teamId: project.teamId, userId: req.user._id,
+    });
+    if (!access) {
+      const error = new Error('Project not found');
+      error.statusCode = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
     req.project = serialize(project);
     req.workspace = { _id: project.workspaceId };
     req.membership = serialize(membership);
+    req.teamMembership = access.teamMembership;
     next();
   } catch (err) {
     next(err);

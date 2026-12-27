@@ -73,6 +73,9 @@ describe('Activity Stream & Audit Trail', () => {
         key: 'DSN',
       });
     team = teamRes.body.data.team;
+    await prisma.teamMembership.createMany({
+      data: [{ teamId: team.id, userId: assigneeUser.id }],
+    });
   });
 
   afterAll(async () => {

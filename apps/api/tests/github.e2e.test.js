@@ -71,7 +71,14 @@ const prismaMock = vi.hoisted(() => {
         where.id === WS_ID ? { id: WS_ID, slug: 'acme', createdById: OWNER_ID } : null
       ),
     },
-    teamMembership: { deleteMany: vi.fn() },
+    teamMembership: {
+      deleteMany: vi.fn(),
+      findUnique: vi.fn(async ({ where: { teamId_userId: key } }) =>
+        state.teamMemberships.find((m) => m.teamId === key.teamId && m.userId === key.userId) || null
+      ),
+      findMany: vi.fn(async ({ where }) => state.teamMemberships.filter((m) => m.userId === where.userId)),
+    },
+    project: { updateMany: vi.fn(async () => ({ count: 0 })) },
     workspaceMembership: {
       update: vi.fn(async ({ where, data }) => Object.assign(state.memberships.find(m => m.id === where.id), data)),
       delete: vi.fn(async ({ where }) => { state.memberships = state.memberships.filter(m => m.id !== where.id); }),
@@ -230,6 +237,7 @@ const prismaMock = vi.hoisted(() => {
       }),
     },
     issue: {
+      updateMany: vi.fn(async () => ({ count: 0 })),
       findFirst: vi.fn(async ({ where, include }) => {
         const found =
           state.issues.find(
@@ -415,6 +423,9 @@ function resetFixture() {
     { id: 'm-2', workspaceId: WS_ID, userId: ADMIN_ID, role: 'admin' },
     { id: 'm-3', workspaceId: WS_ID, userId: MEMBER_ID, role: 'member' },
   ];
+  state.teamMemberships = [OWNER_ID, ADMIN_ID, MEMBER_ID].map((userId) => ({
+    teamId: TEAM_ID, userId, role: 'member',
+  }));
   state.team = {
     id: TEAM_ID,
     workspaceId: WS_ID,
@@ -778,6 +789,39 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       ['DELETE', '/repos/acme-org/api/issues/42/labels/status%3Atodo', undefined],
     ]);
     expect(state.links[0].syncError).toBeNull();
+  });
+
+  it('moves an issue only on state changes and managed status labels', async () => {
+    const gh = { number: 42, title: 'Imported', state: 'open' };
+    await deliverIssue('opened', gh).expect(200);
+    Object.assign(state.issues[1], { statusCategory: 'started', statusName: 'In review' });
+    const at = (n) => new Date(Date.now() + n * 60000).toISOString();
+
+    await deliverIssue('edited', { ...gh, title: 'Renamed', updated_at: at(1) }).expect(200);
+    expect(state.issues[1]).toMatchObject({ title: 'Renamed', statusCategory: 'started', statusName: 'In review' });
+    await deliverIssue('closed', {
+      ...gh, title: 'Renamed', state: 'closed', state_reason: 'completed', updated_at: at(2),
+    }).expect(200);
+    expect(state.issues[1].statusCategory).toBe('completed');
+  });
+
+  it('refuses to push to a repository that is not two-way', async () => {
+    state.installation.repoMappings['acme-org/api'].syncMode = 'inbound';
+    const res = await request(app).post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key').send({ repoFullName: 'acme-org/api' });
+    expect([res.status, res.body.error.code]).toEqual([409, 'GITHUB_SYNC_DISABLED']);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lets another admin publish only through a mapping shared with all members', async () => {
+    state.currentUser = state.users.find((user) => user.id === OWNER_ID);
+    const push = () => request(app).post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key').send({ repoFullName: 'ACME-org/API' });
+    await push().expect(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+    state.installation.settings = { ...state.installation.settings, publishPermission: 'all_members' };
+    const res = await push().expect(201);
+    expect(res.body.data.link.repoFullName).toBe('acme-org/api');
   });
 
   it('skips automatic edits and comments when a mapping has been removed', async () => {

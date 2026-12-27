@@ -107,7 +107,7 @@ export function TeamProvider({ children }) {
       key,
       description,
     });
-    const newTeam = data?.team || data;
+    const newTeam = data?.team ? { ...data.team, userRole: data.membership?.role } : data;
     if (newTeam) {
       setTeams((prev) => [...prev, newTeam]);
       invalidateWorkspaceTeams?.();
@@ -120,15 +120,16 @@ export function TeamProvider({ children }) {
     if (!currentTeam?.id) return;
     try {
       const data = await api.get(`/teams/${currentTeam.id}`);
-      const refreshed = data?.team || data;
+      const refreshed = data?.team ? { ...data.team, userRole: data.userRole } : data;
       if (refreshed?.id) {
+        invalidateWorkspaceTeams?.();
         setCurrentTeam(refreshed);
         setTeams((prev) => prev.map((t) => (t.id === refreshed.id ? refreshed : t)));
       }
     } catch (err) {
       console.error('Failed to refresh current team:', err);
     }
-  }, [currentTeam?.id]);
+  }, [currentTeam?.id, invalidateWorkspaceTeams]);
 
   const deleteTeam = useCallback(async (teamId) => {
     await api.delete(`/teams/${teamId}`);

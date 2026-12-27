@@ -147,6 +147,12 @@ describe('End-to-End Complete Functionality Audit', () => {
       .send({ token });
     expect(acceptRes.status).toBe(200);
     expect(acceptRes.body.data.membership.status).toBe('active');
+
+    // Joining the workspace grants the default team only. Add the member to this team.
+    const joined = await ownerAgent
+      .post(`/api/v1/teams/${team.id}/members`)
+      .send({ userId: memberUser.id });
+    expect(joined.status).toBe(201);
   });
 
   // 8. Issue Assignment & Notification Trigger
