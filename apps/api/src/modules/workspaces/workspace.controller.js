@@ -85,12 +85,7 @@ export async function updateWorkspace(req, res, next) {
 
 export async function listMembers(req, res, next) {
   try {
-    const callerRole = req.membership?.role;
-    const members = await workspaceService.listWorkspaceMembers(
-      req.params.workspaceId,
-      callerRole,
-      req.user._id
-    );
+    const members = await workspaceService.listWorkspaceMembers(req.params.workspaceId, req.user._id);
     res.json({
       data: members,
     });
@@ -129,7 +124,7 @@ export async function inviteMember(req, res, next) {
 export async function acceptInvitation(req, res, next) {
   try {
     const { token } = req.body;
-    if (!token) {
+    if (!token || typeof token !== 'string') {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',

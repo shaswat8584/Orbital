@@ -36,30 +36,10 @@ const prismaMock = vi.hoisted(() => {
     user: {
       findUnique: vi.fn(async ({ where }) => {
         if (where.id) return state.users.find((u) => u.id === where.id) || null;
-        if (where.githubUsername) {
-          return state.users.find((u) => u.githubUsername === where.githubUsername) || null;
-        }
+        if (where.githubId) return state.users.find((u) => u.githubId === where.githubId) || null;
         return null;
       }),
-      findFirst: vi.fn(async ({ where }) => {
-        if (where.githubUsername && typeof where.githubUsername === 'object') {
-          const target = where.githubUsername.equals;
-          if (where.githubUsername.mode === 'insensitive') {
-            return (
-              state.users.find(
-                (u) =>
-                  typeof u.githubUsername === 'string' &&
-                  u.githubUsername.toLowerCase() === String(target).toLowerCase()
-              ) || null
-            );
-          }
-          return state.users.find((u) => u.githubUsername === target) || null;
-        }
-        if (where.githubUsername) {
-          return state.users.find((u) => u.githubUsername === where.githubUsername) || null;
-        }
-        return null;
-      }),
+      updateMany: vi.fn(async () => ({ count: 0 })),
       update: vi.fn(async ({ where, data }) => {
         const u = state.users.find((x) => x.id === where.id);
         Object.assign(u, data);
@@ -297,6 +277,14 @@ const prismaMock = vi.hoisted(() => {
       })),
     },
     githubCommentReceipt: { createMany: vi.fn() },
+    githubOutboundWrite: {
+      findUnique: vi.fn(async ({ where: { issueLinkId_fingerprint: key } }) =>
+        state.outbound.find((w) => w.issueLinkId === key.issueLinkId && w.fingerprint === key.fingerprint) || null),
+      upsert: vi.fn(async ({ create }) => { state.outbound.push(create); }),
+      deleteMany: vi.fn(async ({ where }) => {
+        if (where.fingerprint) state.outbound = state.outbound.filter((w) => w.issueLinkId !== where.issueLinkId);
+      }),
+    },
     activity: {
       create: vi.fn(async ({ data }) => ({ id: 'act-1', createdAt: new Date(), ...data })),
     },
@@ -354,7 +342,9 @@ const prismaMock = vi.hoisted(() => {
             (!where.workspaceId || l.workspaceId === where.workspaceId) &&
             (!where.issueId || l.issueId === where.issueId) &&
             (!where.provider || l.provider === where.provider) &&
-            (!where.type || l.type === where.type)
+            (!where.type || l.type === where.type) &&
+            (!('issueNumber' in where) || (l.issueNumber ?? null) === where.issueNumber) &&
+            (!where.title || l.title === where.title)
         );
       }),
       create: vi.fn(async ({ data }) => {
@@ -366,6 +356,12 @@ const prismaMock = vi.hoisted(() => {
         };
         state.links.push(link);
         return link;
+      }),
+      updateMany: vi.fn(async ({ where, data }) => {
+        const link = state.links.find((l) => l.id === where.id && (l.issueNumber ?? null) === where.issueNumber);
+        if (!link || (where.OR && !link.syncError)) return { count: 0 };
+        Object.assign(link, data);
+        return { count: 1 };
       }),
       update: vi.fn(async ({ where, data }) => {
         const idx = state.links.findIndex((l) => l.id === where.id);
@@ -391,8 +387,12 @@ vi.mock('../src/database/supabase.js', () => ({
 import app from '../src/app.js';
 import { updateMemberRole, removeMemberFromWorkspace } from '../src/modules/workspaces/workspace.service.js';
 import { syncCommentToGithub, syncIssueUpdateToGithub } from '../src/modules/integrations/github/github.service.js';
-import { signInstallState, signPickerToken } from '../src/modules/integrations/github/github.utils.js';
+import { hashBrowserKey, signInstallState, signPickerToken } from '../src/modules/integrations/github/github.utils.js';
 import { env } from '../src/config/env.js';
+
+const BROWSER_KEY = 'b'.repeat(64);
+const browserKeyHash = hashBrowserKey(BROWSER_KEY);
+const signPicker = (payload) => signPickerToken({ browserKeyHash, ...payload }, env.SESSION_SECRET);
 
 function signWebhook(bodyObj, secret = WEBHOOK_SECRET) {
   const raw = JSON.stringify(bodyObj);
@@ -412,8 +412,9 @@ function deliverIssue(action, issue) {
 
 function resetFixture() {
   state.installations = null;
+  state.outbound = [];
   state.users = [
-    { id: OWNER_ID, name: 'Ada Lovelace', email: 'ada@orbital.dev', githubUsername: 'adalovelace' },
+    { id: OWNER_ID, name: 'Ada Lovelace', email: 'ada@orbital.dev', githubUsername: 'adalovelace', githubId: '1' },
     { id: ADMIN_ID, name: 'Grace Hopper', email: 'grace@orbital.dev', githubUsername: null },
     { id: MEMBER_ID, name: 'Alan Turing', email: 'alan@orbital.dev', githubUsername: null },
   ];
@@ -443,6 +444,8 @@ function resetFixture() {
   state.installation = {
     id: 'inst-row-1',
     connectedById: ADMIN_ID,
+    ownerGithubId: '7',
+    ownerVerifiedAt: new Date(),
     workspaceId: WS_ID,
     installationId: '98765',
     accountLogin: 'acme-org',
@@ -716,12 +719,16 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
   });
 
   it('ignores bot-echo webhooks to prevent sync loops', async () => {
+    await request(app).post(`/api/v1/issues/${ISSUE_ID}/links/github`)
+      .set('Authorization', 'Bearer orb_test_key').send({ repoFullName: 'acme-org/api' }).expect(201);
+    const { title, description } = state.issues[0];
+    state.issues[0].title = 'Edited again before the echo arrived';
     const payload = {
-      action: 'edited',
+      action: 'labeled',
       sender: { login: `${APP_SLUG}[bot]`, type: 'Bot' },
       installation: { id: 98765 },
       repository: { full_name: 'acme-org/api' },
-      issue: { number: 42, title: 'Echo' },
+      issue: { number: 42, title, body: description, state: 'open', labels: [] },
     };
     const { raw, sig } = signWebhook(payload);
 
@@ -734,7 +741,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ handled: false, reason: 'bot_echo' });
-    expect(state.issues).toHaveLength(1);
+    expect(state.issues).toMatchObject([{ title: 'Edited again before the echo arrived', statusCategory: 'started' }]);
   });
 
   it('pushes Orbital issue to GitHub on success and records retryable syncError on failure', async () => {
@@ -932,7 +939,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       const { raw, sig } = signWebhook({
         action: 'created', sender: { login: 'adalovelace', type: 'User' },
         installation: { id: 98765 }, repository: { full_name: 'acme-org/api' },
-        issue: { number: 42 }, comment: { id, user: { login: 'adalovelace' }, body: 'hello' },
+        issue: { number: 42 }, comment: { id, user: { id: 1, login: 'renamed-ada' }, body: 'hello' },
       });
       return request(app).post('/api/v1/integrations/github/webhook')
         .set('Content-Type', 'application/json').set('X-GitHub-Event', 'issue_comment')
@@ -1100,7 +1107,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     state.currentUser = state.users[1]; // admin
     const adminRes = await request(app)
       .get(`/api/v1/workspaces/${WS_ID}/integrations/github/install-url`)
-      .set('Authorization', 'Bearer orb_test_key');
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY);
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.data.url).toContain(`https://github.com/apps/${APP_SLUG}/installations/new?state=`);
 
@@ -1109,7 +1116,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     try {
       const missingRes = await request(app)
         .get(`/api/v1/workspaces/${WS_ID}/integrations/github/install-url`)
-        .set('Authorization', 'Bearer orb_test_key');
+        .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY);
       expect(missingRes.status).toBe(503);
       expect(missingRes.body.error?.code).toBe('GITHUB_NOT_CONFIGURED');
     } finally {
@@ -1199,7 +1206,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
 
     const urlRes = await request(app)
       .get(`/api/v1/workspaces/${WS_ID}/integrations/github/oauth-url`)
-      .set('Authorization', 'Bearer orb_test_key');
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY);
     expect(urlRes.status).toBe(200);
     expect(urlRes.body.data.url).toContain('github.com/login/oauth/authorize');
 
@@ -1212,7 +1219,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
         return new Response(JSON.stringify({ access_token: 'ghu_mock_token' }), { status: 200 });
       }
       if (target.endsWith('/user')) {
-        return new Response(JSON.stringify({ login: 'acme-org' }), { status: 200 });
+        return new Response(JSON.stringify({ id: 4242, login: 'acme-org' }), { status: 200 });
       }
       if (target.includes('/user/installations')) {
         return new Response(
@@ -1238,13 +1245,22 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     expect(cbRes.status).toBe(302);
     const cbUrl = new URL(cbRes.headers.location);
     expect(cbUrl.searchParams.get('github')).toBe('pick');
-    const pickerToken = cbUrl.searchParams.get('picker');
+    expect(cbUrl.searchParams.has('picker')).toBe(false);
+    const pickerToken = new URLSearchParams(cbUrl.hash.slice(1)).get('picker');
     expect(pickerToken).toBeTruthy();
+
+    // The link alone is useless in any other browser.
+    for (const key of [undefined, 'x'.repeat(64)]) {
+      const stolen = request(app).post(`/api/v1/workspaces/${WS_ID}/integrations/github/connect-verified`)
+        .set('Authorization', 'Bearer orb_test_key').send({ picker: pickerToken, installationId: '55555' });
+      if (key) stolen.set('X-Github-Browser-Key', key);
+      expect((await stolen).status).toBe(key ? 401 : 400);
+    }
 
     const availRes = await request(app)
       .get(`/api/v1/workspaces/${WS_ID}/integrations/github/available-installations`)
-      .query({ picker: pickerToken })
-      .set('Authorization', 'Bearer orb_test_key');
+      .set('Authorization', 'Bearer orb_test_key')
+      .set('X-Github-Browser-Key', BROWSER_KEY).set('X-Github-Picker', pickerToken);
     expect(availRes.status).toBe(200);
     expect(availRes.body.data.installations.map((i) => i.accountLogin)).toEqual([
       'acme-org',
@@ -1254,17 +1270,19 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     // Reject linking an installationId not present in the verified picker token
     const badRes = await request(app)
       .post(`/api/v1/workspaces/${WS_ID}/integrations/github/connect-verified`)
-      .set('Authorization', 'Bearer orb_test_key')
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY)
       .send({ picker: pickerToken, installationId: '999999' });
     expect(badRes.status).toBe(403);
 
     // Connect a verified installation
     const okRes = await request(app)
       .post(`/api/v1/workspaces/${WS_ID}/integrations/github/connect-verified`)
-      .set('Authorization', 'Bearer orb_test_key')
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY)
       .send({ picker: pickerToken, installationId: '55555' });
     expect(okRes.status).toBe(201);
-    expect(okRes.body.data.integration.accountLogin).toBe('pinout-org');
+    expect(okRes.body.data.integration).toMatchObject({
+      accountLogin: 'pinout-org', ownerGithubId: '4242', needsReconnect: false,
+    });
   });
 
   it('fans out webhooks only to workspaces that mapped the repository', async () => {
@@ -1346,12 +1364,13 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     state.currentUser = state.users[0];
     const base = '/api/v1/workspaces/' + WS_ID + '/integrations/github';
     const installations = [{ installationId: '98765', accountLogin: 'acme-org' }];
-    const picker = signPickerToken({ workspaceId: WS_ID, userId: OWNER_ID, installations }, env.SESSION_SECRET);
-    const options = await request(app).get(base + '/available-installations').query({ picker })
-      .set('Authorization', 'Bearer orb_test_key').expect(200);
+    const picker = signPicker({ workspaceId: WS_ID, userId: OWNER_ID, installations });
+    const options = await request(app).get(base + '/available-installations')
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY)
+      .set('X-Github-Picker', picker).expect(200);
     expect(options.body.data.installations).toEqual(installations);
     await request(app).post(base + '/connect-verified').set('Authorization', 'Bearer orb_test_key')
-      .send({ picker, installationId: '98765' }).expect(201);
+      .set('X-Github-Browser-Key', BROWSER_KEY).send({ picker, installationId: '98765' }).expect(201);
     expect(state.installation.connectedById).toBe(OWNER_ID);
     expect(state.installation.repoMappings['acme-org/api'].teamId).toBe(TEAM_ID);
     await deliverIssue('opened', { number: 84, title: 'Resumed', state: 'open' }).expect(200);
@@ -1371,7 +1390,8 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
 
   it('isolates two admins in one workspace across configuration, repo access, imports and writes', async () => {
     const base = '/api/v1/workspaces/' + WS_ID + '/integrations/github';
-    const call = (method, path = '') => request(app)[method](base + path).set('Authorization', 'Bearer orb_test_key');
+    const call = (method, path = '') => request(app)[method](base + path)
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY);
     const other = { ...state.installation, id: 'second', connectedById: OWNER_ID,
       accountLogin: 'private-org', installationId: '333',
       repoMappings: { 'private-org/private': { teamId: TEAM_ID } } };
@@ -1389,9 +1409,9 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
       repoFullName: 'private-org/private', mapping: { teamId: TEAM_ID },
     } }).expect(400);
     await call('delete', '?installationId=333').expect(404);
-    const picker = signPickerToken({ workspaceId: WS_ID, userId: ADMIN_ID,
-      installations: [{ installationId: '333', accountLogin: 'private-org' }] }, env.SESSION_SECRET);
-    const options = await call('get', '/available-installations').query({ picker }).expect(200);
+    const picker = signPicker({ workspaceId: WS_ID, userId: ADMIN_ID,
+      installations: [{ installationId: '333', accountLogin: 'private-org' }] });
+    const options = await call('get', '/available-installations').set('X-Github-Picker', picker).expect(200);
     expect(options.body.data.installations).toEqual([]);
     await call('post', '/connect-verified').send({ picker, installationId: '333' }).expect(409);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -1418,10 +1438,11 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
     const cfg = await request(app).get(base).set('Authorization', 'Bearer orb_test_key').expect(200);
     expect(cfg.body.data).toEqual({ integration: null, integrations: [] });
     await request(app).get(base + '/repos').set('Authorization', 'Bearer orb_test_key').expect(404);
-    const picker = signPickerToken({ workspaceId: WS_ID, userId: ADMIN_ID,
-      installations: [{ installationId: '98765', accountLogin: 'acme-org' }] }, env.SESSION_SECRET);
+    const picker = signPicker({ workspaceId: WS_ID, userId: ADMIN_ID,
+      installations: [{ installationId: '98765', accountLogin: 'acme-org' }] });
     const connect = () => request(app).post(base + '/connect-verified')
-      .set('Authorization', 'Bearer orb_test_key').send({ picker, installationId: '98765' });
+      .set('Authorization', 'Bearer orb_test_key').set('X-Github-Browser-Key', BROWSER_KEY)
+      .send({ picker, installationId: '98765' });
     state.currentUser = state.users[0];
     await connect().expect(401);
     state.currentUser = state.users[1];
@@ -1486,6 +1507,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
         id: 'inst-row-1',
         workspaceId: WS_ID,
         connectedById: ADMIN_ID,
+        ownerVerifiedAt: new Date(),
         installationId: '10001',
         accountLogin: 'beta-org',
         defaultTeamId: TEAM_ID,
@@ -1498,6 +1520,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
         id: 'inst-row-2',
         workspaceId: WS_ID,
         connectedById: ADMIN_ID,
+        ownerVerifiedAt: new Date(),
         installationId: '10002',
         accountLogin: 'Alpha-Org',
         defaultTeamId: TEAM_ID,
@@ -1551,6 +1574,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
         id: 'inst-row-1',
         workspaceId: WS_ID,
         connectedById: ADMIN_ID,
+        ownerVerifiedAt: new Date(),
         installationId: '20001',
         accountLogin: 'alpha-org',
         defaultTeamId: TEAM_ID,
@@ -1563,6 +1587,7 @@ describe('GitHub Integration E2E (offline mocked Prisma + fetch)', () => {
         id: 'inst-row-2',
         workspaceId: WS_ID,
         connectedById: ADMIN_ID,
+        ownerVerifiedAt: new Date(),
         installationId: '20002',
         accountLogin: 'beta-org',
         defaultTeamId: TEAM_ID,

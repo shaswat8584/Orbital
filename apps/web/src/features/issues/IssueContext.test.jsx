@@ -68,6 +68,19 @@ describe('IssueContext stale request guard', () => {
     });
   });
 
+  it('reloads a filtered list after an edit, and only then', async () => {
+    api.get.mockResolvedValue([{ id: 'a' }]);
+    api.patch.mockResolvedValue({ id: 'a' });
+    const { result } = renderHook(useIssues, { wrapper: IssueProvider });
+    await act(async () => { await result.current.updateIssue('a', { priority: 'low' }); });
+    expect(api.get).toHaveBeenCalledTimes(1);
+    await act(async () => { result.current.setPriorityFilter('low'); });
+    api.get.mockResolvedValue([]);
+    await act(async () => { await result.current.updateIssue('a', { priority: 'high' }); });
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(result.current.issues).toEqual([]);
+  });
+
   it('ignores an older slower response that resolves after a newer request', async () => {
     let resolveInitial;
     let resolveAll;

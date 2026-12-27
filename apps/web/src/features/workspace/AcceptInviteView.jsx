@@ -69,12 +69,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
     setPendingAction('decline');
     setError(null);
     try {
-      // ponytail: the existing pending list maps direct invite tokens to decline IDs.
-      const invitations = await api.get('/workspaces/invitations/my-pending');
-      const invite = invitations.find((item) => item.invitationToken === token);
-      const id = invite?.id || invite?.membershipId;
-      if (!id) throw new Error('This invitation is no longer pending. Check your latest invite link.');
-      await api.post(`/workspaces/invitations/pending/${id}/decline`);
+      await api.post(`/workspaces/invitations/pending/${preview.id}/decline`);
       onDecline();
     } catch (err) {
       setError(err.message || 'Could not decline the invitation. Try again.');

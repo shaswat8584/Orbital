@@ -28,12 +28,13 @@ enum StatusCategory {
   canceled
 }
 
+// PostgreSQL sorts enums in this order, so keep it from least to most urgent.
 enum IssuePriority {
   none
-  urgent
-  high
-  medium
   low
+  medium
+  high
+  urgent
 }
 
 enum ProjectStatus {
@@ -124,7 +125,7 @@ model WorkspaceInvitation {
   workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   email       String
   role        WorkspaceRole    @default(member)
-  token       String           @unique
+  tokenHash   String           @unique @map("token") // SHA-256 of the token in the invitation link
   inviterId   String           @map("inviter_id") @db.Uuid
   inviter     User             @relation("SentInvitations", fields: [inviterId], references: [id], onDelete: Cascade)
   status      InvitationStatus @default(pending)
@@ -266,7 +267,8 @@ model Label {
 
   issues      Issue[]   @relation("IssueLabels")
 
-  @@unique([workspaceId, name])
+  // Workspace-wide labels (no team) have their own unique index, created in the migrations.
+  @@unique([workspaceId, teamId, name])
   @@map("labels")
 }
 
@@ -278,6 +280,7 @@ model Comment {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   body      String
   deletedAt DateTime? @map("deleted_at")
+  githubReceipts GithubCommentReceipt[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -358,6 +361,9 @@ model GithubInstallation {
   connectedById  String?   @map("connected_by_id") @db.Uuid
   installationId String    @map("installation_id")
   accountLogin   String    @map("account_login")
+  // GitHub user who proved they control the account, and when that was last confirmed.
+  ownerGithubId   String?   @map("owner_github_id")
+  ownerVerifiedAt DateTime? @map("owner_verified_at")
   defaultTeamId  String?   @map("default_team_id") @db.Uuid
   repoMappings   Json      @default("{}") @map("repo_mappings")
   settings       Json      @default("{\"publishPermission\":\"admins\",\"publishDefault\":\"opt_in\",\"deleteBehavior\":\"unlink\"}")
@@ -373,6 +379,7 @@ model GithubInstallation {
 
 model IssueLink {
   githubCommentReceipts GithubCommentReceipt[]
+  outboundWrites        GithubOutboundWrite[]
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId  String    @map("workspace_id") @db.Uuid
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -402,8 +409,32 @@ model GithubCommentReceipt {
   issueLinkId     String    @map("issue_link_id") @db.Uuid
   issueLink       IssueLink @relation(fields: [issueLinkId], references: [id], onDelete: Cascade)
   githubCommentId String    @map("github_comment_id")
+  // Set only when Orbital wrote the GitHub comment, so edits and deletions can follow it.
+  commentId       String?   @map("comment_id") @db.Uuid
+  comment         Comment?  @relation(fields: [commentId], references: [id], onDelete: SetNull)
 
   @@id([issueLinkId, githubCommentId])
+  @@index([commentId])
   @@map("github_comment_receipts")
 }
 
+// What a workspace recently sent to GitHub. A webhook that matches is that workspace's own echo.
+model GithubOutboundWrite {
+  issueLinkId String    @map("issue_link_id") @db.Uuid
+  issueLink   IssueLink @relation(fields: [issueLinkId], references: [id], onDelete: Cascade)
+  fingerprint String
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@id([issueLinkId, fingerprint])
+  @@map("github_outbound_writes")
+}
+
+// Cookie sessions (express-session).
+model Session {
+  sid       String   @id
+  data      Json
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("sessions")
+}

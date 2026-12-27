@@ -4,7 +4,7 @@ import { useAuth } from "./AuthContext.jsx";
 import { Pill, Status, StatusIndicator, StatusLabel } from "../../components/kibo-ui/index.js";
 
 export function LoginView({ onSwitchToRegister, invitePreview }) {
-  const { login, signInWithOAuth, resetPassword } = useAuth();
+  const { login, signInWithOAuth, resetPassword, signOutFailed, logout } = useAuth();
   const [email, setEmail] = useState(() => invitePreview?.email || "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -93,6 +93,22 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
               : "Enter your credentials to access your workspace."}
           </p>
         </div>
+
+        {signOutFailed && (
+          <div role="alert" className="mb-4 space-y-3 rounded-lg border border-border bg-surface p-4 text-xs">
+            <p className="text-text-secondary">
+              Sign-out did not finish because the server could not be reached. Reloading this page could sign you
+              back in.
+            </p>
+            <button
+              type="button"
+              onClick={logout}
+              className="h-8 rounded-md border border-border px-3 font-medium text-text-primary transition-colors duration-150 ease-out hover:bg-surface-hover"
+            >
+              Finish signing out
+            </button>
+          </div>
+        )}
 
         {/* Card */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">

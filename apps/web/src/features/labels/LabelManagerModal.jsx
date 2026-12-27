@@ -284,7 +284,9 @@ export function LabelManagerModal({ isOpen, onClose }) {
                   <div className="flex items-center gap-2">
                     <LabelBadge label={lbl} size="sm" />
                     {lbl.teamId && (
-                      <span className="text-[10px] text-text-muted font-mono">(Team scoped)</span>
+                      <span className="text-[10px] text-text-muted">
+                        {teams.find((team) => team.id === lbl.teamId)?.name || 'Team label'}
+                      </span>
                     )}
                   </div>
 

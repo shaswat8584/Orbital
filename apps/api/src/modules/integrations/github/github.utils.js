@@ -65,33 +65,15 @@ export function isStatusLabel(label) {
   return String(label?.name || '').toLowerCase().startsWith('status:');
 }
 
-export function isBotEcho(sender, appSlug = process.env.GITHUB_APP_SLUG || '', payload = null) {
+// True when Orbital's GitHub App sent the event, for any workspace.
+export function isSentByOrbital(sender, appSlug = process.env.GITHUB_APP_SLUG || '', payload = null) {
   const slug = String(appSlug || '').trim().toLowerCase();
+  if (!slug) return false;
 
-  if (sender && typeof sender === 'object') {
-    const login = String(sender.login || '').toLowerCase();
-    const type = String(sender.type || '').toLowerCase();
-    if (slug && login === `${slug}[bot]`) return true;
-    if (type === 'bot' && login.endsWith('[bot]') && slug && login.includes(slug)) {
-      return true;
-    }
-  }
-
-  if (payload && typeof payload === 'object') {
-    const appFromPayload = String(payload.performed_via_github_app?.slug || '').trim().toLowerCase();
-    if (slug && appFromPayload === slug) return true;
-    const commentApp = String(payload.comment?.performed_via_github_app?.slug || '').trim().toLowerCase();
-    if (slug && commentApp === slug) return true;
-    // payload.issue.performed_via_github_app names who created the issue, not who sent this event.
-    if (
-      typeof payload.comment?.body === 'string' &&
-      /^\*\*.+\*\* \(via Orbital\):(?:\r?\n){2}/.test(payload.comment.body)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+  if (String(sender?.login || '').toLowerCase() === `${slug}[bot]`) return true;
+  // payload.issue.performed_via_github_app names who created the issue, not who sent this event.
+  return [payload?.performed_via_github_app, payload?.comment?.performed_via_github_app]
+    .some((app) => String(app?.slug || '').trim().toLowerCase() === slug);
 }
 
 export function formatSyncedCommentBody(authorName, body) {
@@ -108,8 +90,15 @@ export function canPublishToGithub(role, settings = {}) {
   return ['owner', 'admin'].includes(role);
 }
 
+// Ties a GitHub sign-in to the browser tab that started it. Only the hash leaves the server.
+export function hashBrowserKey(browserKey) {
+  return typeof browserKey === 'string' && /^[\w-]{32,128}$/.test(browserKey)
+    ? crypto.createHash('sha256').update(browserKey).digest('base64url')
+    : null;
+}
+
 export function signInstallState(
-  { workspaceId, workspaceSlug, userId, mode = 'install' },
+  { workspaceId, workspaceSlug, userId, browserKeyHash, mode = 'install' },
   secret,
   ttlMs = 15 * 60 * 1000
 ) {
@@ -120,6 +109,7 @@ export function signInstallState(
     workspaceId,
     workspaceSlug,
     userId,
+    browserKeyHash,
     mode,
     exp: Date.now() + ttlMs,
   };
@@ -168,7 +158,7 @@ export function verifyInstallState(state, secret) {
 }
 
 export function signPickerToken(
-  { workspaceId, userId, installations },
+  { workspaceId, userId, browserKeyHash, installations },
   secret,
   ttlMs = 10 * 60 * 1000
 ) {
@@ -178,6 +168,7 @@ export function signPickerToken(
   const payload = {
     workspaceId,
     userId,
+    browserKeyHash,
     installations,
     exp: Date.now() + ttlMs,
   };

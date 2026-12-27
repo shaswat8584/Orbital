@@ -149,7 +149,7 @@ export function createServiceAdapter(user) {
 
     async listWorkspaceMembers(workspaceId) {
       await assertWorkspaceAccess(workspaceId);
-      return workspaceService.listWorkspaceMembers(workspaceId, null, userId);
+      return workspaceService.listWorkspaceMembers(workspaceId, userId);
     },
 
     async listTeams(workspaceId) {

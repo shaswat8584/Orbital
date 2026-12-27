@@ -54,7 +54,7 @@ describe('App & Authentication Routing', () => {
   });
 
   it.each(['password', 'social'])('resumes a Pinout picker after %s sign-in', async (method) => {
-    window.history.replaceState({}, '', '/pinout/settings/integrations?github=pick&picker=test123&tab=gh');
+    window.history.replaceState({}, '', '/pinout/settings/integrations?github=pick&tab=gh#picker=test123');
     let signedIn = false;
     fetch.mockImplementation(async (url) => {
       let data = [];
@@ -88,8 +88,11 @@ describe('App & Authentication Routing', () => {
     expect(window.location.pathname).toBe('/pinout/settings/integrations');
     expect(window.location.search).toBe('?tab=gh');
     expect(sessionStorage.getItem('orbital_oauth_return')).toBeNull();
-    expect(fetch.mock.calls.filter(([url]) => url.includes('/available-installations')).map(([url]) => url))
-      .toEqual([expect.stringContaining('/workspaces/b/integrations/github/available-installations?picker=test123')]);
+    expect(window.location.hash).toBe('');
+    const [[url, options], ...rest] = fetch.mock.calls.filter(([target]) => target.includes('/available-installations'));
+    expect(rest).toEqual([]);
+    expect(url).toMatch(/\/workspaces\/b\/integrations\/github\/available-installations$/);
+    expect(options.headers['X-Github-Picker']).toBe('test123');
   });
 
   it('reports a rejected password without repeating the fallback request', async () => {

@@ -75,6 +75,8 @@ export function IssueCreateModal({
   const [githubRepo, setGithubRepo] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // An issue that was saved but could not be sent to GitHub.
+  const [unsyncedIssue, setUnsyncedIssue] = useState(null);
 
   // Reset form when modal opens
   const wasOpenRef = useRef(false);
@@ -83,6 +85,7 @@ export function IssueCreateModal({
       setTitle("");
       setDescription("");
       setError(null);
+      setUnsyncedIssue(null);
       setLoading(false);
       setPriority("none");
       setStatus(defaultStatus);
@@ -274,7 +277,7 @@ export function IssueCreateModal({
         return;
       }
     }
-    if (loading) return;
+    if (loading || unsyncedIssue) return;
     setError(null);
 
     if (!title.trim()) {
@@ -330,7 +333,8 @@ export function IssueCreateModal({
       setPriority("none");
       setAssigneeId("");
       setSelectedLabelIds([]);
-      onClose();
+      if (created?.githubSyncFailed) setUnsyncedIssue(created);
+      else onClose();
       // Refresh failures must not invite a retry of an already successful POST.
       try {
         await onCreated?.(created);
@@ -358,6 +362,38 @@ export function IssueCreateModal({
   }, [isOpen, handleSubmit]);
 
   if (!isOpen) return null;
+
+  if (unsyncedIssue) {
+    return createPortal(
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="unsynced-issue-title"
+          aria-describedby="unsynced-issue-text"
+          className="w-full max-w-md space-y-4 rounded-xl border border-border bg-surface p-6 shadow-xl"
+        >
+          <h2 id="unsynced-issue-title" className="text-sm font-medium text-text-primary">
+            Issue <span className="font-mono tabular-nums">{unsyncedIssue.identifier}</span> created, but not sent to GitHub
+          </h2>
+          <p id="unsynced-issue-text" className="text-xs text-text-secondary">
+            The issue is saved in Orbital. Open it and use the GitHub section to try again.
+          </p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              autoFocus
+              onClick={onClose}
+              className="h-8 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors duration-150 ease-out hover:bg-accent-hover"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
 
   const selectedTeam =
     teams.find((t) => (t.id || t._id) === selectedTeamId) || currentTeam;

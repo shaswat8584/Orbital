@@ -14,6 +14,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(5000),
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  API_PUBLIC_URL: z.string().url().optional(),
+  RENDER_EXTERNAL_URL: z.string().url().optional(), // Set by Render
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DIRECT_URL: z.string().optional(),
   SUPABASE_URL: z.string().url().optional(),
@@ -39,10 +41,23 @@ const envSchema = z.object({
     message: 'A secure, non-default SESSION_SECRET must be explicitly configured in production',
     path: ['SESSION_SECRET'],
   }
+).refine((data) => !data.GITHUB_APP_ID || data.GITHUB_APP_SLUG, {
+  message: 'GITHUB_APP_SLUG is required with GITHUB_APP_ID. Without it Orbital cannot recognise its own GitHub changes',
+  path: ['GITHUB_APP_SLUG'],
+}).refine(
+  (data) => data.NODE_ENV !== 'production' || !data.GITHUB_CLIENT_ID ||
+    data.API_PUBLIC_URL || data.RENDER_EXTERNAL_URL,
+  {
+    message: 'Set API_PUBLIC_URL to the public address of this API, for example https://api.example.com',
+    path: ['API_PUBLIC_URL'],
+  }
 );
 
 export function validateEnv(customEnv = process.env) {
-  const parsed = envSchema.safeParse(customEnv);
+  // An empty line in a .env file means "not set".
+  const parsed = envSchema.safeParse(
+    Object.fromEntries(Object.entries(customEnv).filter(([, value]) => value !== ''))
+  );
 
   if (!parsed.success) {
     const errorDetails = parsed.error.issues

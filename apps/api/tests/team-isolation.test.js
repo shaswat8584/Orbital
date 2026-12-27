@@ -195,6 +195,7 @@ describe('Team, role and GitHub visibility isolation', () => {
     const installation = await prisma.githubInstallation.create({
       data: {
         workspaceId: workspace.id, connectedById: people.admin.id, installationId: `iso-${ts}`,
+        ownerGithubId: '7', ownerVerifiedAt: new Date(),
         accountLogin: 'acme', repoMappings: { 'acme/private-repo': { teamId: openTeam.id, syncMode: 'two_way' } },
         settings: { publishPermission: 'admins' },
       },

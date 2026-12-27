@@ -145,6 +145,27 @@ export async function createGithubComment({ installationId, repoFullName, issueN
   );
 }
 
+export async function updateGithubComment({ installationId, repoFullName, commentId, body }) {
+  const token = await getInstallationAccessToken(installationId);
+  return githubFetch(`https://api.github.com/repos/${repoFullName}/issues/comments/${commentId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function deleteGithubComment({ installationId, repoFullName, commentId }) {
+  const token = await getInstallationAccessToken(installationId);
+  try {
+    await githubFetch(`https://api.github.com/repos/${repoFullName}/issues/comments/${commentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (err) {
+    if (err?.githubStatus !== 404) throw err; // Already gone.
+  }
+}
+
 export async function listGithubIssues({
   installationId,
   repoFullName,
@@ -170,6 +191,34 @@ export async function getGithubInstallation(installationId) {
     method: 'GET',
     headers: { Authorization: `Bearer ${jwt}` },
   });
+}
+
+// Asks GitHub whether a person still owns the account, or still administers the organization.
+// Needs the organization permission Members: read, which connecting an organization already requires.
+export async function checkInstallationOwner({ installationId, githubUserId }) {
+  try {
+    const { account } = await getGithubInstallation(installationId);
+    const accountLogin = account.login;
+    if (account.type !== 'Organization') {
+      return { status: String(account.id) === githubUserId ? 'verified' : 'revoked', accountLogin };
+    }
+    const headers = { Authorization: `Bearer ${await getInstallationAccessToken(installationId)}` };
+    // Look the person up by ID, because a username can be renamed and taken by someone else.
+    const user = await githubFetch(`https://api.github.com/user/${encodeURIComponent(githubUserId)}`, {
+      method: 'GET', headers,
+    });
+    const membership = await githubFetch(
+      `https://api.github.com/orgs/${encodeURIComponent(accountLogin)}/memberships/${encodeURIComponent(user.login)}`,
+      { method: 'GET', headers }
+    );
+    const isAdmin = membership?.state === 'active' && membership?.role === 'admin';
+    return { status: isAdmin ? 'verified' : 'revoked', accountLogin };
+  } catch (err) {
+    // 404 means the installation, the person or the membership is gone. Anything else is no answer.
+    if (err?.githubStatus === 404) return { status: 'revoked' };
+    console.warn('Could not confirm GitHub account access:', err.message);
+    return { status: 'unknown' };
+  }
 }
 
 async function listGithubPages(path, field, headers, perPage = 100) {
@@ -272,6 +321,7 @@ export async function listUserInstallations(userAccessToken) {
       accountLogin: inst.account.login,
       accountType: inst.account.type || 'User',
       avatarUrl: inst.account.avatar_url || null,
+      ownerGithubId: userData?.id ? String(userData.id) : null,
     }))
     .sort((a, b) => a.accountLogin.localeCompare(b.accountLogin, undefined, { sensitivity: 'base' }));
 }

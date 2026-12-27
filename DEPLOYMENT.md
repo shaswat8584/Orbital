@@ -44,6 +44,7 @@ All production deployments require the following environment variables:
 | `NODE_ENV`                  | Environment identifier                               | `production`                                                                                                     |
 | `PORT`                      | API listening port                                   | `5000` (or dynamic port assigned by host)                                                                        |
 | `WEB_ORIGIN`                | Allowed CORS origin (exact frontend URL)             | `https://orbital-web.vercel.app`                                                                                 |
+| `API_PUBLIC_URL`            | Public address of this API, for the GitHub callback. Not needed on Render without a custom domain | `https://api.orbital.app` |
 | `DATABASE_URL`              | Supabase pooled connection string (port 5432/6543)   | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
 | `DIRECT_URL`                | Supabase direct connection string for migrations     | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
 | `SUPABASE_URL`              | Supabase project API URL                             | `https://vwlkirdlezhanvvlwisq.supabase.co`                                                                       |
@@ -68,30 +69,28 @@ All production deployments require the following environment variables:
 The PostgreSQL schema is defined declaratively in [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma).
 
 
-### Schema Synchronization
+### Migrations
 
-
-To sync the schema with the live Supabase PostgreSQL database:
+Every database change is a migration in [`apps/api/prisma/migrations`](./apps/api/prisma/migrations). Apply new ones before deploying the API:
 
 ```bash
-# Generate the Prisma Client
-npx prisma generate --schema=apps/api/prisma/schema.prisma
-
-# Push schema changes directly to Supabase
-npx prisma db push --schema=apps/api/prisma/schema.prisma
-npx prisma db execute --schema=apps/api/prisma/schema.prisma --file=apps/api/prisma/sql/pending-invitations.sql
+npm run db:migrate --workspace=apps/api
 ```
 
-Run both steps before deploying the API. The schema adds GitHub comment receipts.
-The SQL script enforces one pending invitation per workspace and normalized email.
-It retains the latest-expiring pending link and marks older duplicates declined.
-Review duplicate invitations before rollout. The script is safe to rerun.
+A database that was created with `prisma db push` needs a one-time baseline first. Follow step 6 of [FIX-GUIDE.md](FIX-GUIDE.md#step-6-update-the-live-database). Do not use `prisma db push` on a production database: it skips the indexes and row level security that only the migrations contain.
 
-### GitHub connection ownership
+### Row level security
 
-For an existing database, apply [the ownership migration](apps/api/prisma/sql/github-connection-ownership.sql) before deploying the new API. The migration adds the same column and index as the updated Prisma schema. Regenerate the Prisma client and release the API and web app together.
+Every table has row level security enabled and no policies. The API must connect as the role that owns the tables (`postgres` on Supabase). A new table needs `ENABLE ROW LEVEL SECURITY` in its migration.
 
-Each admin must select **Connect GitHub** and verify their own installations once. Legacy rows remain hidden until verified. Existing mappings, policies and linked issues are retained. See the [connection flow](GITHUB-CONNECTION-FLOW.md) for details.
+### GitHub App
+
+- Permissions: repository **Issues** (read and write), organization **Members** (read-only).
+- Events: **Issues**, **Issue comment**, **Repository**.
+- Callback URL: `<API_PUBLIC_URL>/api/v1/integrations/github/callback`.
+- `GITHUB_APP_SLUG` is required whenever `GITHUB_APP_ID` is set.
+
+See the [connection flow](GITHUB-CONNECTION-FLOW.md) for how connections are verified.
 
 ### Relational Integrity & Cascades
 
@@ -144,8 +143,7 @@ This setup uses zero-cost / low-cost production hosting with continuous delivery
    - Confirm your **Connection string** (URI mode, Port `5432` with connection pooling).
 3. Ensure schema is in sync:
    ```bash
-   npx prisma db push --schema=apps/api/prisma/schema.prisma
-   npx prisma db execute --schema=apps/api/prisma/schema.prisma --file=apps/api/prisma/sql/pending-invitations.sql
+   npm run db:migrate --workspace=apps/api
    ```
 
 ---

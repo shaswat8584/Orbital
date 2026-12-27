@@ -23,7 +23,8 @@ const authLimiter = rateLimit({
 
 router.post('/register', authLimiter, authController.register);
 router.post('/login', authLimiter, authController.login);
-router.post('/logout', requireAuth, authController.logout);
+// No requireAuth: an expired token must not keep the cookie session alive.
+router.post('/logout', authController.logout);
 router.get('/me', requireAuth, authController.getMe);
 router.patch('/me', requireAuth, authController.updateMe);
 

@@ -98,6 +98,21 @@ describe('IssueCreateModal Component', () => {
     };
   });
 
+  it('warns when the saved issue could not be sent to GitHub', async () => {
+    mockCreateIssue.mockResolvedValueOnce({ id: 'i', identifier: 'ORB-7', githubSyncFailed: true });
+    const onClose = vi.fn();
+    const onCreated = vi.fn();
+    render(<IssueCreateModal isOpen onClose={onClose} onCreated={onCreated} />);
+    fireEvent.change(screen.getByLabelText('Issue title'), { target: { value: 'Broken sync' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Issue ORB-7 created, but not sent to GitHub');
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockCreateIssue).toHaveBeenCalledTimes(1);
+  });
+
   it('renders full-screen canvas into document.body with breadcrumbs and title input', () => {
     const { baseElement } = render(<IssueCreateModal isOpen={true} onClose={vi.fn()} />);
 

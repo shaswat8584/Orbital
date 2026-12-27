@@ -81,9 +81,12 @@ export async function login(req, res, next) {
 
 export async function logout(req, res, next) {
   if (req.session && req.session.destroy) {
+    const { cookie } = req.session;
     req.session.destroy((err) => {
       if (err) return next(err);
-      res.clearCookie(env.SESSION_COOKIE_NAME);
+      // Browsers ignore the removal unless these match the original cookie.
+      const { path, httpOnly, secure, sameSite } = cookie;
+      res.clearCookie(env.SESSION_COOKIE_NAME, { path, httpOnly, secure, sameSite });
       res.json({
         data: {
           message: 'Successfully logged out',

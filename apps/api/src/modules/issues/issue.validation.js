@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PRIORITY_VALUES = ['none', 'urgent', 'high', 'medium', 'low'];
+export const PRIORITY_VALUES = ['none', 'low', 'medium', 'high', 'urgent'];
 export const STATUS_CATEGORIES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'];
 
 export const createIssueSchema = z.object({

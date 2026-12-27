@@ -4,7 +4,7 @@ import {
   canPublishToGithub,
   computeContentHash,
   formatSyncedCommentBody,
-  isBotEcho,
+  isSentByOrbital,
   mapGithubToOrbitalCategory,
   mapOrbitalCategoryToGithub,
   signInstallState,
@@ -83,26 +83,28 @@ describe('github.utils', () => {
     expect(mapGithubToOrbitalCategory('CLOSED', 'not_planned', [])).toBe('canceled');
   });
 
-  it('detects bot echoes for the configured app slug and Orbital payload markers', () => {
-    expect(isBotEcho({ login: 'orbital-app[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
-    expect(isBotEcho({ login: 'Orbital-App[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
-    expect(isBotEcho({ login: 'dependabot[bot]', type: 'Bot' }, 'orbital-app')).toBe(false);
-    expect(isBotEcho({ login: 'octocat', type: 'User' }, 'orbital-app')).toBe(false);
-    expect(isBotEcho(null, 'orbital-app')).toBe(false);
+  it('recognises only events sent by the configured GitHub App', () => {
+    expect(isSentByOrbital({ login: 'orbital-app[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
+    expect(isSentByOrbital({ login: 'Orbital-App[bot]', type: 'Bot' }, 'orbital-app')).toBe(true);
+    expect(isSentByOrbital({ login: 'dependabot[bot]', type: 'Bot' }, 'orbital-app')).toBe(false);
+    expect(isSentByOrbital({ login: 'octocat', type: 'User' }, 'orbital-app')).toBe(false);
+    expect(isSentByOrbital(null, 'orbital-app')).toBe(false);
     expect(
-      isBotEcho(
+      isSentByOrbital(
         { login: 'octocat', type: 'User' },
         'orbital-app',
         { performed_via_github_app: { slug: 'orbital-app' } }
       )
     ).toBe(true);
     expect(
-      isBotEcho(
+      isSentByOrbital(
         { login: 'octocat', type: 'User' },
         'orbital-app',
-        { comment: { body: '**Alice** (via Orbital):\n\nEchoed comment' } }
+        { comment: { body: '**Alice** (via Orbital):\n\nTyped by a person' } }
       )
-    ).toBe(true);
+    ).toBe(false);
+    expect(isSentByOrbital({ login: 'my-orbital-app[bot]', type: 'Bot' }, 'orbital-app')).toBe(false);
+    expect(isSentByOrbital({ login: '[bot]', type: 'Bot' }, '')).toBe(false);
   });
 
   it('formats outbound synced comments', () => {

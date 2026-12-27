@@ -1,0 +1,2 @@
+# Prisma stores a checksum of each migration, so line endings must be the same on every machine.
+apps/api/prisma/migrations/** text eol=lf
