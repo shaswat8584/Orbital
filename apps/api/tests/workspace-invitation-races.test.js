@@ -25,7 +25,7 @@ vi.mock('../src/database/prisma.js', () => ({
 }));
 
 const email = 'member@example.com';
-const invitation = { id: 'invite', workspaceId: 'ws', email, status: 'pending', token: 'original' };
+const invitation = { id: 'invite', workspaceId: 'ws', email, status: 'pending', tokenHash: 'original' };
 const recipient = { membershipId: invitation.id, userEmail: email };
 const invite = () => inviteMemberToWorkspace({ workspaceId: 'ws', inviterId: 'admin', email });
 
@@ -65,10 +65,10 @@ describe('concurrent invitation decisions', () => {
     };
     prisma.$transaction.mockImplementation((run) => run(tx));
     prisma.user.findUnique.mockResolvedValue({ email });
-    await expect(acceptWorkspaceInvitation({ token: invitation.token, userId: 'user' }))
+    await expect(acceptWorkspaceInvitation({ token: 'link-token', userId: 'user' }))
       .rejects.toMatchObject({ statusCode: 409, code: 'INVITATION_NO_LONGER_PENDING' });
     expect(tx.workspaceInvitation.updateMany).toHaveBeenCalledWith({
-      where: { id: 'invite', token: 'original', status: 'pending', expiresAt: { gt: expect.any(Date) } },
+      where: { id: 'invite', tokenHash: 'original', status: 'pending', expiresAt: { gt: expect.any(Date) } },
       data: { status: 'accepted' },
     });
     expect(tx.workspaceMembership.create).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe('concurrent invitation decisions', () => {
     prisma.workspaceInvitation.updateMany.mockResolvedValue({ count: 0 });
     await expect(declinePendingInvitation(recipient)).rejects.toMatchObject({ statusCode: 409 });
     expect(prisma.workspaceInvitation.updateMany).toHaveBeenCalledWith({
-      where: { id: 'invite', token: 'original', status: 'pending', expiresAt: { gt: expect.any(Date) } },
+      where: { id: 'invite', tokenHash: 'original', status: 'pending', expiresAt: { gt: expect.any(Date) } },
       data: { status: 'declined' },
     });
   });

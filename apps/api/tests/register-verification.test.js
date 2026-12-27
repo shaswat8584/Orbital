@@ -3,7 +3,7 @@ import request from 'supertest';
 
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
-  prisma: { user: { findUnique: vi.fn(), create: vi.fn(async ({ data }) => data) } },
+  prisma: { session: { upsert: vi.fn(async () => ({})), deleteMany: vi.fn(async () => ({})) }, user: { findUnique: vi.fn(), create: vi.fn(async ({ data }) => data) } },
 }));
 vi.mock('../src/database/prisma.js', () => ({ default: mocks.prisma }));
 vi.mock('../src/database/supabase.js', () => {

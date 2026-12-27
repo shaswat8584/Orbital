@@ -6,6 +6,7 @@ import session from 'express-session';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { getDatabaseStatus } from './database/connection.js';
+import { PrismaSessionStore } from './database/sessionStore.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import authRouter from './modules/auth/auth.routes.js';
 import workspaceRouter from './modules/workspaces/workspace.routes.js';
@@ -40,7 +41,10 @@ app.use(
     origin: env.WEB_ORIGIN,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Workspace-Id'],
+    allowedHeaders: [
+      'Content-Type', 'Authorization', 'X-Requested-With', 'X-Workspace-Id',
+      'X-Github-Browser-Key', 'X-Github-Picker',
+    ],
   })
 );
 
@@ -56,8 +60,9 @@ app.use(
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 
-// Server-managed sessions with persistent store
+// Server-managed sessions, stored in PostgreSQL
 const sessionConfig = {
+  store: new PrismaSessionStore(),
   name: env.SESSION_COOKIE_NAME,
   secret: env.SESSION_SECRET,
   resave: false,
@@ -70,7 +75,6 @@ const sessionConfig = {
   },
 };
 
-// shortcut: uses in-memory session store until a Postgres store is added; prefer Supabase JWT bearer auth for multi-instance deploys
 app.use(session(sessionConfig));
 
 // Production cookies are SameSite=None, so browsers attach them to cross-site form posts.

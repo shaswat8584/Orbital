@@ -133,6 +133,14 @@ export async function getProject(projectId, workspaceId) {
   };
 }
 
+// The allowed values come from listProjectsQuerySchema.
+function projectOrder(sort = '-updatedAt') {
+  const field = sort.replace(/^-/, '');
+  const direction = sort.startsWith('-') ? 'desc' : 'asc';
+  // Projects without a target date go last in both directions.
+  return { [field]: field === 'targetDate' ? { sort: direction, nulls: 'last' } : direction };
+}
+
 export async function listProjects({ workspaceId, userId, query = {} }) {
   const where = { workspaceId };
   where.AND = [optionalTeamWhere(await getVisibleTeamIds({ workspaceId, userId }))];
@@ -160,7 +168,7 @@ export async function listProjects({ workspaceId, userId, query = {} }) {
   const [projects, total] = await Promise.all([
     prisma.project.findMany({
       where,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      orderBy: [projectOrder(query.sort), { id: 'asc' }],
       skip,
       take: limit,
       include: {

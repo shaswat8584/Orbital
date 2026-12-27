@@ -5,6 +5,11 @@ import { generateDefaultTeamKey, releaseOpenWork } from '../teams/team.service.j
 import { getVisibleTeamIds } from '../../access/teamAccess.js';
 import { RESERVED_SLUGS } from './workspace.validation.js';
 
+// Only the hash is stored. The token itself exists in the link given to the admin.
+function hashInvitationToken(token) {
+  return crypto.createHash('sha256').update(token.trim()).digest('hex');
+}
+
 function slugify(text) {
   return text
     .toString()
@@ -164,7 +169,7 @@ export async function updateWorkspace(workspaceId, { name, slug }) {
   return serialize(updated);
 }
 
-export async function listWorkspaceMembers(workspaceId, callerRole = null, viewerId = null) {
+export async function listWorkspaceMembers(workspaceId, viewerId = null) {
   // Callers learn who belongs to the teams they can see, and nothing about other teams.
   const visibleTeamIds = viewerId ? await getVisibleTeamIds({ workspaceId, userId: viewerId }) : [];
   const teamRows = await prisma.teamMembership.findMany({
@@ -199,15 +204,12 @@ export async function listWorkspaceMembers(workspaceId, callerRole = null, viewe
     createdAt: m.createdAt,
   }));
 
-  const isPrivileged = callerRole === 'owner' || callerRole === 'admin';
-
   const inviteItems = invitations.map((inv) => ({
     id: inv.id,
     _id: inv.id,
     role: inv.role,
     status: 'invited',
     user: { email: inv.email, name: inv.email.split('@')[0] },
-    ...(isPrivileged ? { invitationToken: inv.token } : {}),
     invitationExpiresAt: inv.expiresAt,
     createdAt: inv.createdAt,
   }));
@@ -256,9 +258,10 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
   const now = new Date();
   if (existingPending && existingPending.expiresAt > now) throw conflict;
 
+  const token = crypto.randomBytes(32).toString('hex');
   const data = {
     role,
-    token: crypto.randomBytes(32).toString('hex'),
+    tokenHash: hashInvitationToken(token),
     inviterId,
     expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
   };
@@ -287,7 +290,7 @@ export async function inviteMemberToWorkspace({ workspaceId, inviterId, email, r
       role: invitation.role,
       status: 'invited',
     },
-    invitationToken: data.token,
+    invitationToken: token,
     user: { email: normalizedEmail, name: normalizedEmail.split('@')[0] },
   };
 }
@@ -301,7 +304,7 @@ export async function getInvitationDetails(token) {
   }
 
   const invitation = await prisma.workspaceInvitation.findUnique({
-    where: { token: token.trim() },
+    where: { tokenHash: hashInvitationToken(token) },
     include: {
       workspace: { select: { id: true, name: true, slug: true } },
       inviter: { select: { id: true, name: true, email: true, avatarUrl: true } },
@@ -323,6 +326,7 @@ export async function getInvitationDetails(token) {
   }
 
   return {
+    id: invitation.id,
     workspace: serialize(invitation.workspace),
     inviter: serialize(invitation.inviter),
     role: invitation.role,
@@ -335,7 +339,7 @@ async function finishPendingInvitation(db, invitation, status) {
   const { count } = await db.workspaceInvitation.updateMany({
     where: {
       id: invitation.id,
-      token: invitation.token,
+      tokenHash: invitation.tokenHash,
       status: 'pending',
       expiresAt: { gt: new Date() },
     },
@@ -351,9 +355,12 @@ async function finishPendingInvitation(db, invitation, status) {
 
 export async function acceptWorkspaceInvitation({ token, userId }) {
   const invitation = await prisma.workspaceInvitation.findUnique({
-    where: { token: token.trim() },
+    where: { tokenHash: hashInvitationToken(token) },
   });
+  return acceptInvitation(invitation, userId);
+}
 
+async function acceptInvitation(invitation, userId) {
   if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Invalid or expired invitation token');
     error.statusCode = 400;
@@ -451,9 +458,9 @@ export async function resendWorkspaceInvitation({ workspaceId, membershipId, inv
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
   const updated = await prisma.workspaceInvitation.update({
-    where: { id: invitation.id, status: 'pending', token: invitation.token },
+    where: { id: invitation.id, status: 'pending', tokenHash: invitation.tokenHash },
     data: {
-      token: rawToken,
+      tokenHash: hashInvitationToken(rawToken),
       expiresAt,
       inviterId,
     },
@@ -461,7 +468,13 @@ export async function resendWorkspaceInvitation({ workspaceId, membershipId, inv
 
   return {
     invitationToken: rawToken,
-    membership: serialize(updated),
+    membership: {
+      id: updated.id,
+      _id: updated.id,
+      role: updated.role,
+      status: 'invited',
+      expiresAt: updated.expiresAt,
+    },
   };
 }
 
@@ -483,7 +496,6 @@ export async function listUserPendingInvitations(user) {
     id: inv.id,
     _id: inv.id,
     membershipId: inv.id,
-    invitationToken: inv.token,
     role: inv.role,
     workspace: serialize(inv.workspace),
     inviter: serialize(inv.inviter),
@@ -504,7 +516,7 @@ export async function acceptPendingInvitationById({ membershipId, userId }) {
     throw error;
   }
 
-  return acceptWorkspaceInvitation({ token: invitation.token, userId });
+  return acceptInvitation(invitation, userId);
 }
 
 export async function declinePendingInvitation({ membershipId, userEmail }) {

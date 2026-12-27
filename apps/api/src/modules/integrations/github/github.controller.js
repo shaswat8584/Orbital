@@ -8,7 +8,8 @@ import {
 } from './github.validation.js';
 import { redactIssueLinks } from './github.visibility.js';
 import * as githubService from './github.service.js';
-import { verifyGithubSignature } from './github.utils.js';
+import { hashBrowserKey, verifyGithubSignature } from './github.utils.js';
+import { env } from '../../../config/env.js';
 
 export async function linkProfile(req, res, next) {
   try {
@@ -227,11 +228,26 @@ export async function webhook(req, res, next) {
   }
 }
 
+// Use the configured address. The Host header is chosen by whoever sends the request.
+function githubCallbackUrl(req) {
+  const base = env.API_PUBLIC_URL || env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`;
+  return `${base.replace(/\/+$/, '')}/api/v1/integrations/github/callback`;
+}
+
+function browserKeyHash(req) {
+  const hash = hashBrowserKey(req.get('X-Github-Browser-Key'));
+  if (hash) return hash;
+  throw Object.assign(new Error('Reload the page and connect GitHub again.'), {
+    statusCode: 400, code: 'BROWSER_KEY_REQUIRED',
+  });
+}
+
 export async function getInstallUrl(req, res, next) {
   try {
     const result = await githubService.buildGithubInstallUrl({
       workspaceId: req.params.workspaceId,
       userId: req.user.id,
+      browserKeyHash: browserKeyHash(req),
     });
     res.json({ data: result });
   } catch (err) {
@@ -241,11 +257,11 @@ export async function getInstallUrl(req, res, next) {
 
 export async function getOAuthPickerUrl(req, res, next) {
   try {
-    const callbackUrl = `${req.protocol}://${req.get('host')}/api/v1/integrations/github/callback`;
     const result = await githubService.buildGithubOAuthPickerUrl({
       workspaceId: req.params.workspaceId,
       userId: req.user.id,
-      callbackUrl,
+      browserKeyHash: browserKeyHash(req),
+      callbackUrl: githubCallbackUrl(req),
     });
     res.json({ data: result });
   } catch (err) {
@@ -258,7 +274,8 @@ export async function listAvailableInstallations(req, res, next) {
     const result = await githubService.getVerifiedPickerInstallations({
       workspaceId: req.params.workspaceId,
       userId: req.user.id,
-      picker: req.query?.picker,
+      browserKeyHash: browserKeyHash(req),
+      picker: req.get('X-Github-Picker'),
     });
     res.json({ data: result });
   } catch (err) {
@@ -282,6 +299,7 @@ export async function connectVerified(req, res, next) {
     const integration = await githubService.connectVerifiedInstallation({
       workspaceId: req.params.workspaceId,
       userId: req.user.id,
+      browserKeyHash: browserKeyHash(req),
       ...parsed.data,
     });
     res.status(201).json({ data: { integration } });
@@ -292,14 +310,13 @@ export async function connectVerified(req, res, next) {
 
 export async function installCallback(req, res, next) {
   try {
-    const callbackUrl = `${req.protocol}://${req.get('host')}/api/v1/integrations/github/callback`;
     const { redirectUrl } = await githubService.handleGithubInstallCallback({
       installationId: req.query?.installation_id,
       code: req.query?.code,
       state: req.query?.state,
       setupAction: req.query?.setup_action,
       oauthError: req.query?.error,
-      callbackUrl,
+      callbackUrl: githubCallbackUrl(req),
     });
     res.redirect(302, redirectUrl);
   } catch (err) {

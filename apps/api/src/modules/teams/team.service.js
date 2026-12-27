@@ -1,6 +1,7 @@
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
 import { accessError, getVisibleTeamIds, isWorkspaceAdminRole } from '../../access/teamAccess.js';
+import { syncStatusesToGithub } from '../integrations/github/github.service.js';
 
 export function generateDefaultTeamKey(workspaceName) {
   if (!workspaceName || typeof workspaceName !== 'string') return 'GEN';
@@ -324,6 +325,7 @@ export async function updateTeamStatuses(teamId, newStatuses) {
     throw error;
   }
 
+  let recategorised = [];
   await prisma.$transaction(async (tx) => {
     const existingStatuses = await tx.teamStatus.findMany({
       where: { teamId },
@@ -368,6 +370,10 @@ export async function updateTeamStatuses(teamId, newStatuses) {
       }
     }
 
+    recategorised = changes
+      .filter(({ previous, data }) => previous && previous.category !== data.category)
+      .map(({ previous }) => previous.id);
+
     // Free occupied names before swaps under the unique (teamId, name) constraint.
     for (const { previous, data } of changes) {
       if (previous && previous.name !== data.name && changes.some((c) => c.data.name === previous.name)) {
@@ -389,6 +395,9 @@ export async function updateTeamStatuses(teamId, newStatuses) {
       }
     }
   }, { maxWait: 15000, timeout: 30000 });
+
+  // Not awaited: a busy status can hold hundreds of linked issues. Failures appear on each issue.
+  if (recategorised.length) void syncStatusesToGithub({ teamId, statusIds: recategorised });
 
   const updatedTeam = await prisma.team.findUnique({
     where: { id: teamId },
@@ -415,6 +424,10 @@ export async function deleteTeam(teamId) {
   }
 
   await prisma.$transaction(async (tx) => {
+    // Issues need a team, and new members join the first one.
+    if (await tx.team.count({ where: { workspaceId: team.workspaceId } }) === 1) {
+      throw accessError(409, 'LAST_TEAM', 'A workspace needs at least one team. Create another team first.');
+    }
     const openIssues = await tx.issue.count({
       where: { teamId, statusCategory: { notIn: ['completed', 'canceled'] } },
     });

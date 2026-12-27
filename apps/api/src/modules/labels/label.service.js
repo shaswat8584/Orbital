@@ -1,6 +1,26 @@
 import prisma from '../../database/prisma.js';
 import { serialize } from '../../database/utils.js';
-import { assertTeamAccess, getVisibleTeamIds, optionalTeamWhere } from '../../access/teamAccess.js';
+import {
+  accessError,
+  assertTeamAccess,
+  getVisibleTeamIds,
+  optionalTeamWhere,
+} from '../../access/teamAccess.js';
+
+// Names are unique among the labels a team can use: its own and the workspace-wide ones.
+// A clash with another team is allowed, because reporting it would reveal that team's labels.
+async function assertNameAvailable({ workspaceId, teamId, name, exceptId }) {
+  const existing = await prisma.label.findFirst({
+    where: {
+      workspaceId,
+      ...(exceptId && { id: { not: exceptId } }),
+      OR: [{ teamId: null }, ...(teamId ? [{ teamId }] : [])],
+      name: { equals: name, mode: 'insensitive' },
+    },
+  });
+  if (!existing) return;
+  throw accessError(409, 'DUPLICATE_LABEL', `A label named '${name}' already exists`);
+}
 
 export async function createLabel({ workspaceId, createdBy, data }) {
   let targetTeamId = null;
@@ -19,21 +39,7 @@ export async function createLabel({ workspaceId, createdBy, data }) {
     targetTeamId = team.id;
   }
 
-  const existing = await prisma.label.findFirst({
-    where: {
-      workspaceId,
-      name: { equals: data.name.trim(), mode: 'insensitive' },
-    },
-  });
-
-  if (existing) {
-    const error = new Error(
-      `A label named '${data.name.trim()}' already exists in this workspace`
-    );
-    error.statusCode = 409;
-    error.code = 'DUPLICATE_LABEL';
-    throw error;
-  }
+  await assertNameAvailable({ workspaceId, teamId: targetTeamId, name: data.name.trim() });
 
   const label = await prisma.label.create({
     data: {
@@ -85,7 +91,12 @@ export async function updateLabel(arg1, arg2, arg3) {
   }
 
   const data = {};
-  if (updates.name !== undefined) data.name = updates.name.trim();
+  if (updates.name !== undefined) {
+    data.name = updates.name.trim();
+    await assertNameAvailable({
+      workspaceId, teamId: label.teamId, name: data.name, exceptId: label.id,
+    });
+  }
   if (updates.color !== undefined) data.color = updates.color;
 
   const updated = await prisma.label.update({

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import * as workspaceController from './workspace.controller.js';
 import * as teamController from '../teams/team.controller.js';
 import * as issueController from '../issues/issue.controller.js';
@@ -13,8 +14,29 @@ import {
   requireWorkspaceMember,
   requireWorkspaceRole,
 } from '../../middleware/auth.js';
+import { env } from '../../config/env.js';
 
 const router = Router();
+
+function invitationLimiter(max) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: env.NODE_ENV === 'test' ? 1000 : max,
+    // Count per person once signed in. A shared office address must not block a whole team.
+    keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
+    message: {
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many invitation requests. Wait a few minutes and try again.',
+        details: [],
+      },
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+}
+const sendLimiter = invitationLimiter(50);
+const openLimiter = invitationLimiter(100);
 
 // User pending invitations routes (authenticated user)
 router.get('/invitations/my-pending', requireAuth, workspaceController.listMyPendingInvitations);
@@ -24,13 +46,13 @@ router.post('/invitations/pending/:membershipId/accept', requireAuth, workspaceC
 router.post('/invitations/pending/:membershipId/decline', requireAuth, workspaceController.declinePendingInvitation);
 
 // Public invitation preview routes (unauthenticated)
-router.get('/invitations/preview/:token', workspaceController.getInvitationPreview);
-router.get('/invitations/:token', workspaceController.getInvitationPreview);
+router.get('/invitations/preview/:token', openLimiter, workspaceController.getInvitationPreview);
+router.get('/invitations/:token', openLimiter, workspaceController.getInvitationPreview);
 
 // Workspaces list and creation (authenticated user)
 router.get('/', requireAuth, workspaceController.listWorkspaces);
 router.post('/', requireAuth, workspaceController.createWorkspace);
-router.post('/invitations/accept', requireAuth, workspaceController.acceptInvitation);
+router.post('/invitations/accept', requireAuth, openLimiter, workspaceController.acceptInvitation);
 
 // Workspace-scoped routes (requires membership)
 router.get(
@@ -68,6 +90,7 @@ router.post(
   requireAuth,
   requireWorkspaceMember,
   requireWorkspaceRole(['owner', 'admin']),
+  sendLimiter,
   workspaceController.inviteMember
 );
 
@@ -76,6 +99,7 @@ router.post(
   requireAuth,
   requireWorkspaceMember,
   requireWorkspaceRole(['owner', 'admin']),
+  sendLimiter,
   workspaceController.resendInvitation
 );
 

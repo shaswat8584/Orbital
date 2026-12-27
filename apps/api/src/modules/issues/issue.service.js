@@ -152,6 +152,7 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
   }, { maxWait: 15000, timeout: 30000, ...(data.projectId && { isolationLevel: 'Serializable' }) });
 
   // Best-effort outbound GitHub sync on create when requested
+  let githubSyncFailed = false;
   if (data.syncToGithub && data.githubRepo) {
     try {
       const link = await pushIssueToGithub({
@@ -162,11 +163,13 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
         actorRole,
       });
       issue.links = link ? [link] : [];
+      githubSyncFailed = Boolean(link?.syncError);
     } catch (err) {
       if (err?.statusCode === 403 || err?.code === 'FORBIDDEN') {
         await prisma.issue.delete({ where: { id: issue.id } }).catch(() => {});
         throw err;
       }
+      githubSyncFailed = true;
       console.warn('Best-effort GitHub issue creation sync failed:', err.message);
     }
   }
@@ -199,7 +202,9 @@ export async function createIssue({ workspaceId, teamId, creatorId, actorRole = 
     });
   }
 
-  return presentIssue(issue, creatorId);
+  const presented = await presentIssue(issue, creatorId);
+  // The issue is saved, so this is a warning and not a failure.
+  return githubSyncFailed ? { ...presented, githubSyncFailed } : presented;
 }
 
 export async function getIssueById(issueId, workspaceId, userId) {

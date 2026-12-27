@@ -2,7 +2,7 @@ import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
 import { recordActivity } from '../activities/activity.service.js';
 import { createNotification } from '../notifications/notification.service.js';
-import { syncCommentToGithub } from '../integrations/github/github.service.js';
+import { syncCommentChangeToGithub, syncCommentToGithub } from '../integrations/github/github.service.js';
 
 export async function createComment({ workspaceId, issueId, authorId, body }) {
   const isUUID = isValidUUID(issueId);
@@ -153,6 +153,8 @@ export async function updateComment({ commentId, workspaceId, userId, userRole, 
     },
   });
 
+  await syncCommentChangeToGithub({ comment: updated, authorName: updated.user?.name });
+
   return formatComment(updated);
 }
 
@@ -179,7 +181,7 @@ export async function deleteComment({ commentId, workspaceId, userId, userRole }
     throw error;
   }
 
-  await prisma.$transaction([
+  const [deleted] = await prisma.$transaction([
     prisma.comment.update({
       where: { id: commentId },
       data: { deletedAt: new Date() },
@@ -194,6 +196,7 @@ export async function deleteComment({ commentId, workspaceId, userId, userRole }
       data: { metadata: { commentId } },
     }),
   ]);
+  await syncCommentChangeToGithub({ comment: deleted });
 
   return { success: true };
 }
