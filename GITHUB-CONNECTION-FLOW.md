@@ -39,11 +39,29 @@ The API derives the owner from the signed-in user. A typed installation ID canno
 
 ## Existing connections
 
-Apply [the database migration](apps/api/prisma/sql/github-connection-ownership.sql) before deploying the API. Existing rows have no recorded owner. The first eligible admin who verifies that installation through GitHub claims it in that workspace. No owner is inferred from names, email addresses or workspace roles.
+Connections made before owners were recorded have no owner. The first eligible admin who verifies that installation through GitHub claims it in that workspace. No owner is inferred from names, email addresses or workspace roles.
 
 Removing or demoting an admin releases their connections in that workspace and preserves the mappings. Unclaimed connections pause automatic imports, updates and comments in both directions. To resume, an eligible workspace admin must select **Connect GitHub**, authorize the GitHub account and select the installation. The admin must own the personal GitHub account or administer the GitHub organization.
 
+## Daily check
+
+Orbital asks GitHub once a day, when a connection is used, whether the person who connected it still owns the account or administers the organization. This uses the organization permission **Members: read**.
+
+| GitHub's answer | Result |
+| --- | --- |
+| Still an admin | The connection continues. A renamed account is updated |
+| No longer an admin, or the account is gone | The connection is released, mappings are kept, and the person gets a notification |
+| No answer | The connection continues for seven days after the last successful check, then pauses |
+
+Connections made before this check existed also have seven days. Their owners see a notice in the settings and must connect again once.
+
 Removing a repository mapping stops automatic sync for that repository, including previously linked issues. Imported issues stay in their team.
+
+Renamed repositories and accounts are followed automatically. A repository transferred to another account must be mapped again.
+
+## Two workspaces, one repository
+
+Each workspace connects independently. A change that one workspace sends to GitHub reaches the other through the webhook, and never returns to the workspace that made it. The same applies to new issues and comments.
 
 ## Who sees what
 

@@ -3,8 +3,8 @@
 Follow it from top to bottom. IDs match [CODE-REVIEW.md](CODE-REVIEW.md).
 
 - **Part 1** gets the finished fixes running.
-- **Part 2** explains each finished fix, so you can check it or redo it by hand.
-- **Part 3** is the work that is still open.
+- **Part 2** explains the first round of fixes, so you can check them or redo them by hand.
+- **Part 3** does the same for the second round.
 
 ## The rules everything follows
 
@@ -34,7 +34,7 @@ npm install
 Set `DATABASE_URL` and `DIRECT_URL` to an **empty test database**. Never use the live one, because the tests write and delete data.
 
 ```bash
-npx prisma db push --schema=apps/api/prisma/schema.prisma
+npm run db:migrate --workspace=apps/api
 npm test --workspace=apps/api
 npm test --workspace=apps/web -- --run
 npm test --workspace=apps/mcp
@@ -56,12 +56,50 @@ All of them must finish without a failure. If one fails, stop and read the first
 
 1. `WEB_ORIGIN` must be exactly the web app's address, for example `https://app.example.com`. No slash at the end. Requests from any other address are now refused.
 2. `GITHUB_APP_SLUG` must be set if you use GitHub.
+3. `API_PUBLIC_URL` must be the API's public address, for example `https://api.example.com`. On Render you can leave it out, unless the API has its own domain. The GitHub App's callback URL must be this address followed by `/api/v1/integrations/github/callback`.
 
-### Step 5. Deploy
+### Step 5. Check the GitHub App
 
-Deploy the API first, then the web app. There is **no database change** in this branch.
+Skip this if you do not use GitHub. In the GitHub App's settings, under **Permissions & events**:
 
-### Step 6. Clean up team members
+1. Organization permission **Members**: read-only.
+2. Subscribe to **Issues**, **Issue comment** and **Repository**.
+
+### Step 6. Update the live database
+
+**Make a backup first.** Use **Database > Backups** in the Supabase dashboard. If your plan has no backups, use the `pg_dump` command in [DEPLOYMENT.md](DEPLOYMENT.md#manual-backup-pg_dump).
+
+Set `DATABASE_URL` and `DIRECT_URL` to the live database, in the same terminal. On Windows, use **Git Bash**, not PowerShell. Then run these from the repository folder, in this order. Stop at the first error.
+
+1. Bring the database to the last version before this one:
+
+   ```bash
+   git show 1e4eacb:apps/api/prisma/schema.prisma > baseline.prisma
+   npx --workspace=apps/api prisma db push --skip-generate --schema=../../baseline.prisma
+   ```
+
+   If it warns about losing data, answer **no** and ask for help.
+2. Tell Prisma that this version is already there. Do this **once**, only for this existing database:
+
+   ```bash
+   npm run db:baseline --workspace=apps/api
+   ```
+
+3. Apply the update:
+
+   ```bash
+   npm run db:migrate --workspace=apps/api
+   ```
+
+4. Delete `baseline.prisma`.
+
+For a **new, empty** database, run only number 3. From now on, never use `prisma db push` on the live database.
+
+### Step 7. Deploy
+
+If merging deploys automatically, finish step 6 **before** you merge. Otherwise deploy the API right after the database update, then the web app. Between the two, invitation links do not work.
+
+### Step 8. Clean up team members
 
 The old code added everyone to every team. The new code respects team membership, so **those people still have access until you remove them**.
 
@@ -71,12 +109,14 @@ The old code added everyone to every team. The new code respects team membership
 
 Removing someone also unassigns them from that team's open issues.
 
-### Step 7. Try it yourself
+### Step 9. Try it yourself
 
 1. Create a team called `Secret` and add an issue to it.
 2. Sign in as a member who is not in `Secret`.
 3. Check that the team, the issue, and a search for its title show nothing.
 4. Paste the issue's link into the address bar. It must not open.
+5. In the Supabase dashboard, open **Advisors > Security Advisor**. It must not list any table with row level security disabled.
+6. As an admin, connect GitHub again in **Settings > Integrations**.
 
 ## Part 2: what was fixed, and how
 
@@ -166,64 +206,63 @@ In `handleWebhookForInstallation` in `github.service.js`, change the status only
 | M18 | `WorkspaceContext.jsx` | Reload workspaces when the tab becomes visible |
 | M19 | `IssueCreateModal.jsx` | Drop labels and assignee the new team cannot use |
 
-## Part 3: still to do
+## Part 3: the second round
 
-In order of importance. **The code here is a starting point and has not been run.** Do one item per pull request and write its test first.
+### C5. Turn on row level security
 
-### 1. H12: re-check GitHub admins
+1. Every table has `ENABLE ROW LEVEL SECURITY` and no policies. Orbital's API connects as the owner of the tables, which is not restricted.
+2. **Adding a table?** Add the same line to its migration. The test "has row level security on every table" fails if you forget.
 
-1. Decide how often to check. Once a day is reasonable.
-2. In `schema.prisma`, add to `GithubInstallation`: `ownerVerifiedAt DateTime? @map("owner_verified_at")`.
-3. Set it to the current time in `connectVerifiedInstallation`.
-4. In `findSyncInstallation`, when it is older than your limit, ask GitHub whether the person is still an active admin of the organization. This may need the GitHub App's **Members: read** permission, which every organization must approve.
-5. If not, set `connectedById` to `null`. Sync pauses and the mappings are kept.
+### H12. Check GitHub admins again
 
-Until then: when someone loses GitHub admin rights, disconnect their connection in Orbital.
+1. `github.connection.js` has `isActiveConnection`. Everything that uses a connection calls it.
+2. If the last check is over a day old, it asks GitHub whether the person still administers the organization.
+3. No: the connection is released, the mappings stay, and the person gets a notification.
+4. No answer: the connection keeps working for seven days, then pauses.
 
-### 2. M20: keep sessions in the database
+### M20. Keep sessions in the database
 
-1. Run `npm install connect-pg-simple --workspace=apps/api`.
-2. Create its session table using the SQL file in that package.
-3. In `app.js`, add a `store` to `sessionConfig` that uses `DATABASE_URL`.
-4. Test: sign in, restart the API, reload. You must still be signed in.
+`database/sessionStore.js` stores them in the `sessions` table. Expired rows are removed every hour.
 
-### 3. M23: require the GitHub App name
+### M21. One push at a time
 
-In `apps/api/src/config/env.js`, refuse to start when `GITHUB_APP_ID` is set and `GITHUB_APP_SLUG` is empty. Copy the `.refine` check already used for `SESSION_SECRET`.
+`pushIssueToGithub` saves the link **before** it calls GitHub. A second push gets 409 `GITHUB_PUSH_IN_PROGRESS`. If GitHub's reply is lost, the webhook fills in the issue number, so Retry does not create a second issue.
 
-### 4. M21: one push at a time
+### M22. Share changes between workspaces
 
-1. In `pushIssueToGithub`, save the `IssueLink` as "pending" **before** calling GitHub.
-2. Let the unique rule reject the second request, and answer 409.
-3. If GitHub fails, keep the row with its error so Retry works.
+1. Before each write to GitHub, `github.echo.js` records a fingerprint of it.
+2. When the webhook arrives, only the workspace with that fingerprint ignores it.
+3. **Adding a new write to GitHub?** Call `recordOutboundWrite` before it.
 
-### 5. M22: share changes between workspaces
+### F1. Protect invitations
 
-`isBotEcho` ignores every change made by the Orbital app. Record which workspace made a change, and ignore it only for that one. `contentHash` on the link already helps to detect repeats.
+Only the SHA-256 hash of a token is stored. The token exists only in the link. Sending and opening invitations have rate limits.
 
-### 6. M24: say when a push failed
+### F2, F3. Protect the GitHub sign-in
 
-Return the push error from `createIssue` as a warning, and show it in `IssueCreateModal.jsx`. The issue itself is saved, so do not show it as a failure.
+1. The web app makes a random key for the browser tab. The server refuses to finish a connection without it.
+2. The account list travels after the `#` in the address, so it does not reach server logs.
+3. The callback address comes from `API_PUBLIC_URL`, not from the request.
 
-### 7. F1: protect invitations
+### F7. Use migrations
 
-1. Store a SHA-256 hash of the token instead of the token. Hash the incoming token before looking it up.
-2. The "copy invitation link" button can then work only right after creating or resending.
-3. Add a rate limit to the invitation routes. Copy `authLimiter` from `auth.routes.js`.
+1. The database is defined by `apps/api/prisma/migrations`.
+2. To change it: edit `schema.prisma`, then run `npx prisma migrate dev` against a **test** database, and commit the new folder.
 
-### 8. Small ones
+### The rest
 
-| ID | Do this |
-| --- | --- |
-| L9 | In `logout`, show an error and offer a retry when `/auth/logout` fails |
-| L10 | Reorder `IssuePriority` to `none, low, medium, high, urgent`. This needs a database migration |
-| L11 | Use `sort` in `listProjects`, or remove it from `project.validation.js` |
-| L12 | Make label names unique per team instead of per workspace. This needs a migration |
-| L13 | Refetch the list after an edit when a filter is active |
-| F2 | Store a random value in a cookie when GitHub sign-in starts, and compare it on return |
-| F3 | Add an `API_PUBLIC_URL` setting and use it for the callback address |
-| F4 | Match people by `githubId` |
-| F5 | Handle GitHub's `repository.renamed` and `installation_target.renamed` events |
-| F6 | Copy comment edits and deletions to GitHub |
-| F7 | Move the SQL files into Prisma migrations |
-| F8 | In `deleteTeam`, refuse when it is the last team |
+| ID | File | Change |
+| --- | --- | --- |
+| M23 | `config/env.js` | Refuse to start with `GITHUB_APP_ID` but no `GITHUB_APP_SLUG` |
+| M24 | `issue.service.js`, `IssueCreateModal.jsx` | Return `githubSyncFailed` and show a warning |
+| L9 | `AuthContext.jsx`, `LoginView.jsx` | Offer to finish a sign-out that did not reach the server |
+| L10 | `schema.prisma` | Order priorities `none, low, medium, high, urgent` |
+| L11 | `project.service.js` | Use `sort` |
+| L12 | `label.service.js` | Label names are unique per team, and among workspace-wide labels |
+| L13 | `IssueContext.jsx` | Reload a filtered list after an edit |
+| F4 | `github.service.js` | Match people by GitHub ID |
+| F5 | `github.connection.js` | Follow renamed repositories and accounts |
+| F6 | `github.service.js` | Copy comment edits, comment deletions and status category changes to GitHub |
+| F8 | `team.service.js` | Refuse to delete the last team |
+
+The tests are in `github-sharing.test.js` and `review-followups.test.js`.

@@ -8,7 +8,7 @@ Three reviewers went through it. They were asked to be harsh about the code, and
 - **Reviewer 2**: GitHub integration, sync and MCP
 - **Reviewer 3**: web app
 
-Status: **Fixed** means fixed on branch `random`. **Open** means still to do. [FIX-GUIDE.md](FIX-GUIDE.md) has the steps for both, and [DEBUGGING.md](DEBUGGING.md) lists what was tested.
+Status: **Fixed** means fixed on branch `random`. Every finding is fixed. [FIX-GUIDE.md](FIX-GUIDE.md) has the steps, and [DEBUGGING.md](DEBUGGING.md) lists what was tested.
 
 ## Verdict
 
@@ -28,6 +28,7 @@ What is good: workspaces were already separated from each other in nearly every 
 | C2 | **Team membership was never enforced.** `requireTeamAccess` looked up the membership and then let the person through without one. Any workspace member could read and change every team's issues. | `middleware/auth.js:236` | Fixed |
 | C3 | **Issues, comments, activity and links ignored teams** when opened directly by ID or identifier. | `middleware/auth.js:270` | Fixed |
 | C4 | **Private repository names, URLs and GitHub errors were shown to everyone** who could open a linked issue. This is the "people see each other's GitHub projects" problem. | `github.service.js:372`, `issue.service.js:208,448` | Fixed |
+| C5 | **Row level security was off on every table.** Supabase recommends it for every table. Found in the second pass. The live project was not checked. | `schema.prisma`, every table | Fixed |
 
 ## High
 
@@ -44,7 +45,7 @@ What is good: workspaces were already separated from each other in nearly every 
 | H9 | All webhooks shared one rate limit, so a busy repository could cause other workspaces to lose updates. | `github.routes.js:30` | Fixed |
 | H10 | Issues could be pushed to a repository set to inbound-only or off. | `github.service.js:394` | Fixed |
 | H11 | Issues and projects could be assigned to people who cannot open them. | `issue.service.js:31,243`, `project.service.js:43,241` | Fixed |
-| H12 | **A GitHub admin's status is checked once, when connecting.** Someone who later loses admin rights on GitHub keeps the connection. | `github.client.js`, organization membership check | Open |
+| H12 | **A GitHub admin's status is checked once, when connecting.** Someone who later loses admin rights on GitHub keeps the connection. | `github.client.js`, organization membership check | Fixed |
 
 ## Medium
 
@@ -69,11 +70,11 @@ What is good: workspaces were already separated from each other in nearly every 
 | M17 | The theme button saved to a place nothing reads, so the theme reverted. | `AppShell.jsx:94` | Fixed |
 | M18 | Role changes only appeared after a full reload. | `WorkspaceContext.jsx`, `WorkspaceMembersView.jsx:98` | Fixed |
 | M19 | Changing the team while creating an issue kept labels from the old team. | `IssueCreateModal.jsx:494` | Fixed |
-| M20 | Sessions are kept in memory. A restart signs people out, and a second server would not share sessions. | `app.js:73` | Open |
-| M21 | Two people pushing the same issue at once can create two GitHub issues. | `github.service.js:394` | Open |
-| M22 | If two workspaces share a repository, a change made by one through Orbital is ignored by the other. | `github.utils.js:64` | Open |
-| M23 | Without `GITHUB_APP_SLUG`, Orbital cannot recognise its own changes coming back. The setting is optional. | `config/env.js` | Open |
-| M24 | If pushing a new issue to GitHub fails, the user is not told. | `issue.service.js` | Open |
+| M20 | Sessions are kept in memory. A restart signs people out, and a second server would not share sessions. | `app.js:73` | Fixed |
+| M21 | Two people pushing the same issue at once can create two GitHub issues. | `github.service.js:394` | Fixed |
+| M22 | If two workspaces share a repository, a change made by one through Orbital is ignored by the other. | `github.utils.js:64` | Fixed |
+| M23 | Without `GITHUB_APP_SLUG`, Orbital cannot recognise its own changes coming back. The setting is optional. | `config/env.js` | Fixed |
+| M24 | If pushing a new issue to GitHub fails, the user is not told. | `issue.service.js` | Fixed |
 
 ## Low
 
@@ -87,13 +88,15 @@ What is good: workspaces were already separated from each other in nearly every 
 | L6 | A workspace address containing a word like "members" opened the wrong settings tab. | `SettingsMainView.jsx:27` | Fixed |
 | L7 | Comment notifications found their issue by searching the title text. | `NotificationInboxModal.jsx:133` | Fixed |
 | L8 | Lint failed on browser and Node globals, so nobody could use it as a check. | `eslint.config.js` | Fixed |
-| L9 | Sign-out ignores a failed server request. The server session can remain. | `AuthContext.jsx:128` | Open |
-| L10 | Sorting by priority uses `none, urgent, high, medium, low`, which puts "none" next to "urgent". | `schema.prisma`, `IssuePriority` | Open |
-| L11 | The project list accepts a `sort` option and ignores it. | `project.controller.js:115` | Open |
-| L12 | Label names are unique per workspace, so "name already exists" reveals that another team uses a name. | `schema.prisma:269` | Open |
-| L13 | After an edit, an issue stays in a filtered list until the next refresh. | `IssueContext.jsx:164` | Open |
+| L9 | Sign-out ignores a failed server request. The server session can remain. | `AuthContext.jsx:128` | Fixed |
+| L10 | Sorting by priority uses `none, urgent, high, medium, low`, which puts "none" next to "urgent". | `schema.prisma`, `IssuePriority` | Fixed |
+| L11 | The project list accepts a `sort` option and ignores it. | `project.controller.js:115` | Fixed |
+| L12 | Label names are unique per workspace, so "name already exists" reveals that another team uses a name. | `schema.prisma:269` | Fixed |
+| L13 | After an edit, an issue stays in a filtered list until the next refresh. | `IssueContext.jsx:164` | Fixed |
 
 ## Works today, will hurt later
+
+All eight are fixed too.
 
 | ID | Risk |
 | --- | --- |
