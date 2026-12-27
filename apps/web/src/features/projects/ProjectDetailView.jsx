@@ -13,6 +13,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
+import { canDeleteRecord } from '../../lib/access.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import {
   Table,
@@ -47,7 +50,9 @@ export function ProjectDetailView({ refreshKey = 0, ...props }) {
 }
 
 function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }) {
-  const { fetchWorkspaceProjects } = useWorkspace() || {};
+  const { currentWorkspace, fetchWorkspaceProjects } = useWorkspace() || {};
+  const { teams = [] } = useTeam() || {};
+  const { user } = useAuth() || {};
   const [project, setProject] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -151,7 +156,10 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
   }
 
   const projectTeamId = project?.teamId?.id || project?.teamId?._id || project?.teamId || project?.team?.id;
-  if (error || !project || (teamId && teamId !== projectTeamId)) {
+  const inOtherWorkspace = Boolean(
+    project?.workspaceId && currentWorkspace?.id && project.workspaceId !== currentWorkspace.id
+  );
+  if (error || !project || inOtherWorkspace || (teamId && teamId !== projectTeamId)) {
     return (
       <div className="p-8 max-w-xl mx-auto text-center space-y-4">
         <div className="w-10 h-10 rounded-full bg-danger/10 text-danger flex items-center justify-center mx-auto">
@@ -171,6 +179,12 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
     );
   }
 
+  const canDelete = canDeleteRecord({
+    workspace: currentWorkspace,
+    team: teams.find((team) => team.id === projectTeamId),
+    user,
+    creator: project.createdBy || project.createdById,
+  });
   const stats = project.stats || {
     totalIssues: 0,
     completedIssues: 0,
@@ -200,7 +214,7 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
             <Edit2 className="w-3.5 h-3.5" />
             <span>Edit</span>
           </button>
-          <button
+          {canDelete && <button
             onClick={handleDeleteProject}
             disabled={isDeleting}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-danger/10 border border-danger/20 hover:bg-danger/20 text-xs text-danger transition-colors"
@@ -208,7 +222,7 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
           >
             {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
             <span>Delete</span>
-          </button>
+          </button>}
         </div>
       </div>
 

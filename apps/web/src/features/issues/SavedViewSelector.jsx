@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bookmark, Plus, Trash2, Globe, Lock, ChevronDown, Loader2 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
+import { isWorkspaceAdmin } from '../../lib/access.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 
 export function SavedViewSelector({
@@ -9,6 +11,7 @@ export function SavedViewSelector({
   onApplyView,
 }) {
   const { currentWorkspace } = useWorkspace();
+  const { user } = useAuth() || {};
   const [views, setViews] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeViewId, setActiveViewId] = useState(null);
@@ -102,6 +105,10 @@ export function SavedViewSelector({
     }
   };
 
+  const canDeleteView = (view) =>
+    (view.userId || view.ownerId?.id) === user?.id ||
+    (view.visibility === 'workspace' && isWorkspaceAdmin(currentWorkspace));
+
   const activeView = views.find((v) => v.id === activeViewId);
 
   return (
@@ -161,14 +168,14 @@ export function SavedViewSelector({
                           <span className="truncate">{v.name}</span>
                         </div>
 
-                        <button
+                        {canDeleteView(v) && <button
                           type="button"
                           onClick={(e) => handleDeleteView(v.id, e)}
                           className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-danger rounded transition-opacity"
                           title="Delete saved view"
                         >
                           <Trash2 className="w-3 h-3" />
-                        </button>
+                        </button>}
                       </div>
                     );
                   })

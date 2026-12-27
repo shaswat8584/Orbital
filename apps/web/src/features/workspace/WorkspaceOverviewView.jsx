@@ -21,6 +21,7 @@ import {
   Pill,
 } from '../../components/kibo-ui/index.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
+import { isWorkspaceAdmin } from '../../lib/access.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { WorkspaceCreateModal } from './WorkspaceCreateModal.jsx';
@@ -239,7 +240,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
               className="h-8 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Invite members</span>
+              <span>{isWorkspaceAdmin(currentWorkspace) ? 'Invite members' : 'View members'}</span>
             </button>
             <button
               onClick={() => onNavigate('settings')}

@@ -7,7 +7,8 @@ import { api } from '../../lib/apiClient.js';
 import { TeamDetailView } from './TeamDetailView.jsx';
 
 vi.mock('./TeamContext.jsx', () => ({ useTeam: vi.fn() }));
-vi.mock('../workspace/WorkspaceContext.jsx', () => ({ useWorkspace: () => ({ currentWorkspace: { id: 'w', slug: 'alpha' } }) }));
+let role = 'admin';
+vi.mock('../workspace/WorkspaceContext.jsx', () => ({ useWorkspace: () => ({ currentWorkspace: { id: 'w', slug: 'alpha', role } }) }));
 vi.mock('../issues/IssuesMainView.jsx', () => ({ IssuesMainView: () => <div>Issues</div> }));
 vi.mock('../../lib/apiClient.js', () => ({ api: { patch: vi.fn() } }));
 
@@ -30,6 +31,7 @@ function open(path) {
 describe('team settings route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    role = 'admin';
     useTeam.mockReturnValue(context);
   });
 
@@ -59,6 +61,19 @@ describe('team settings route', () => {
     open('two/settings');
     expect(context.selectTeam).toHaveBeenCalledWith(second);
     expect(screen.queryByText(team.name)).toBeNull();
+  });
+
+  it.each([
+    ['member', 'member', false],
+    ['member', 'lead', true],
+    ['admin', null, true],
+  ])('workspace %s with team role %s can manage: %s', (workspaceRole, userRole, allowed) => {
+    role = workspaceRole;
+    const viewed = { ...team, userRole };
+    useTeam.mockReturnValue({ ...context, teams: [viewed], currentTeam: viewed });
+    open('ONE/settings');
+    expect(screen.queryAllByRole('button', { name: 'Delete team' })).toHaveLength(allowed ? 1 : 0);
+    expect(screen.queryAllByRole('button', { name: 'Save changes' })).toHaveLength(allowed ? 1 : 0);
   });
 
   it('opens the overview and includes stable IDs when saving workflow edits', async () => {

@@ -127,11 +127,11 @@ export function NotificationInboxModal({
       notification.type?.startsWith('issue.') || notification.resourceType === 'issue';
     const isComment =
       notification.type?.startsWith('comment.') || notification.resourceType === 'comment';
-    const target = isIssue
+    const target = notification.issueId || (isIssue
       ? notification.resourceId
       : isComment
       ? String(notification.title || '').match(/\b([A-Z][A-Z0-9]*-\d+)\b/)?.[1]
-      : null;
+      : null);
 
     if (!target) {
       if (isComment) onClose();

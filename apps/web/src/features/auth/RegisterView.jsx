@@ -11,6 +11,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [confirmationSent, setConfirmationSent] = useState(false);
 
   useEffect(() => {
     if (invitePreview?.email && !email) {
@@ -29,7 +30,8 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
 
     setLoading(true);
     try {
-      await register(name, email, password);
+      const result = await register(name, email, password);
+      setConfirmationSent(Boolean(result?.requiresEmailConfirmation));
     } catch (err) {
       setError(
         err.message || "Registration failed. Please check your information.",
@@ -68,6 +70,11 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
 
         {/* Register Form Card */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
+          {confirmationSent && (
+            <p role="status" className="mb-4 rounded-md border border-border bg-background p-3 text-xs text-text-primary">
+              Check {email} for a confirmation link, then sign in.
+            </p>
+          )}
           {invitePreview?.workspace?.name && (
             <div className="mb-4 p-3 rounded-md bg-surface-active/60 border border-border text-xs space-y-1.5">
               <Pill variant="accent" className="text-[11px]">

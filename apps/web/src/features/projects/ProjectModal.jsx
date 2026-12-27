@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { X, FolderKanban, Loader2, Calendar } from "lucide-react";
 import { api } from "../../lib/apiClient.js";
 import { useWorkspace } from "../workspace/WorkspaceContext.jsx";
+import { assignableMembers } from "../../lib/access.js";
 import { useTeam } from "../teams/TeamContext.jsx";
 
 export const PROJECT_STATUS_OPTIONS = [
@@ -288,7 +289,7 @@ function ProjectForm({ project, onClose, onSaved }) {
                 className="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">No owner assigned</option>
-                {(workspaceMembers.length > 0 ? workspaceMembers : members).map((m) => (
+                {assignableMembers(workspaceMembers.length > 0 ? workspaceMembers : members, teamId, ownerId).map((m) => (
                   <option key={m.user?.id || m.id} value={m.user?.id || m.id}>
                     {m.user?.name || m.name || m.user?.email || 'Member'}
                   </option>

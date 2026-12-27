@@ -23,9 +23,10 @@ export function AuthProvider({ children }) {
         applyTheme(data.user.preferences.theme);
       }
       return data.user;
-    } catch {
+    } catch (err) {
       if (seq !== authSeqRef.current) return null;
-      setUser(null);
+      // A network or server failure does not mean the person signed out.
+      if (err?.status === 401) setUser(null);
       return null;
     } finally {
       if (seq === authSeqRef.current) setLoading(false);
@@ -67,30 +68,20 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (name, email, password) => {
-    try {
-      // 1. Register with Supabase Auth
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { name },
-        },
-      });
-
-      if (error) {
-        const apiData = await api.post('/auth/register', { name, email, password });
-        setUser(apiData.user);
-        return apiData.user;
-      }
-
-      // 2. Fetch synchronized profile
+    const result = await supabase.auth
+      .signUp({ email, password, options: { data: { name } } })
+      .catch(() => null);
+    if (result && !result.error) {
+      // Without a session the address still has to be confirmed.
+      if (!result.data.session) return { requiresEmailConfirmation: true };
       const syncedUser = await checkAuth();
-      return syncedUser || data.user;
-    } catch {
-      const apiData = await api.post('/auth/register', { name, email, password });
-      setUser(apiData.user);
-      return apiData.user;
+      return { user: syncedUser || result.data.user };
     }
+    // Deployments that sign up through the API.
+    const apiData = await api.post('/auth/register', { name, email, password });
+    if (apiData.requiresEmailConfirmation) return { requiresEmailConfirmation: true };
+    setUser(apiData.user);
+    return { user: apiData.user };
   };
 
   const signInWithOAuth = async (provider) => {

@@ -5,7 +5,10 @@ import { api } from '../../lib/apiClient.js';
 import { ProjectDetailView } from './ProjectDetailView.jsx';
 
 vi.mock('../../lib/apiClient.js', () => ({ api: { get: vi.fn() } }));
-vi.mock('../workspace/WorkspaceContext.jsx', () => ({ useWorkspace: () => ({}) }));
+let workspaceState = {};
+vi.mock('../workspace/WorkspaceContext.jsx', () => ({ useWorkspace: () => workspaceState }));
+vi.mock('../teams/TeamContext.jsx', () => ({ useTeam: () => ({ teams: [] }) }));
+vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 
 it('retains loaded issues on failure and retries the same next page', async () => {
   api.get.mockResolvedValueOnce({ id: 'p', name: 'Orbit', teamId: 'engineering' })
@@ -27,4 +30,26 @@ it('does not display a project belonging to another team', async () => {
   render(<ProjectDetailView projectId="p" teamId="engineering" />);
   await screen.findByText('Project not found');
   expect(screen.queryByText('Other project')).toBeNull();
+});
+
+it('does not display a project from another workspace', async () => {
+  workspaceState = { currentWorkspace: { id: 'here' } };
+  api.get.mockResolvedValueOnce({ id: 'p', name: 'Elsewhere', workspaceId: 'there' })
+    .mockResolvedValueOnce([]);
+  render(<ProjectDetailView projectId="p" />);
+  await screen.findByText('Project not found');
+  expect(screen.queryByText('Elsewhere')).toBeNull();
+});
+
+it.each([
+  ['member', 'someone-else', 0],
+  ['member', 'u1', 1],
+  ['admin', 'someone-else', 1],
+])('offers delete to a %s when the creator is %s: %i', async (role, creator, count) => {
+  workspaceState = { currentWorkspace: { id: 'here', role } };
+  api.get.mockResolvedValueOnce({ id: 'p', name: 'Orbit', workspaceId: 'here', createdBy: { id: creator } })
+    .mockResolvedValueOnce([]);
+  render(<ProjectDetailView projectId="p" />);
+  await screen.findByRole('button', { name: 'Edit' });
+  expect(screen.queryAllByTitle('Delete project')).toHaveLength(count);
 });

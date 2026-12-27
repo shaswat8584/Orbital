@@ -150,9 +150,14 @@ export function IssueProvider({ children, routeTeamKey }) {
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
     const newIssue = res?.issue || res?.data?.issue || res;
-    if (!teamFilter || targetTeamId === teamFilter) setIssues((prev) => [newIssue, ...prev]);
+    if (searchQuery || priorityFilter || statusFilter || assigneeFilter || labelFilter) {
+      // Only the API knows whether the new issue matches the active filters.
+      fetchIssues();
+    } else if (!teamFilter || targetTeamId === teamFilter) {
+      setIssues((prev) => [newIssue, ...prev]);
+    }
     return newIssue;
-  }, [teamFilter, currentTeam?.id]);
+  }, [teamFilter, currentTeam?.id, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter, fetchIssues]);
 
   const pendingUpdates = useRef(new Map());
   const updateIssue = useCallback(async (issueId, updates) => {

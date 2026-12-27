@@ -182,13 +182,13 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
                         const ghLink = issue.links.find((l) => l.provider === 'github') || issue.links[0];
                         return (
                           <Pill
-                            title={ghLink.syncError || `Synced with ${ghLink.externalId}`}
+                            title={ghLink.syncError || (ghLink.externalId ? `Synced with ${ghLink.externalId}` : 'Linked to GitHub')}
                             className="hidden shrink-0 px-1.5 py-0 font-mono text-[10px] tabular-nums text-text-secondary md:inline-flex"
                           >
                             <StatusIndicator
                               color={ghLink.syncError ? '#F0883E' : '#3FB950'}
                             />
-                            <span>#{ghLink.issueNumber || ghLink.externalId?.split('#')[1] || 'GH'}</span>
+                            <span>{ghLink.issueNumber ? `#${ghLink.issueNumber}` : 'GitHub'}</span>
                           </Pill>
                         );
                       })()}

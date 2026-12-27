@@ -39,6 +39,8 @@ vi.mock('../teams/TeamContext.jsx', () => ({
   useTeam: () => teamState,
 }));
 
+vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+
 function ProjectsMainView() {
   return <IssueProvider><ProjectsPage /></IssueProvider>;
 }

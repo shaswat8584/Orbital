@@ -22,6 +22,12 @@ export default [
         window: 'readonly',
         document: 'readonly',
         localStorage: 'readonly',
+        sessionStorage: 'readonly',
+        navigator: 'readonly',
+        requestAnimationFrame: 'readonly',
+        AbortController: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
         fetch: 'readonly',
         FormData: 'readonly',
         console: 'readonly',
@@ -49,6 +55,7 @@ export default [
       sourceType: 'module',
       globals: {
         process: 'readonly',
+        Buffer: 'readonly',
         console: 'readonly',
         fetch: 'readonly',
         URL: 'readonly',
@@ -68,6 +75,7 @@ export default [
       sourceType: 'module',
       globals: {
         process: 'readonly',
+        Buffer: 'readonly',
         console: 'readonly',
         fetch: 'readonly',
         URL: 'readonly',

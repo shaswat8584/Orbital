@@ -105,6 +105,25 @@ export function WorkspaceProvider({ children }) {
     fetchWorkspaces();
   }, [fetchWorkspaces]);
 
+  // Roles can change while the tab is in the background. Update them without a loading state.
+  useEffect(() => {
+    if (!user?.id) return;
+    const refreshRoles = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const request = workspaceRequest.current;
+      try {
+        const list = await api.get('/workspaces');
+        if (request !== workspaceRequest.current || !Array.isArray(list)) return;
+        setWorkspaces(list);
+        setCurrentWorkspace((prev) => list.find((w) => w.id === prev?.id) || list[0] || null);
+      } catch {
+        // Keep the current data. The next focus tries again.
+      }
+    };
+    document.addEventListener('visibilitychange', refreshRoles);
+    return () => document.removeEventListener('visibilitychange', refreshRoles);
+  }, [user?.id]);
+
   const selectWorkspace = useCallback((workspace) => {
     setCurrentWorkspace(workspace);
     if (workspace?.id) {

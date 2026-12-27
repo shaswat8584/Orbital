@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
 import { useIssues } from './IssueContext.jsx';
+import { canDeleteRecord, assignableMembers } from '../../lib/access.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { LabelSelector } from '../labels/LabelSelector.jsx';
@@ -42,6 +44,7 @@ function IssueDetails({
   onNavigateIssue = null,
 }) {
   const { updateIssue, deleteIssue, issues: contextIssues = [] } = useIssues() || {};
+  const { user } = useAuth() || {};
   const { teams = [] } = useTeam() || {};
   const {
     currentWorkspace,
@@ -196,9 +199,10 @@ function IssueDetails({
         if (cancelled) return;
         const inst = res?.integration ?? res?.data?.integration ?? null;
         setGhInstallation(inst);
-        const repos = Object.keys(inst?.repoMappings || {}).sort((a, b) =>
-          a.localeCompare(b, undefined, { sensitivity: 'base' })
-        );
+        const repos = Object.entries(inst?.repoMappings || {})
+          .filter(([, mapping]) => (mapping?.syncMode || 'two_way') === 'two_way')
+          .map(([repo]) => repo)
+          .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
         setPushRepo((prev) => (repos.includes(prev) ? prev : repos[0] || ''));
       })
       .catch(() => {
@@ -217,6 +221,13 @@ function IssueDetails({
     (t) => t.id === (issue.teamId?.id || issue.teamId?._id || issue.teamId)
   );
   const availableStatuses = team?.statuses || [];
+  const canDelete = canDeleteRecord({
+    workspace: currentWorkspace, team, user, creator: issue.creatorId,
+  });
+  const pushableRepos = Object.entries(ghInstallation?.repoMappings || {})
+    .filter(([, mapping]) => (mapping?.syncMode || 'two_way') === 'two_way')
+    .map(([repo]) => repo)
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 
   const handleFieldUpdate = async (field, value) => {
     pendingSaves.current += 1;
@@ -318,7 +329,7 @@ function IssueDetails({
       if (link) {
         setGhLinks((prev) =>
           prev.map((l) =>
-            l.provider === 'github' || l.externalId === link.externalId
+            l.id === link.id
               ? link
               : l
           )
@@ -431,14 +442,14 @@ function IssueDetails({
             </div>
           )}
 
-          <button
+          {canDelete && <button
             onClick={handleDelete}
             disabled={deleting}
             className="p-2 rounded text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
             title="Delete issue"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>}
           <button
             onClick={onClose}
             className="p-2 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
@@ -588,7 +599,7 @@ function IssueDetails({
                 className="w-full h-8 px-2.5 rounded-md bg-surface border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value="">Unassigned</option>
-                {workspaceMembers.map((m) => (
+                {assignableMembers(workspaceMembers, issueTeamId, assigneeId).map((m) => (
                   <option key={m.user?.id || m.id} value={m.user?.id || m.id}>
                     {m.user?.name || m.name || m.user?.email || 'Member'}
                   </option>
@@ -682,16 +693,20 @@ function IssueDetails({
                       className="rounded-md border border-border bg-surface p-2.5 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="min-w-0 truncate"
-                        >
-                          <Pill className="font-mono text-[10px] tabular-nums text-text-primary hover:border-accent">
-                            #{link.issueNumber || link.externalId?.split('#')[1] || 'GH'}
-                          </Pill>
-                        </a>
+                        {link.restricted ? (
+                          <Pill className="text-[10px] text-text-secondary">Private repository</Pill>
+                        ) : (
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="min-w-0 truncate"
+                          >
+                            <Pill className="font-mono text-[10px] tabular-nums text-text-primary hover:border-accent">
+                              #{link.issueNumber || link.externalId?.split('#')[1] || 'GH'}
+                            </Pill>
+                          </a>
+                        )}
                         {link.syncError ? (
                           <Status status="warning">
                             <StatusIndicator />
@@ -704,10 +719,12 @@ function IssueDetails({
                           </Status>
                         )}
                       </div>
-                      <p className="truncate font-mono text-[10px] text-text-muted">
-                        {link.externalId}
+                      <p className={link.restricted ? 'text-[11px] text-text-muted' : 'truncate font-mono text-[10px] text-text-muted'}>
+                        {link.restricted
+                          ? 'Only the person who connected this repository can see its details.'
+                          : link.externalId}
                       </p>
-                      {link.syncError && (
+                      {link.syncError && !link.restricted && (
                         <button
                           type="button"
                           onClick={handleRetryGithubSync}
@@ -725,7 +742,7 @@ function IssueDetails({
                     </div>
                   ))}
               </div>
-            ) : ghInstallation && Object.keys(ghInstallation.repoMappings || {}).length > 0 ? (
+            ) : pushableRepos.length > 0 ? (
               <div className="space-y-2">
                 <select
                   aria-label="GitHub repository to push"
@@ -733,9 +750,7 @@ function IssueDetails({
                   onChange={(e) => setPushRepo(e.target.value)}
                   className="h-8 w-full rounded-md border border-border bg-surface px-2 font-mono text-xs text-text-primary focus:border-accent focus:outline-none"
                 >
-                  {Object.keys(ghInstallation.repoMappings || {})
-                    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-                    .map((repo) => (
+                  {pushableRepos.map((repo) => (
                     <option key={repo} value={repo}>
                       {repo}
                     </option>
