@@ -11,6 +11,7 @@ vi.mock('../../lib/supabaseClient.js', () => ({
   default: {
     auth: {
       signUp: vi.fn(),
+      signOut: vi.fn(async () => ({ error: null })),
       getSession: vi.fn(async () => ({ data: { session: null } })),
       onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     },
@@ -59,4 +60,15 @@ it('keeps the person signed in when the server cannot be reached', async () => {
   api.get.mockRejectedValue(Object.assign(new Error('Expired'), { status: 401 }));
   await act(async () => { await auth.current.checkAuth(); });
   expect(auth.current.user).toBeNull();
+});
+
+it('reports a sign-out that the server did not receive, until it succeeds', async () => {
+  api.get.mockResolvedValue({ user });
+  const auth = await start();
+  api.post.mockRejectedValueOnce(new Error('Network error')).mockResolvedValue({});
+  await act(async () => { await auth.current.logout(); });
+  expect([auth.current.user, auth.current.signOutFailed]).toEqual([null, true]);
+  await act(async () => { await auth.current.logout(); });
+  expect(auth.current.signOutFailed).toBe(false);
+  expect(supabase.auth.signOut).toHaveBeenCalledTimes(2);
 });

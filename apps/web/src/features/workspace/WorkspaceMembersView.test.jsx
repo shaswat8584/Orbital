@@ -12,7 +12,6 @@ const invitation = {
   id: 'invite',
   role: 'member',
   status: 'invited',
-  invitationToken: 'token',
   user: { name: 'Ada', email: 'ada@example.com' },
 };
 
@@ -58,10 +57,6 @@ describe('Workspace members', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Ada')).toBeInTheDocument();
     expect(load).toHaveBeenCalledWith({ forceRefresh: true, throwOnError: true });
-    vi.stubGlobal('navigator', {});
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    expect(await screen.findByText(/Could not copy/)).toBeInTheDocument();
-    expect(screen.queryByText('Copied')).toBeNull();
     vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('Denied')) } });
     api.post.mockResolvedValue({ invitationToken: 'new-token' });
     fireEvent.click(screen.getByRole('button', { name: /Resend invitation/ }));

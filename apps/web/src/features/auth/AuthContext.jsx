@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const location = useLocation();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   const authSeqRef = useRef(0);
 
@@ -19,6 +20,7 @@ export function AuthProvider({ children }) {
       const data = await api.get('/auth/me');
       if (seq !== authSeqRef.current) return null;
       setUser(data.user);
+      setSignOutFailed(false);
       if (data.user?.preferences?.theme) {
         applyTheme(data.user.preferences.theme);
       }
@@ -114,13 +116,15 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     authSeqRef.current += 1;
-    try {
-      await supabase.auth.signOut();
-      await api.post('/auth/logout').catch(() => {});
-    } finally {
-      setUser(null);
-      setLoading(false);
-    }
+    // Supabase clears this browser even when its server is unreachable, but the API session
+    // lives in a cookie that only the API can remove. Report it, or a reload signs back in.
+    const [, apiResult] = await Promise.allSettled([
+      supabase.auth.signOut(),
+      api.post('/auth/logout'),
+    ]);
+    setSignOutFailed(apiResult.status === 'rejected');
+    setUser(null);
+    setLoading(false);
   };
 
   const updateProfile = async (updates) => {
@@ -140,6 +144,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        signOutFailed,
         resetPassword,
         signInWithOAuth,
         updateProfile,

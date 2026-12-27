@@ -144,20 +144,26 @@ export function IssueProvider({ children, routeTeamKey }) {
     fetchIssues();
   }, [fetchIssues]);
 
+  // Only the API knows whether a new or changed issue matches the active filters.
+  const hasFilters = Boolean(searchQuery || priorityFilter || statusFilter || assigneeFilter || labelFilter);
+  const refreshRef = useRef(null);
+  useEffect(() => {
+    refreshRef.current = hasFilters ? fetchIssues : null;
+  }, [hasFilters, fetchIssues]);
+
   const createIssue = useCallback(async (issueData) => {
     const targetTeamId = issueData.teamId || teamFilter || currentTeam?.id;
     if (!targetTeamId) throw new Error('A team must be selected to create an issue');
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
     const newIssue = res?.issue || res?.data?.issue || res;
-    if (searchQuery || priorityFilter || statusFilter || assigneeFilter || labelFilter) {
-      // Only the API knows whether the new issue matches the active filters.
+    if (hasFilters) {
       fetchIssues();
     } else if (!teamFilter || targetTeamId === teamFilter) {
       setIssues((prev) => [newIssue, ...prev]);
     }
     return newIssue;
-  }, [teamFilter, currentTeam?.id, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter, fetchIssues]);
+  }, [teamFilter, currentTeam?.id, hasFilters, fetchIssues]);
 
   const pendingUpdates = useRef(new Map());
   const updateIssue = useCallback(async (issueId, updates) => {
@@ -168,6 +174,8 @@ export function IssueProvider({ children, routeTeamKey }) {
       const updated = res?.issue || res?.data?.issue || res;
       setIssues((prev) => prev.map((i) => ((i.id || i._id) === issueId ? updated : i)));
       setActiveIssue((prev) => ((prev?.id || prev?._id) === issueId ? updated : prev));
+      // The filters may have changed while the request was running.
+      refreshRef.current?.();
       return updated;
     };
     const request = previous ? previous.then(save, save) : save();

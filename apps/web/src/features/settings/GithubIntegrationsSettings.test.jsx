@@ -100,7 +100,7 @@ describe('GithubIntegrationsSettings', () => {
       return { integrations: url.includes('/ws-1/') ? [mockInstallation] : [] };
     });
     const view = () => (
-      <MemoryRouter initialEntries={['/core-platform/settings/integrations?github=pick&picker=first']}>
+      <MemoryRouter initialEntries={['/core-platform/settings/integrations?github=pick#picker=first']}>
         <Link to="/pinout/settings/integrations">Switch workspace</Link>
         <Routes>
           <Route path="/:workspaceSlug/settings/:tab" element={<SettingsMainView />} />
@@ -559,16 +559,25 @@ describe('GithubIntegrationsSettings', () => {
     expect(screen.getByText(/Only you can manage/)).toBeInTheDocument();
   });
 
+  it('asks for a new confirmation and lets the same account reconnect', async () => {
+    api.get.mockImplementation(async (url) => (url.endsWith('/available-installations')
+      ? { installations: [{ installationId: '987654', accountLogin: 'acme-org', accountType: 'Organization' }] }
+      : { integrations: [{ ...mockInstallation, needsReconnect: true }] }));
+    renderSettings('/core-platform/settings/integrations?github=pick#picker=again');
+    expect(await screen.findByText(/Confirm your access to keep syncing/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeEnabled();
+  });
+
   it('points an empty picker to the installation action', async () => {
     api.get.mockResolvedValue({ installations: [] });
-    renderSettings('/core-platform/settings/integrations?github=pick&picker=empty');
+    renderSettings('/core-platform/settings/integrations?github=pick#picker=empty');
     expect(await screen.findByText(/No eligible GitHub accounts/)).toHaveTextContent('Install on another account');
     expect(screen.getByRole('button', { name: 'Install on another account' })).toBeEnabled();
   });
 
   it('shows verified OAuth account picker and connects a selected account', async () => {
     api.get.mockImplementation((url) => {
-      if (url.includes('/available-installations?picker=')) {
+      if (url.endsWith('/available-installations')) {
         return Promise.resolve({
           installations: [
             { installationId: '157402508', accountLogin: 'shaswat8584', accountType: 'User' },
@@ -592,7 +601,8 @@ describe('GithubIntegrationsSettings', () => {
       },
     });
 
-    renderSettings('/core-platform/settings/integrations?github=pick&picker=tok123');
+    window.sessionStorage.setItem('orbital_github_browser_key', 'tab-key');
+    renderSettings('/core-platform/settings/integrations?github=pick#picker=tok123');
 
     expect(await screen.findByText('Select a GitHub account to link')).toBeInTheDocument();
     expect(screen.getByText('@shaswat8584')).toBeInTheDocument();
@@ -607,7 +617,8 @@ describe('GithubIntegrationsSettings', () => {
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
         '/workspaces/ws-1/integrations/github/connect-verified',
-        { picker: 'tok123', installationId: '157402508' }
+        { picker: 'tok123', installationId: '157402508' },
+        { headers: { 'X-Github-Browser-Key': 'tab-key' } }
       );
     });
     expect(await screen.findByText('Connected @shaswat8584')).toBeInTheDocument();

@@ -106,14 +106,11 @@ describe('AcceptInviteView Component', () => {
     });
   });
 
-  it('declines only the pending invite with the matching token', async () => {
+  it('declines the previewed invitation', async () => {
     api.get.mockResolvedValueOnce({
+      id: 'target',
       workspace: { name: 'Acme Rocketry', slug: 'acme-rocketry' },
     });
-    api.get.mockResolvedValueOnce([
-      { id: 'other', invitationToken: 'another-token' },
-      { id: 'target', invitationToken: 'token' },
-    ]);
     api.post.mockResolvedValueOnce({ success: true });
     const onDecline = vi.fn();
     render(<AcceptInviteView token="token" onComplete={vi.fn()} onDecline={onDecline} />);

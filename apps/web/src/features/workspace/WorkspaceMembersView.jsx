@@ -376,26 +376,11 @@ function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
                       <TableCell className="text-right">
                         {m.status === 'invited' ? (
                           <div className="flex items-center justify-end gap-1">
-                            {m.invitationToken && (
-                              <SnippetCopyButton
-                                value={`${window.location.origin}/invite/${m.invitationToken}`}
-                                label="Copy"
-                                onCopy={() => {
-                                  setError(null);
-                                  setSuccess('Invitation link copied to clipboard');
-                                  setTimeout(() => setSuccess(null), 3000);
-                                }}
-                                onCopyError={() => {
-                                  setSuccess(null);
-                                  setError('Could not copy the link. Allow clipboard access and try again.');
-                                }}
-                              />
-                            )}
                             <button
                               type="button"
                               onClick={() => handleResendInvite(m.id)}
                               disabled={resendingId === m.id}
-                              title="Resend invitation link"
+                              title="Copy a new invitation link. The previous link stops working"
                               aria-label={`Resend invitation to ${u.email || 'user'}`}
                               className="p-1 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors disabled:opacity-50"
                             >

@@ -204,11 +204,7 @@ function MainApp() {
     setInviteError(null);
     try {
       const inviteId = inv.id || inv.membershipId;
-      if (action === 'accept' && inv.invitationToken) {
-        await api.post('/workspaces/invitations/accept', { token: inv.invitationToken });
-      } else {
-        await api.post(`/workspaces/invitations/pending/${inviteId}/${action}`);
-      }
+      await api.post(`/workspaces/invitations/pending/${inviteId}/${action}`);
       setPendingInvites((prev) => prev.filter((p) => (p.id || p.membershipId) !== inviteId));
       if (action === 'accept') {
         const list = await fetchWorkspaces({ selectWorkspaceId: inv.workspace.id });

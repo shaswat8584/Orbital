@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Github,
   Loader2,
@@ -71,11 +71,24 @@ function upsertInstallation(prev, updated) {
   );
 }
 
+const BROWSER_KEY_STORAGE = 'orbital_github_browser_key';
+
+// Proves that the tab that finishes a GitHub connection is the one that started it.
+function browserKeyHeader({ create = false } = {}) {
+  let key = window.sessionStorage.getItem(BROWSER_KEY_STORAGE);
+  if (create) {
+    key = Array.from(window.crypto.getRandomValues(new Uint8Array(32)), (n) => n.toString(16).padStart(2, '0')).join('');
+    window.sessionStorage.setItem(BROWSER_KEY_STORAGE, key);
+  }
+  return key ? { 'X-Github-Browser-Key': key } : {};
+}
+
 export function GithubIntegrationsSettings() {
   const { currentWorkspace } = useWorkspace();
   const { teams: workspaceTeams = [], teamsReady = true } = useTeam() || {};
   const teams = teamsReady ? workspaceTeams : [];
   const [searchParams, setSearchParams] = useSearchParams();
+  const { hash } = useLocation();
   const [installations, setInstallations] = useState([]);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +105,7 @@ export function GithubIntegrationsSettings() {
   const [reposError, setReposError] = useState(null);
   const [repoLoadErrors, setRepoLoadErrors] = useState([]);
 
-  // OAuth account picker (when ?github=pick&picker=<token> returns from GitHub)
+  // OAuth account picker (when ?github=pick#picker=<token> returns from GitHub)
   const [pickerToken, setPickerToken] = useState(null);
   const [pickerAccounts, setPickerAccounts] = useState([]);
   const [pickerLoading, setPickerLoading] = useState(false);
@@ -228,7 +241,8 @@ export function GithubIntegrationsSettings() {
       setError(null);
       try {
         const res = await api.get(
-          `/workspaces/${wsId}/integrations/github/available-installations?picker=${encodeURIComponent(token)}`
+          `/workspaces/${wsId}/integrations/github/available-installations`,
+          { headers: { ...browserKeyHeader(), 'X-Github-Picker': token } }
         );
         if (reqId !== pickerReqIdRef.current) return;
         const list = res?.installations ?? res?.data?.installations ?? [];
@@ -253,7 +267,7 @@ export function GithubIntegrationsSettings() {
     if (!status) return;
 
     const reason = searchParams.get('reason');
-    const picker = searchParams.get('picker');
+    const picker = new URLSearchParams(hash.slice(1)).get('picker');
     if (status === 'connected') {
       showNotice('GitHub App connected');
       loadConfig();
@@ -269,9 +283,9 @@ export function GithubIntegrationsSettings() {
     const next = new URLSearchParams(searchParams);
     next.delete('github');
     next.delete('reason');
-    next.delete('picker');
+    // This also drops the fragment.
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, loadConfig, loadPickerAccounts, showNotice]);
+  }, [searchParams, hash, setSearchParams, loadConfig, loadPickerAccounts, showNotice]);
 
   useEffect(() => {
     if (!newRepoTeamId && teams.length > 0) {
@@ -289,7 +303,7 @@ export function GithubIntegrationsSettings() {
     try {
       const res = await api.get(
         `/workspaces/${currentWorkspace.id}/integrations/github/${endpoint}`,
-        { signal: request.signal }
+        { signal: request.signal, headers: browserKeyHeader({ create: true }) }
       );
       if (request.signal.aborted) return;
       const url = res?.url ?? res?.data?.url;
@@ -317,7 +331,8 @@ export function GithubIntegrationsSettings() {
     try {
       const res = await api.post(
         `/workspaces/${currentWorkspace.id}/integrations/github/connect-verified`,
-        { picker: pickerToken, installationId }
+        { picker: pickerToken, installationId },
+        { headers: browserKeyHeader() }
       );
       const updated = res?.integration ?? res?.data?.integration ?? null;
       if (updated) {
@@ -657,7 +672,7 @@ export function GithubIntegrationsSettings() {
             <div className="divide-y divide-border rounded-md border border-border bg-background">
               {pickerAccounts.map((acc) => {
                 const alreadyLinked = installations.some(
-                  (inst) => String(inst.installationId) === String(acc.installationId)
+                  (inst) => String(inst.installationId) === String(acc.installationId) && !inst.needsReconnect
                 );
                 return (
                   <div
@@ -763,6 +778,11 @@ export function GithubIntegrationsSettings() {
                     <Pill className="font-mono tabular-nums text-text-muted">
                       {inst.installationId}
                     </Pill>
+                    {inst.needsReconnect && (
+                      <span className="text-warning">
+                        Confirm your access to keep syncing: select Connect another account and pick this one again.
+                      </span>
+                    )}
                   </div>
 
                   {isAdmin && (
