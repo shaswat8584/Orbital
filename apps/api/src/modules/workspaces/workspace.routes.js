@@ -111,6 +111,13 @@ router.delete(
   workspaceController.revokeInvitation
 );
 
+// Reusable invite links for the whole workspace or for one project
+const inviteLinkPaths = ['/:workspaceId/invite-link', '/:workspaceId/projects/:projectId/invite-link'];
+const inviteLinkAccess = [requireAuth, requireWorkspaceMember, requireWorkspaceRole(['owner', 'admin'])];
+router.get(inviteLinkPaths, inviteLinkAccess, workspaceController.getInviteLink);
+router.post(inviteLinkPaths, inviteLinkAccess, sendLimiter, workspaceController.resetInviteLink);
+router.delete(inviteLinkPaths, inviteLinkAccess, workspaceController.deleteInviteLink);
+
 router.patch(
   '/:workspaceId/members/:membershipId',
   requireAuth,

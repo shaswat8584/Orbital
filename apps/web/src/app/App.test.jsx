@@ -145,6 +145,28 @@ describe('App & Authentication Routing', () => {
     expect(screen.getByRole('button', { name: buttonName })).toBeEnabled();
   });
 
+  it('opens the project after a new person joins with its link from the register page', async () => {
+    window.history.replaceState({}, '', '/register?token=abc123');
+    const workspace = { id: 'ws-1', slug: 'orbit', name: 'Orbit', role: 'member' };
+    let joined = false;
+    fetch.mockImplementation(async (url) => {
+      let data = [];
+      if (url.endsWith('/auth/me')) data = { user: { id: 'u1', name: 'Ada' } };
+      if (url.endsWith('/workspaces')) data = joined ? [workspace] : [];
+      if (url.endsWith('/invitations/abc123')) data = { kind: 'link', workspace, project: { id: 'p1', name: 'Rover' }, role: 'member' };
+      if (url.endsWith('/invitations/accept')) {
+        joined = true;
+        data = { membership: { workspace, project: { id: 'p1' } } };
+      }
+      return { ok: true, json: async () => ({ data }) };
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Accept & Join Orbit/ }));
+    await waitFor(() => expect(screen.queryByText('Join Rover')).toBeNull());
+    await screen.findByRole('navigation');
+    expect(window.location.pathname).toBe('/orbit/projects/p1');
+  });
+
   it('refreshes expired invitations and keeps the reason visible', async () => {
     let loads = 0;
     fetch.mockImplementation(async (url) => {

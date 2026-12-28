@@ -5,6 +5,7 @@ import {
   updateMemberRoleSchema,
 } from './workspace.validation.js';
 import * as workspaceService from './workspace.service.js';
+import * as inviteLinkService from './inviteLink.service.js';
 
 export async function listWorkspaces(req, res, next) {
   try {
@@ -153,6 +154,36 @@ export async function getInvitationPreview(req, res, next) {
     res.json({
       data: details,
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getInviteLink(req, res, next) {
+  try {
+    const { workspaceId, projectId } = req.params;
+    const link = await inviteLinkService.getInviteLink({ workspaceId, projectId });
+    res.json({ data: { link } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resetInviteLink(req, res, next) {
+  try {
+    const { workspaceId, projectId } = req.params;
+    const link = await inviteLinkService.resetInviteLink({ workspaceId, projectId, userId: req.user.id });
+    res.status(201).json({ data: { link } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteInviteLink(req, res, next) {
+  try {
+    const { workspaceId, projectId } = req.params;
+    await inviteLinkService.deleteInviteLink({ workspaceId, projectId });
+    res.json({ data: { link: null } });
   } catch (err) {
     next(err);
   }
