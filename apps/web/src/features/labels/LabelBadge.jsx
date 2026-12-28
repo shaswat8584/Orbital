@@ -13,7 +13,7 @@ export function LabelBadge({ label, onRemove, size = 'sm' }) {
       className={isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}
       style={{
         borderColor: `${color}45`,
-        color: '#E6E8EB',
+        color: 'var(--text-primary)',
       }}
     >
       <PillIndicator color={color} />

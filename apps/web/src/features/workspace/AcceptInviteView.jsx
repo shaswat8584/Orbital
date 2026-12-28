@@ -57,7 +57,9 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
       setSuccess(true);
       const workspace = res?.membership?.workspace || res?.workspace || preview?.workspace;
       const workspaces = await fetchWorkspaces({ selectWorkspaceId: workspace.id });
-      onComplete?.(workspaces?.find((ws) => ws.id === workspace.id) || workspace);
+      const joined = workspaces?.find((ws) => ws.id === workspace.id) || workspace;
+      const projectId = res?.membership?.project?.id;
+      onComplete?.(projectId ? { ...joined, projectId } : joined);
     } catch (err) {
       setError(err.message || 'Invalid or expired invitation token.');
     } finally {
@@ -84,7 +86,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
     preview.email.toLowerCase() !== user.email.toLowerCase();
 
   return (
-    <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30 font-sans">
+    <div className="auth-page min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30 font-sans">
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-8">
@@ -95,11 +97,11 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
             Workspace invitation
           </Pill>
           <h1 className="text-xl font-medium tracking-tight text-text-primary text-center">
-            {preview?.workspace?.name ? `Join ${preview.workspace.name}` : "Workspace invitation"}
+            {preview?.workspace?.name ? `Join ${preview.project?.name || preview.workspace.name}` : "Workspace invitation"}
           </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
             {preview?.inviter?.name || preview?.inviter?.email
-              ? `${preview.inviter.name || preview.inviter.email} has invited you to collaborate on their Orbital workspace.`
+              ? `${preview.inviter.name || preview.inviter.email} has invited you to collaborate on ${preview.project ? `this project in ${preview.workspace.name}` : 'their Orbital workspace'}.`
               : 'A teammate has invited you to collaborate on their Orbital workspace.'}
           </p>
         </div>
@@ -182,7 +184,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                       type="button"
                       onClick={handleAccept}
                       disabled={Boolean(pendingAction) || !preview || isEmailMismatch}
-                      className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
+                      className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       {pendingAction === 'accept' ? (
                         <>
@@ -197,7 +199,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                       )}
                     </button>
 
-                    {preview && !isEmailMismatch && (
+                    {preview && preview.kind !== 'link' && !isEmailMismatch && (
                       <button
                         type="button"
                         onClick={handleDecline}

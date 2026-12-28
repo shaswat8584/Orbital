@@ -39,7 +39,7 @@ export function ResetPasswordView({ onComplete }) {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30">
+    <div className="auth-page min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
           <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shadow-sm mb-3">
@@ -75,7 +75,7 @@ export function ResetPasswordView({ onComplete }) {
               <button
                 type="button"
                 onClick={onComplete}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center transition-colors"
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center transition-colors"
               >
                 Continue to sign in
               </button>
@@ -121,7 +121,7 @@ export function ResetPasswordView({ onComplete }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors"
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover disabled:opacity-50 text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors"
               >
                 {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Update password</span>

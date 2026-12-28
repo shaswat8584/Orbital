@@ -6,7 +6,7 @@ import { useWorkspace } from './WorkspaceContext.jsx';
 import { api } from '../../lib/apiClient.js';
 
 vi.mock('./WorkspaceContext.jsx', () => ({ useWorkspace: vi.fn() }));
-vi.mock('../../lib/apiClient.js', () => ({ api: { post: vi.fn(), delete: vi.fn() } }));
+vi.mock('../../lib/apiClient.js', () => ({ api: { get: vi.fn(async () => ({ link: null })), post: vi.fn(), delete: vi.fn() } }));
 
 const invitation = {
   id: 'invite',

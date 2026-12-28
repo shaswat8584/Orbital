@@ -319,7 +319,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-on-accent transition-colors hover:bg-accent/90"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New issue</span>
@@ -512,7 +512,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               <button
                 type="button"
                 onClick={() => setDeepLinkRetryNonce((n) => n + 1)}
-                className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+                className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-xs font-medium text-on-accent transition-colors hover:bg-accent-hover"
               >
                 Retry
               </button>

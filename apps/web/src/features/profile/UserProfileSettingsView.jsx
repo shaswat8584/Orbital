@@ -5,7 +5,11 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import supabase from '../../lib/supabaseClient.js';
 import { applyTheme } from '../../lib/utils.js';
+import { THEME_OPTIONS } from '../../lib/themes.js';
 import { Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
+
+const THEME_ICONS = { dark: Moon, light: Sun, system: Monitor };
+const ICON_COLORS = { dark: 'text-accent', light: 'text-warning', system: 'text-text-secondary' };
 
 const GITHUB_LINK_KEY = 'orbital-github-profile-link';
 
@@ -115,10 +119,10 @@ export function UserProfileSettingsView() {
     }
   };
 
-  const handleSelectTheme = (selectedTheme) => {
+  const handleSelectTheme = (selectedTheme, origin) => {
     previewOrigin.current ??= document.documentElement.dataset.theme || user.preferences?.theme || 'dark';
     setTheme(selectedTheme);
-    applyTheme(selectedTheme);
+    applyTheme(selectedTheme, origin);
   };
 
   const handleLinkGithub = async () => {
@@ -276,66 +280,41 @@ export function UserProfileSettingsView() {
             <label className="block text-xs font-medium text-text-secondary mb-2">
               Interface theme
             </label>
-            <div className="grid grid-cols-3 gap-3">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSelectTheme('dark')}
-                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
-                  theme === 'dark'
-                    ? 'border-accent bg-surface-active text-text-primary'
-                    : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <Moon className="w-4 h-4 text-accent" />
-                  {theme === 'dark' && <Check className="w-3.5 h-3.5 text-accent" />}
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-text-primary">Dark</div>
-                  <div className="text-[10px] text-text-muted">Low-light optimized</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSelectTheme('light')}
-                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
-                  theme === 'light'
-                    ? 'border-accent bg-surface-active text-text-primary'
-                    : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <Sun className="w-4 h-4 text-warning" />
-                  {theme === 'light' && <Check className="w-3.5 h-3.5 text-accent" />}
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-text-primary">Light</div>
-                  <div className="text-[10px] text-text-muted">High-contrast bright</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSelectTheme('system')}
-                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
-                  theme === 'system'
-                    ? 'border-accent bg-surface-active text-text-primary'
-                    : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <Monitor className="w-4 h-4 text-text-secondary" />
-                  {theme === 'system' && <Check className="w-3.5 h-3.5 text-accent" />}
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-text-primary">System</div>
-                  <div className="text-[10px] text-text-muted">Match OS preference</div>
-                </div>
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {THEME_OPTIONS.map(({ id, label, description, swatches }) => {
+                const Icon = THEME_ICONS[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={saving}
+                    aria-pressed={theme === id}
+                    onClick={(event) => handleSelectTheme(id, event.currentTarget)}
+                    className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
+                      theme === id
+                        ? 'border-accent bg-surface-active text-text-primary'
+                        : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      {swatches ? (
+                        <span aria-hidden="true" className="flex h-4 items-center gap-1">
+                          {swatches.map((color) => (
+                            <span key={color} className="h-3 w-3 rounded-full border border-border" style={{ backgroundColor: color }} />
+                          ))}
+                        </span>
+                      ) : (
+                        <Icon className={`w-4 h-4 ${ICON_COLORS[id]}`} />
+                      )}
+                      {theme === id && <Check className="w-3.5 h-3.5 text-accent" />}
+                    </div>
+                    <div>
+                      <div className="text-xs font-medium text-text-primary">{label}</div>
+                      <div className="text-[10px] text-text-muted">{description}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -343,7 +322,7 @@ export function UserProfileSettingsView() {
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {saving ? (
                 <>
@@ -422,7 +401,7 @@ export function UserProfileSettingsView() {
               type="button"
               onClick={handleLinkGithub}
               disabled={ghLoading}
-              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {ghLoading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

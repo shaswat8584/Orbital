@@ -53,7 +53,7 @@ export function WorkspaceOnboarding({ onSkip }) {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30 font-sans">
+    <div className="auth-page min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30 font-sans">
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-6">
@@ -147,7 +147,7 @@ export function WorkspaceOnboarding({ onSkip }) {
               <button
                 type="submit"
                 disabled={loading || !name.trim()}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
               >
                 {loading ? (
                   <>
@@ -191,7 +191,7 @@ export function WorkspaceOnboarding({ onSkip }) {
               <button
                 type="submit"
                 disabled={loading || !inviteInput.trim()}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
               >
                 {loading ? (
                   <>

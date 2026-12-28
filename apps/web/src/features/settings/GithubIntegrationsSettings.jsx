@@ -744,7 +744,7 @@ export function GithubIntegrationsSettings() {
                 type="button"
                 onClick={() => startGithubRedirect('oauth-url')}
                 disabled={connecting || saving}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50"
               >
                 {connecting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -822,7 +822,7 @@ export function GithubIntegrationsSettings() {
                   type="button"
                   onClick={() => startGithubRedirect('oauth-url')}
                   disabled={connecting || saving}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50"
                 >
                   {connecting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1009,7 +1009,7 @@ export function GithubIntegrationsSettings() {
                       !newRepoName.trim() ||
                       (!reposError && (reposLoading || unmappedRepos.length === 0))
                     }
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Add repo</span>

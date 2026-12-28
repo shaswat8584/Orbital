@@ -53,7 +53,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30">
+    <div className="auth-page min-h-screen bg-background flex flex-col justify-center items-center p-4 selection:bg-accent/30">
       <div className="w-full max-w-sm">
         {/* Orbital Brand Header */}
         <div className="flex flex-col items-center mb-8">
@@ -154,7 +154,7 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
             <button
               type="submit"
               disabled={loading || oauthLoading}
-              className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+              className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed mt-2"
             >
               {loading ? (
                 <>

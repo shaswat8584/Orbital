@@ -4,6 +4,7 @@ import { serialize } from '../../database/utils.js';
 import { generateDefaultTeamKey, releaseOpenWork } from '../teams/team.service.js';
 import { getVisibleTeamIds } from '../../access/teamAccess.js';
 import { RESERVED_SLUGS } from './workspace.validation.js';
+import { getInviteLinkPreview, joinTeam, joinWithInviteLink } from './inviteLink.service.js';
 
 // Only the hash is stored. The token itself exists in the link given to the admin.
 function hashInvitationToken(token) {
@@ -311,6 +312,11 @@ export async function getInvitationDetails(token) {
     },
   });
 
+  if (!invitation) {
+    const link = await getInviteLinkPreview(token);
+    if (link) return link;
+  }
+
   if (!invitation || invitation.status !== 'pending') {
     const error = new Error('Invalid or expired invitation link');
     error.statusCode = 404;
@@ -357,6 +363,10 @@ export async function acceptWorkspaceInvitation({ token, userId }) {
   const invitation = await prisma.workspaceInvitation.findUnique({
     where: { tokenHash: hashInvitationToken(token) },
   });
+  if (!invitation) {
+    const membership = await joinWithInviteLink({ token, userId });
+    if (membership) return membership;
+  }
   return acceptInvitation(invitation, userId);
 }
 
@@ -399,18 +409,7 @@ async function acceptInvitation(invitation, userId) {
     });
 
     // Join the default (first) team only. Access to any other team is granted by its lead or an admin.
-    const defaultTeam = await tx.team.findFirst({
-      where: { workspaceId: invitation.workspaceId },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
-    if (defaultTeam) {
-      await tx.teamMembership.upsert({
-        where: { teamId_userId: { teamId: defaultTeam.id, userId } },
-        update: {},
-        create: { teamId: defaultTeam.id, userId, role: 'member' },
-      });
-    }
+    await joinTeam(tx, { workspaceId: invitation.workspaceId, userId });
 
     const workspace = await tx.workspace.findUnique({
       where: { id: invitation.workspaceId },

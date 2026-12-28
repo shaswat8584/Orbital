@@ -178,7 +178,7 @@ export function LabelManagerModal({ isOpen, onClose }) {
             <button
               type="submit"
               disabled={creating || !name.trim()}
-              className="px-3.5 py-1.5 rounded-md bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-40 text-xs flex items-center gap-1.5 shrink-0 transition-colors"
+              className="px-3.5 py-1.5 rounded-md bg-accent text-on-accent font-medium hover:bg-accent/90 disabled:opacity-40 text-xs flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               <span>Add label</span>

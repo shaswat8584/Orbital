@@ -29,6 +29,7 @@ import {
 } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
+import { InviteLinkPanel } from './InviteLinkPanel.jsx';
 
 export function WorkspaceMembersView() {
   const { currentWorkspace, loading: wsLoading, fetchWorkspaceMembers } = useWorkspace();
@@ -221,7 +222,7 @@ function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
               setInviteToken(null);
               setInviteError(null);
             }}
-            className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+            className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors self-start sm:self-auto"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Invite member</span>
@@ -241,6 +242,13 @@ function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
           <Check className="w-4 h-4 shrink-0" />
           <span>{success}</span>
         </div>
+      )}
+
+      {isOwnerOrAdmin && (
+        <InviteLinkPanel
+          workspaceId={currentWorkspace.id}
+          className="p-4 bg-surface border border-border rounded-lg"
+        />
       )}
 
       <div className="space-y-3">
@@ -541,7 +549,7 @@ function MemberList({ currentWorkspace, wsLoading, fetchWorkspaceMembers }) {
                   <button
                     type="submit"
                     disabled={inviteSubmitting || !inviteEmail.trim()}
-                    className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     {inviteSubmitting ? (
                       <>

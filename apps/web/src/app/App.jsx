@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, startTransition, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, matchPath, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Orbit, Loader2, Building } from 'lucide-react';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
@@ -311,16 +311,21 @@ function MainApp() {
       } catch {
         // The invite can still be closed when storage is restricted.
       }
-      setPendingInviteToken(null);
-      navigate(workspace?.slug ? `/${workspace.slug}` : '/', { replace: true });
+      // The router updates in a transition. Close the invite in the same one, or /login and /register
+      // are shown for a moment and redirect to the workspace instead.
+      startTransition(() => setPendingInviteToken(null));
+      const project = workspace?.projectId ? `/projects/${workspace.projectId}` : '';
+      navigate(workspace?.slug ? `/${workspace.slug}${project}` : '/', { replace: true });
     };
     return (
-      <AcceptInviteView
-        key={pendingInviteToken}
-        token={pendingInviteToken}
-        onComplete={finishInvitation}
-        onDecline={() => finishInvitation()}
-      />
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <AcceptInviteView
+          key={pendingInviteToken}
+          token={pendingInviteToken}
+          onComplete={finishInvitation}
+          onDecline={() => finishInvitation()}
+        />
+      </Suspense>
     );
   }
 
@@ -341,7 +346,7 @@ function MainApp() {
     if (pendingInvites.length > 0 && !showCreate) {
       const inv = pendingInvites[0];
       return (
-        <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4">
+        <div className="auth-page min-h-screen bg-background flex flex-col justify-center items-center p-4">
           <div className="w-full max-w-md bg-surface border border-border rounded-xl p-6 shadow-xl space-y-5">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-accent">
@@ -376,7 +381,7 @@ function MainApp() {
                 type="button"
                 disabled={responding}
                 onClick={() => respondToInvite(inv, 'accept')}
-                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
+                className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium transition-colors"
               >
                 Accept & Join {inv.workspace?.name}
               </button>
@@ -543,7 +548,7 @@ function WorkspaceApp({ pendingInvites, respondToInvite, responding, inviteFeedb
                     type="button"
                     disabled={responding}
                     onClick={() => respondToInvite(inv, 'accept')}
-                    className="h-7 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium transition-colors"
+                    className="h-7 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium transition-colors"
                   >
                     Accept
                   </button>

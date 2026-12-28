@@ -28,6 +28,7 @@ import { useTeam } from '../../features/teams/TeamContext.jsx';
 import { WorkspaceCreateModal } from '../../features/workspace/WorkspaceCreateModal.jsx';
 import { TeamCreateModal } from '../../features/teams/TeamCreateModal.jsx';
 import { applyTheme } from '../../lib/utils.js';
+import { isDarkTheme, THEME_PAIRS, useTheme } from '../../lib/themes.js';
 import { Pill } from '../kibo-ui/index.js';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -83,14 +84,11 @@ export function AppShell({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [workspaceModalMode, setWorkspaceModalMode] = useState('create');
   const [teamModalOpen, setTeamModalOpen] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    return document.documentElement.getAttribute('data-theme') || 'dark';
-  });
+  const theme = useTheme();
+  const nextTheme = THEME_PAIRS[theme];
 
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    applyTheme(nextTheme);
+  const toggleTheme = (event) => {
+    applyTheme(nextTheme, event.currentTarget);
     // The saved preference is applied again on every sign-in check, so store the choice there.
     updateProfile?.({ preferences: { theme: nextTheme } })
       ?.catch((err) => console.error('Failed to save theme:', err));
@@ -117,7 +115,7 @@ export function AppShell({
   ];
 
   return (
-    <div className="min-h-screen bg-background text-text-primary flex selection:bg-accent/30 font-sans">
+    <div className="app-shell min-h-screen bg-background text-text-primary flex selection:bg-accent/30 font-sans">
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
@@ -129,7 +127,7 @@ export function AppShell({
 
       {/* Navigation Sidebar (Desktop + Mobile Drawer) */}
       <aside
-        className={`bg-surface border-r border-border flex flex-col justify-between transition-[width] duration-200 select-none ${
+        className={`app-sidebar bg-surface border-r border-border flex flex-col justify-between transition-[width] duration-200 select-none ${
           sidebarCollapsed ? 'md:w-16' : 'md:w-60'
         } ${
           mobileOpen
@@ -298,6 +296,7 @@ export function AppShell({
                     setMobileOpen(false);
                   }}
                   title={sidebarCollapsed ? item.label : undefined}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                     sidebarCollapsed ? 'justify-center' : 'justify-between'
                   } ${
@@ -407,14 +406,14 @@ export function AppShell({
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                <button
+                {nextTheme && <button
                   onClick={toggleTheme}
                   title="Toggle dark/light theme"
                   aria-label="Toggle dark/light theme"
                   className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
                 >
-                  {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                </button>
+                  {isDarkTheme(theme) ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>}
                 <button
                   onClick={logout}
                   title="Sign out"
@@ -427,13 +426,13 @@ export function AppShell({
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2 py-1">
-              <button
+              {nextTheme && <button
                 onClick={toggleTheme}
                 title="Toggle theme"
                 className="p-1.5 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover"
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
+                {isDarkTheme(theme) ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>}
               <button
                 onClick={logout}
                 title="Sign out"
@@ -447,9 +446,9 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 bg-background overflow-y-auto">
+      <div className="app-panel flex-1 flex flex-col min-w-0 bg-background overflow-y-auto">
         {/* Top Header */}
-        <header className="h-14 border-b border-border bg-surface/50 px-4 md:px-6 flex items-center justify-between shrink-0">
+        <header className="app-header h-14 border-b border-border bg-surface/50 px-4 md:px-6 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 text-xs text-text-muted">
             <button
               type="button"
@@ -469,7 +468,7 @@ export function AppShell({
         </header>
 
         {/* Dynamic Section Content */}
-        <main className="flex-1 p-6 md:p-8">
+        <main className="app-main flex-1 p-6 md:p-8">
           {children}
         </main>
       </div>

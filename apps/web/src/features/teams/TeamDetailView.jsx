@@ -380,7 +380,7 @@ function TeamDetails() {
                 const tKey = currentTeam?.key || resolvedTeamParam || 'team';
                 navigate(`/${wsSlug}/team/${tKey}/all`);
               }}
-              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors"
+              className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-2 transition-colors"
             >
               <ListTodo className="w-3.5 h-3.5" />
               <span>View team issues</span>
@@ -460,7 +460,7 @@ function TeamDetails() {
               <button
                 type="submit"
                 disabled={statusSaving}
-                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
                 {statusSaving ? (
                   <>
@@ -512,7 +512,7 @@ function TeamDetails() {
               <button
                 type="submit"
                 disabled={!selectedUserId}
-                className="h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 shrink-0"
+                className="h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add to team</span>
@@ -651,7 +651,7 @@ function TeamDetails() {
               <button
                 type="submit"
                 disabled={settingsSaving}
-                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
                 {settingsSaving ? (
                   <>

@@ -5,7 +5,7 @@ export function Table({ className, wrapperClassName, children, ...props }) {
   return (
     <div
       className={cn(
-        'w-full overflow-x-auto rounded-lg border border-border bg-surface',
+        'theme-table w-full overflow-x-auto rounded-lg border border-border bg-surface',
         wrapperClassName
       )}
     >

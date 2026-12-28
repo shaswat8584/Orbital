@@ -73,7 +73,7 @@ export function ProjectListView({
 
         <button
           onClick={onNewProject}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-on-accent text-xs font-medium hover:bg-accent/90 transition-colors self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New project</span>
@@ -171,7 +171,7 @@ export function ProjectListView({
                 </p>
                 <button
                   onClick={onNewProject}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-accent text-on-accent text-xs font-medium hover:bg-accent/90 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create first project</span>
@@ -248,7 +248,7 @@ export function ProjectListView({
                           {stats.progressPercentage}%
                         </Pill>
                       </div>
-                      <div className="h-1 w-full bg-background rounded-full overflow-hidden">
+                      <div className="theme-progress h-1 w-full bg-background rounded-full overflow-hidden">
                         <div
                           className="h-full bg-accent rounded-full transition-[width] duration-300 ease-out"
                           style={{ width: `${stats.progressPercentage}%` }}

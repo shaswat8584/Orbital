@@ -243,7 +243,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, onWorkspaceReady, initia
                 <button
                   type="submit"
                   disabled={createLoading}
-                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {createLoading ? (
                     <>
@@ -343,7 +343,7 @@ export function WorkspaceCreateModal({ isOpen, onClose, onWorkspaceReady, initia
                 <button
                   type="submit"
                   disabled={joinLoading || !inviteInput.trim() || !!previewError}
-                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {joinLoading ? (
                     <>

@@ -5,6 +5,7 @@ import {
   User,
   Users,
   Edit2,
+  Link2,
   Trash2,
   Plus,
   Loader2,
@@ -13,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../lib/apiClient.js';
-import { canDeleteRecord } from '../../lib/access.js';
+import { canDeleteRecord, isWorkspaceAdmin } from '../../lib/access.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
@@ -31,6 +32,7 @@ import {
   Pill,
   AvatarStack,
 } from '../../components/kibo-ui/index.js';
+import { InviteLinkPanel } from '../workspace/InviteLinkPanel.jsx';
 import { ProjectModal, PROJECT_STATUS_OPTIONS } from './ProjectModal.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
 
@@ -65,6 +67,7 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
   const statusRequestIdRef = useRef(0);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
 
   const loadProjectDetails = useCallback(async () => {
     setLoading(true);
@@ -207,6 +210,15 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
         </button>
 
         <div className="flex items-center gap-2">
+          {isWorkspaceAdmin(currentWorkspace) && <button
+            type="button"
+            aria-expanded={showInvite}
+            onClick={() => setShowInvite((shown) => !shown)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface border border-border hover:bg-surface-hover text-xs text-text-secondary hover:text-text-primary transition-colors"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>Invite link</span>
+          </button>}
           <button
             onClick={() => setIsEditModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface border border-border hover:bg-surface-hover text-xs text-text-secondary hover:text-text-primary transition-colors"
@@ -226,8 +238,16 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
         </div>
       </div>
 
+      {showInvite && (
+        <InviteLinkPanel
+          workspaceId={currentWorkspace.id}
+          projectId={project.id || project._id}
+          className="p-4 bg-surface border border-border rounded-lg"
+        />
+      )}
+
       {/* Main Project Header Card */}
-      <div className="p-6 rounded-xl bg-surface border border-border shadow-sm space-y-4">
+      <div data-window="Project file" data-tint="sky" className="relative p-6 rounded-xl bg-surface border border-border shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             {project.name}
@@ -329,7 +349,7 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
       </div>
 
       {/* Progress & Milestone Overview */}
-      <div className="p-5 rounded-xl bg-surface border border-border shadow-sm space-y-3">
+      <div data-folder="Progress" data-tint="mint" className="p-5 rounded-xl bg-surface border border-border shadow-sm space-y-3">
         <div className="flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2 text-text-primary">
             <span>Overall progress</span>
@@ -420,7 +440,7 @@ function ProjectDetail({ projectId, teamId, onBack, onOpenIssue, onCreateIssue }
                 });
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-on-accent text-xs font-medium hover:bg-accent/90 transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add issue</span>

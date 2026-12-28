@@ -10,7 +10,7 @@ function withOpacity(variableName) {
 
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
-  darkMode: ['class', '[data-theme="dark"]'],
+  darkMode: ['class', '[data-theme$="dark"]'],
   theme: {
     extend: {
       colors: {
@@ -27,13 +27,22 @@ export default {
         accent: {
           DEFAULT: withOpacity('--accent'),
           hover: withOpacity('--accent-hover'),
+          solid: withOpacity('--accent'),
         },
+        'on-accent': withOpacity('--on-accent'),
         danger: withOpacity('--danger'),
         success: withOpacity('--success'),
         warning: withOpacity('--warning'),
       },
+      // Filled buttons can be lighter than accent text and icons.
+      backgroundColor: {
+        accent: {
+          DEFAULT: withOpacity('--accent-fill'),
+          hover: withOpacity('--accent-fill-hover'),
+        },
+      },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['var(--font-sans, Inter)', 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       spacing: {
         '1': '4px',
@@ -45,11 +54,11 @@ export default {
         '8': '32px',
       },
       borderRadius: {
-        sm: '4px',
-        DEFAULT: '6px',
-        md: '8px',
-        lg: '10px',
-        xl: '12px',
+        sm: 'var(--radius-sm, 4px)',
+        DEFAULT: 'var(--radius, 6px)',
+        md: 'var(--radius-md, 8px)',
+        lg: 'var(--radius-lg, 10px)',
+        xl: 'var(--radius-xl, 12px)',
       },
     },
   },

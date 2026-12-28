@@ -120,6 +120,20 @@ describe('AcceptInviteView Component', () => {
     expect(api.post).toHaveBeenCalledWith('/workspaces/invitations/pending/target/decline');
   });
 
+  it('opens the project after joining with a project link, which cannot be declined', async () => {
+    const workspace = { id: 'ws-2', name: 'Acme', slug: 'acme' };
+    api.get.mockResolvedValueOnce({ kind: 'link', workspace, project: { id: 'p1', name: 'Rover' }, inviter: null, role: 'member' });
+    api.post.mockResolvedValueOnce({ membership: { workspace, project: { id: 'p1' } } });
+    fetchWorkspaces.mockResolvedValueOnce([workspace]);
+    const onComplete = vi.fn();
+    render(<AcceptInviteView token="token" onComplete={onComplete} onDecline={vi.fn()} />);
+
+    expect(await screen.findByText('Join Rover')).toBeInTheDocument();
+    expect(screen.queryByText('Decline invitation')).toBeNull();
+    fireEvent.click(screen.getByText('Accept & Join Acme'));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith({ ...workspace, projectId: 'p1' }));
+  });
+
   it('leaves the invitation pending when deciding later', async () => {
     api.get.mockResolvedValueOnce({ workspace: { name: 'Acme Rocketry' } });
     const onDecline = vi.fn();

@@ -39,7 +39,7 @@ export function TeamsListView({ onSelectTeam }) {
 
         <button
           onClick={() => setModalOpen(true)}
-          className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
+          className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New team</span>
@@ -95,7 +95,7 @@ export function TeamsListView({ onSelectTeam }) {
                 </p>
                 <button
                   onClick={() => setModalOpen(true)}
-                  className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                  className="h-8 px-3 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create your first team</span>

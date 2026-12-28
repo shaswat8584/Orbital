@@ -325,7 +325,7 @@ function ProjectForm({ project, onClose, onSaved }) {
             <button
               type="submit"
               disabled={loading || !hasValidTeam}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-accent text-on-accent text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-sm"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isEditing ? "Save changes" : "Create project"}</span>

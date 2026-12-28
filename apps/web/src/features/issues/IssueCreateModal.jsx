@@ -384,7 +384,7 @@ export function IssueCreateModal({
               type="button"
               autoFocus
               onClick={onClose}
-              className="h-8 rounded-md bg-accent px-4 text-xs font-medium text-white transition-colors duration-150 ease-out hover:bg-accent-hover"
+              className="h-8 rounded-md bg-accent px-4 text-xs font-medium text-on-accent transition-colors duration-150 ease-out hover:bg-accent-hover"
             >
               Close
             </button>
@@ -435,7 +435,7 @@ export function IssueCreateModal({
           <button
             type="submit"
             disabled={loading || !title.trim() || !isTeamsReady || !hasValidSelectedTeam}
-            className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-2 transition-colors disabled:opacity-50"
+            className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-2 transition-colors disabled:opacity-50"
           >
             {loading ? (
               <>

@@ -24,7 +24,7 @@ export const updateProfileSchema = z.object({
     .optional(),
   preferences: z
     .object({
-      theme: z.enum(['dark', 'light', 'system']).optional(),
+      theme: z.enum(['dark', 'light', 'system', 'sky-light', 'sky-dark', 'retro']).optional(),
     })
     .optional(),
 });

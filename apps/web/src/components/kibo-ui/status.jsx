@@ -16,11 +16,11 @@ const STATUS_STYLES = {
   },
   started: {
     container: 'bg-surface border-accent/35 text-text-primary',
-    dot: 'bg-accent',
+    dot: 'bg-accent-solid',
   },
   in_progress: {
     container: 'bg-surface border-accent/35 text-text-primary',
-    dot: 'bg-accent',
+    dot: 'bg-accent-solid',
   },
   completed: {
     container: 'bg-surface border-success/35 text-success',

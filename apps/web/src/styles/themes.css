@@ -1,0 +1,689 @@
+/*
+ * Optional themes: Sky (light and dark) and Retro.
+ * Every rule is scoped to its data-theme, so the default dark and light themes stay as they are.
+ * Colors come from the same variables as globals.css. A card or the sidebar changes color by
+ * redefining those variables, so everything inside it follows.
+ */
+
+/* Pictures that only some themes show */
+.retro-only,
+.sky-only {
+  display: none;
+}
+
+/* Changing to or from these themes reveals the new one from the clicked button (lib/utils.js) */
+.theme-reveal::view-transition-old(root),
+.theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* ------------------------------------------------------------------ Sky */
+
+[data-theme='sky-light'] {
+  color-scheme: light;
+  --frame: #1E1E1E;
+  --page: #E4F0FC;
+  --background: #FFFFFF;
+  --surface: #F5F8FC;
+  --surface-hover: #EBF1F8;
+  --surface-active: #E1EAF4;
+  --border: #E3E9F1;
+  --text-primary: #1C1C1E;
+  --text-secondary: #475467;
+  --text-muted: #5F6B7E;
+  --accent: #1D6FB5;
+  --accent-hover: #155A95;
+  --accent-fill: #B8DFFF;
+  --accent-fill-hover: #A3D3FA;
+  --on-accent: #14202B;
+  --danger: #C93B3B;
+  --success: #1F7F56;
+  --warning: #96650B;
+  --tint-sky: #DDEEFD;
+  --tint-lavender: #E6DDF1;
+  --tint-mint: #D5EDDA;
+  --tint-cream: #F7EED5;
+  --tint-inner: #FFFFFF;
+  --lift: 0 16px 32px -16px rgb(30 60 90 / 0.28);
+}
+
+[data-theme='sky-dark'] {
+  color-scheme: dark;
+  --frame: #0D0E10;
+  --page: #0D0E10;
+  --background: #17191D;
+  --surface: #1F2227;
+  --surface-hover: #282C33;
+  --surface-active: #323740;
+  --border: #2E333B;
+  --text-primary: #F2F4F7;
+  --text-secondary: #B8BFCA;
+  --text-muted: #98A1AF;
+  --accent: #9CCEF7;
+  --accent-hover: #B8DFFF;
+  --accent-fill: #B8DFFF;
+  --accent-fill-hover: #CDE8FF;
+  --on-accent: #14202B;
+  --danger: #F58A8A;
+  --success: #7BD3A6;
+  --warning: #EBC574;
+  --tint-sky: #223649;
+  --tint-lavender: #352E47;
+  --tint-mint: #223B31;
+  --tint-cream: #413923;
+  --tint-inner: #17191D;
+  --lift: 0 16px 32px -16px rgb(0 0 0 / 0.7);
+}
+
+[data-theme^='sky'] {
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --font-sans: 'Plus Jakarta Sans';
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme^='sky'] body {
+  font-family: var(--font-sans), Inter, system-ui, sans-serif;
+}
+
+[data-theme^='sky'] :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* The sidebar is the dark frame, and the page is a rounded sheet inside it */
+[data-theme^='sky'] .app-shell {
+  background-color: var(--frame);
+}
+
+[data-theme^='sky'] .app-sidebar {
+  --background: #2A2B2E;
+  --surface: var(--frame);
+  --surface-hover: #2C2D31;
+  --surface-active: #37393E;
+  --border: #37393E;
+  --text-primary: #FFFFFF;
+  --text-secondary: #C6CAD1;
+  --text-muted: #A2A8B2;
+  --accent: #B8DFFF;
+  --danger: #F58A8A;
+  color: var(--text-primary);
+  border-color: transparent;
+}
+
+[data-theme^='sky'] .app-header {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+[data-theme^='sky'] .auth-page {
+  background-color: var(--page);
+}
+
+@media (min-width: 768px) {
+  [data-theme^='sky'] .app-shell {
+    height: 100dvh;
+  }
+
+  [data-theme^='sky'] .app-sidebar {
+    overflow-y: auto;
+  }
+
+  [data-theme^='sky'] .app-panel {
+    margin: 8px 8px 8px 0;
+    border-radius: 28px;
+  }
+}
+
+/* The bar at the edge grows out of the active item */
+[data-theme^='sky'] .app-sidebar nav button {
+  position: relative;
+}
+
+[data-theme^='sky'] .app-sidebar nav button::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform 320ms var(--spring);
+}
+
+[data-theme^='sky'] .app-sidebar nav button[aria-current]::before {
+  transform: scaleY(1);
+}
+
+[data-theme^='sky'] .app-sidebar nav button svg {
+  transition: transform 260ms var(--spring);
+}
+
+[data-theme^='sky'] .app-sidebar nav button:hover svg {
+  transform: translateX(2px) rotate(-6deg);
+}
+
+/* Pastel cards */
+[data-theme^='sky'] [data-tint] {
+  --background: var(--tint-inner);
+  --surface-hover: var(--tint-inner);
+  --surface: var(--tint);
+  border-color: transparent;
+  transition: transform 260ms var(--smooth), box-shadow 260ms var(--smooth);
+}
+
+[data-theme^='sky'] [data-tint='sky'] { --tint: var(--tint-sky); }
+[data-theme^='sky'] [data-tint='lavender'] { --tint: var(--tint-lavender); }
+[data-theme^='sky'] [data-tint='mint'] { --tint: var(--tint-mint); }
+[data-theme^='sky'] [data-tint='cream'] { --tint: var(--tint-cream); }
+
+[data-theme^='sky'] [data-tint] .border-t {
+  border-color: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+[data-theme^='sky'] .theme-card {
+  border-radius: var(--radius-xl);
+}
+
+[data-theme^='sky'] .theme-card .w-8.h-8 {
+  background-color: var(--tint-inner);
+  border-color: transparent;
+  color: var(--text-primary);
+  transition: transform 320ms var(--spring);
+}
+
+[data-theme^='sky'] .theme-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--lift);
+}
+
+[data-theme^='sky'] .theme-card:hover .w-8.h-8 {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* Buttons: a sheen crosses the main button on hover, and it dips when pressed */
+[data-theme^='sky'] button.bg-accent {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 160ms ease-out, transform 160ms ease-out, box-shadow 200ms ease-out;
+}
+
+[data-theme^='sky'] button.bg-accent::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.65) 50%, transparent 65%);
+  transform: translateX(-110%);
+}
+
+[data-theme^='sky'] button.bg-accent:hover:not(:disabled) {
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+[data-theme^='sky'] button.bg-accent:hover:not(:disabled)::after {
+  transform: translateX(110%);
+  transition: transform 600ms var(--smooth);
+}
+
+[data-theme^='sky'] button.bg-accent:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+[data-theme^='sky'] .bg-accent.text-background {
+  color: var(--on-accent);
+}
+
+/* Tables lose their box, as in a list */
+[data-theme^='sky'] .theme-table {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+[data-theme^='sky'] .theme-table thead {
+  background-color: transparent;
+}
+
+[data-theme^='sky'] .theme-table tbody tr {
+  height: 52px;
+}
+
+[data-theme^='sky'] .theme-table tbody td:first-child { border-radius: 12px 0 0 12px; }
+[data-theme^='sky'] .theme-table tbody td:last-child { border-radius: 0 12px 12px 0; }
+
+/* Board cards lift and tilt a little */
+[data-theme^='sky'] .kanban-card {
+  transition: transform 220ms var(--smooth), box-shadow 220ms var(--smooth);
+}
+
+[data-theme^='sky'] .kanban-card:hover {
+  transform: translateY(-2px) rotate(-0.6deg);
+  box-shadow: var(--lift);
+}
+
+/* Line drawing behind the banner */
+[data-theme^='sky'] .sky-lines {
+  display: block;
+  position: absolute;
+  right: 280px;
+  top: -24px;
+  overflow: visible;
+  height: calc(100% + 72px);
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  opacity: 0.35;
+}
+
+[data-theme^='sky'] .sky-lines rect {
+  stroke-dasharray: 1;
+  animation: sky-draw 1400ms var(--smooth) backwards;
+}
+
+[data-theme^='sky'] .sky-lines rect:nth-child(2) { animation-delay: 160ms; }
+[data-theme^='sky'] .sky-lines rect:nth-child(3) { animation-delay: 320ms; }
+
+@keyframes sky-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Pages and dialogs arrive softly. "backwards" leaves no transform behind for fixed children. */
+[data-theme^='sky'] .app-main > *,
+[data-theme^='sky'] .stagger > * {
+  animation: sky-rise 420ms var(--smooth) backwards;
+}
+
+[data-theme^='sky'] .stagger > :nth-child(2) { animation-delay: 60ms; }
+[data-theme^='sky'] .stagger > :nth-child(3) { animation-delay: 120ms; }
+
+[data-theme^='sky'] .fixed.inset-0 > .bg-surface {
+  animation: sky-pop 320ms var(--spring) backwards;
+}
+
+[data-theme^='sky'] .fixed.inset-0.z-50 {
+  animation: theme-fade 180ms ease-out backwards;
+}
+
+@keyframes sky-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes sky-pop {
+  from { opacity: 0; transform: translateY(16px) scale(0.95); }
+}
+
+@keyframes theme-fade {
+  from { opacity: 0; }
+}
+
+/* ---------------------------------------------------------------- Retro */
+
+[data-theme='retro'] {
+  color-scheme: light;
+  --ink: #3B2622;
+  --background: #FCF3E6;
+  --surface: #FFFAF1;
+  --surface-hover: #FBEBD8;
+  --surface-active: #F8DCC2;
+  --border: #DCC3AE;
+  --text-primary: #33211D;
+  --text-secondary: #5C463F;
+  --text-muted: #75594F;
+  --accent: #A8492A;
+  --accent-hover: #8C3A1F;
+  --accent-fill: #F6BE96;
+  --accent-fill-hover: #F9CDAC;
+  --on-accent: #33211D;
+  --danger: #B03A34;
+  --success: #2E6F4C;
+  --warning: #8A5A0E;
+  --tint: #F6BE96;
+  --radius-sm: 2px;
+  --radius: 4px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --font-sans: Nunito;
+  --pixel: 'Pixelify Sans', 'Courier New', monospace;
+}
+
+[data-theme='retro'] [data-tint='sky'] { --tint: #A9CBEE; }
+[data-theme='retro'] [data-tint='lavender'] { --tint: #CDB8EA; }
+[data-theme='retro'] [data-tint='mint'] { --tint: #A9D9BC; }
+[data-theme='retro'] [data-tint='cream'] { --tint: #F6BE96; }
+
+[data-theme='retro'] body {
+  font-variant-ligatures: none; /* The pixel font draws "fi" as one wrong shape */
+  font-family: var(--font-sans), Inter, system-ui, sans-serif;
+  font-weight: 500;
+}
+
+[data-theme='retro'] :is(h1, h2, h3, button.bg-accent, nav button, .app-header) {
+  font-family: var(--pixel);
+  letter-spacing: 0.01em;
+}
+
+[data-theme='retro'] h1 { font-size: 26px; font-weight: 600; color: var(--accent); }
+[data-theme='retro'] :is(h2, h3) { font-size: 16px; font-weight: 500; }
+[data-theme='retro'] nav button { font-size: 14px; }
+
+/* Dotted paper */
+[data-theme='retro'] :is(.app-panel, .auth-page) {
+  background-image: radial-gradient(#EBD7C2 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+/* Night sky fading into the page with a dithered edge */
+[data-theme='retro'] .app-sidebar {
+  --surface: #DCCFF3;
+  --surface-hover: #CDBDEC;
+  --surface-active: #FFFAF1;
+  --background: #FFFAF1;
+  --border: #B29DD9;
+  --text-secondary: #4B3A58;
+  --text-muted: #5E4B70;
+  border-right: 2px solid var(--ink);
+  background-image:
+    radial-gradient(#A9CBEE 1.5px, transparent 1.5px),
+    linear-gradient(#CDB8EA, #DCCFF3 60%, #BFD8F2);
+  background-size: 6px 6px, auto;
+  background-position: 0 100%, 0 0;
+  background-repeat: repeat-x, no-repeat;
+}
+
+[data-theme='retro'] .app-header {
+  background-color: #A9D9BC;
+  border-bottom: 2px solid var(--ink);
+  font-size: 14px;
+}
+
+[data-theme='retro'] .app-header * { color: var(--text-primary); }
+
+/* The open section sticks out like a folder tab */
+[data-theme='retro'] .app-sidebar nav button {
+  border: 2px solid transparent;
+  transition: transform 160ms steps(3), background-color 0s;
+}
+
+[data-theme='retro'] .app-sidebar nav button:hover { transform: translateX(4px); }
+
+[data-theme='retro'] .app-sidebar nav button[aria-current] {
+  border-color: var(--ink);
+  box-shadow: inset 4px 0 0 #F6BE96;
+}
+
+/* Windows: a dark outline with a colored inner edge */
+[data-theme='retro'] .bg-surface.border:is(.rounded-lg, .rounded-xl):not(.w-10, .w-9, .w-8, .w-7) {
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--tint), 4px 4px 0 rgb(59 38 34 / 0.14);
+}
+
+[data-theme='retro'] .theme-table thead {
+  background-color: #A9D9BC;
+}
+
+[data-theme='retro'] .theme-table thead th {
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--text-primary);
+  border-bottom: 2px solid var(--ink);
+}
+
+[data-theme='retro'] .theme-table tbody tr + tr { border-top: 2px dashed var(--border); }
+
+[data-theme='retro'] .border-t:not(aside *) { border-top: 2px dashed var(--border); }
+
+[data-theme='retro'] .kanban-column > :first-child {
+  background-color: var(--tint);
+  border-bottom: 2px solid var(--ink);
+}
+
+[data-theme='retro'] .kanban-column:nth-child(4n + 1) { --tint: #CDB8EA; }
+[data-theme='retro'] .kanban-column:nth-child(4n + 2) { --tint: #A9CBEE; }
+[data-theme='retro'] .kanban-column:nth-child(4n) { --tint: #A9D9BC; }
+
+[data-theme='retro'] .kanban-card {
+  border: 2px solid var(--ink);
+  transition: transform 120ms steps(3), box-shadow 120ms steps(3);
+}
+
+[data-theme='retro'] .kanban-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+/* Title bar window */
+[data-theme='retro'] [data-window] {
+  padding-top: 56px;
+}
+
+[data-theme='retro'] [data-window]::before {
+  content: attr(data-window) / '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  padding: 0 16px;
+  line-height: 30px;
+  font-family: var(--pixel);
+  font-size: 16px;
+  background: var(--tint);
+  border-bottom: 2px solid var(--ink);
+}
+
+/* Window buttons */
+[data-theme='retro'] [data-window]::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  background: #D9695F;
+  border: 2px solid var(--ink);
+  box-shadow: -18px 0 0 -2px #F3CF8B, -18px 0 0 0 var(--ink), -36px 0 0 -2px #8CCBA5, -36px 0 0 0 var(--ink);
+}
+
+/* Folder: the tab sits on the top edge and rises when the folder is picked up */
+[data-theme='retro'] .folder-row { padding-top: 32px; row-gap: 48px; }
+
+[data-theme='retro'] [data-folder] {
+  position: relative;
+  border-top-left-radius: 0;
+  transition: transform 160ms steps(4), box-shadow 160ms steps(4);
+}
+
+[data-theme='retro'] [data-folder]::before {
+  content: attr(data-folder) / '';
+  position: absolute;
+  left: -2px;
+  bottom: calc(100% - 1px);
+  height: 32px;
+  min-width: min(55%, 220px);
+  padding: 0 16px;
+  line-height: 30px;
+  font-family: var(--pixel);
+  font-size: 16px;
+  background: var(--tint);
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+[data-theme='retro'] [data-folder]:hover {
+  transform: translate(-2px, -6px);
+  box-shadow: inset 0 0 0 3px var(--tint), 8px 10px 0 rgb(59 38 34 / 0.2);
+}
+
+[data-theme='retro'] [data-folder] .folder-art {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+}
+
+[data-theme='retro'] [data-folder]:hover .folder-art { animation: retro-hop 480ms steps(6) infinite; }
+
+/* A folder in a normal stack of cards needs room for its tab */
+[data-theme='retro'] .space-y-6 > [data-folder] { margin-top: 56px; }
+
+/* Settings sections are folder tabs too */
+[data-theme='retro'] button.rounded-t-md {
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  margin-right: 4px;
+  font-family: var(--pixel);
+  font-size: 14px;
+  background-color: #CDB8EA;
+  color: var(--text-primary);
+  transition: transform 120ms steps(3);
+}
+
+[data-theme='retro'] button.rounded-t-md:nth-child(4n + 2) { background-color: #A9D9BC; }
+[data-theme='retro'] button.rounded-t-md:nth-child(4n + 3) { background-color: #A9CBEE; }
+[data-theme='retro'] button.rounded-t-md:nth-child(4n) { background-color: #F3CF8B; }
+[data-theme='retro'] button.rounded-t-md.border-accent { background-color: var(--surface); }
+[data-theme='retro'] button.rounded-t-md:not(.border-accent) { transform: translateY(4px); }
+[data-theme='retro'] button.rounded-t-md:hover { transform: none; }
+[data-theme='retro'] div:has(> button.rounded-t-md) { overflow-y: hidden; }
+[data-theme='retro'] .border-b:has(> div > button.rounded-t-md) { border-bottom: 2px solid var(--ink); }
+
+/* Dialogs get a title bar */
+[data-theme='retro'] .fixed.inset-0 > .bg-surface > .border-b:first-child {
+  background-color: #A9CBEE;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 4px 4px 0 0;
+  --text-secondary: var(--text-primary);
+  --text-muted: #4B3A34;
+}
+
+[data-theme='retro'] .fixed.inset-0 > .bg-surface.p-5 > .border-b:first-child {
+  margin: -20px -20px 0;
+  padding: 12px 20px;
+}
+
+[data-theme='retro'] .fixed.inset-0 > .bg-surface.p-6 > .border-b:first-child {
+  margin: -24px -24px 0;
+  padding: 12px 24px;
+}
+
+[data-theme='retro'] ::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* Buttons sit on a hard shadow and click down onto it */
+[data-theme='retro'] button:is(.bg-accent, .bg-danger, .border.h-8, .border.h-9) {
+  border: 2px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2);
+}
+
+[data-theme='retro'] button.bg-accent { font-size: 14px; }
+
+[data-theme='retro'] button:is(.bg-accent, .bg-danger, .border.h-8, .border.h-9):hover:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+[data-theme='retro'] button:is(.bg-accent, .bg-danger, .border.h-8, .border.h-9):active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+[data-theme='retro'] .bg-accent.text-background { color: var(--on-accent); }
+
+[data-theme='retro'] :is(input:not([type='checkbox'], [type='radio']), select.border, textarea) {
+  border: 2px solid var(--ink);
+}
+
+[data-theme='retro'] [role='alert'] { font-weight: 600; }
+
+/* Progress bars: moving candy stripes */
+[data-theme='retro'] .theme-progress {
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+
+[data-theme='retro'] .theme-progress > .bg-accent {
+  border-radius: 0;
+  background-image: repeating-linear-gradient(90deg, #E79A66 0 6px, transparent 6px 12px);
+  background-size: 12px 100%;
+  animation: retro-stripes 900ms steps(6) infinite;
+}
+
+[data-theme='retro'] svg.retro-only { display: inline-block; }
+
+[data-theme='retro'] .retro-scene {
+  display: block;
+  position: absolute;
+  right: 260px;
+  top: 40px;
+  width: 260px;
+  height: 80px;
+}
+
+[data-theme='retro'] .retro-scene > * { position: absolute; }
+
+@media (max-width: 1099px) {
+  [data-theme] .retro-scene,
+  [data-theme] .sky-lines { display: none; }
+}
+
+[data-theme='retro'] .retro-float { animation: retro-hop 2400ms steps(4) infinite; }
+[data-theme='retro'] .retro-fly { animation: retro-fly 3600ms steps(18) infinite; }
+[data-theme='retro'] .retro-twinkle { animation: retro-twinkle 1800ms steps(3) infinite; }
+[data-theme='retro'] .retro-late { animation-delay: -600ms; }
+[data-theme='retro'] .retro-later { animation-delay: -1200ms; }
+
+[data-theme='retro'] .app-main > * { animation: retro-open 280ms steps(6) backwards; }
+[data-theme='retro'] .stagger > * { animation: retro-drop 320ms steps(6) backwards; }
+[data-theme='retro'] .stagger > :nth-child(2) { animation-delay: 80ms; }
+[data-theme='retro'] .stagger > :nth-child(3) { animation-delay: 160ms; }
+[data-theme='retro'] .fixed.inset-0 > .bg-surface { animation: retro-window 240ms steps(6) backwards; }
+
+@keyframes retro-hop {
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes retro-fly {
+  0%, 100% { transform: translate(0, 6px) rotate(38deg); }
+  50% { transform: translate(24px, -6px) rotate(38deg); }
+}
+
+@keyframes retro-twinkle {
+  50% { opacity: 0.25; transform: scale(0.6); }
+}
+
+@keyframes retro-stripes {
+  to { background-position: 12px 0; }
+}
+
+@keyframes retro-open {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes retro-drop {
+  from { opacity: 0; transform: translateY(-20px); }
+}
+
+@keyframes retro-window {
+  from { opacity: 0; clip-path: inset(45% 40%); }
+  to { clip-path: inset(-8px); }
+}
+
+/* Endless motion stops completely for people who ask for less */
+@media (prefers-reduced-motion: reduce) {
+  :is([data-theme^='sky'], [data-theme='retro']) *,
+  :is([data-theme^='sky'], [data-theme='retro']) *::before,
+  :is([data-theme^='sky'], [data-theme='retro']) *::after {
+    animation: none !important;
+  }
+
+  :is([data-theme^='sky'], [data-theme='retro']) :is(button, .theme-card, .theme-card *):is(:hover, :active) {
+    transform: none !important;
+  }
+}

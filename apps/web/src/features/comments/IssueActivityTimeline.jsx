@@ -223,7 +223,7 @@ export function IssueActivityTimeline({ issueId }) {
                           type="button"
                           disabled={editLoading || !editBody.trim()}
                           onClick={() => handleSaveEdit(item.id || item._id)}
-                          className="flex items-center gap-1 rounded bg-accent px-2.5 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-accent/90"
+                          className="flex items-center gap-1 rounded bg-accent px-2.5 py-0.5 text-[11px] font-medium text-on-accent transition-colors hover:bg-accent/90"
                         >
                           {editLoading ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
