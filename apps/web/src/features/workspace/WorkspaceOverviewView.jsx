@@ -26,7 +26,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { WorkspaceCreateModal } from './WorkspaceCreateModal.jsx';
 import { extractInviteToken } from '../../lib/inviteUtils.js';
-import { BannerDecor, PixelSprite } from '../../components/common/ThemeDecor.jsx';
+import { BannerDecor, PeekingCat, PixelSprite } from '../../components/common/ThemeDecor.jsx';
 
 export function WorkspaceOverviewView({ onNavigate }) {
   const { currentWorkspace, fetchWorkspaces } = useWorkspace();
@@ -263,6 +263,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
           <PixelSprite name="parcel" className="folder-art" />
+          <PeekingCat sheet="checklist" />
           <div>
             <div className="w-8 h-8 rounded-md bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-3">
               <ListTodo className="w-4 h-4" />
@@ -287,6 +288,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
           <PixelSprite name="rocket" className="folder-art" />
+          <PeekingCat sheet="chart" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <FolderKanban className="w-4 h-4" />
@@ -311,6 +313,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
           <PixelSprite name="letter" className="folder-art" />
+          <PeekingCat sheet="letter" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <Shield className="w-4 h-4" />

@@ -28,36 +28,46 @@ function renderProfile(path = '/settings/profile') {
 beforeEach(() => {
   vi.clearAllMocks();
   document.documentElement.dataset.theme = 'dark';
-  localStorage.setItem('orbital-theme', 'dark');
 });
 
 afterEach(() => {
   delete user.githubUsername;
   delete document.documentElement.dataset.theme;
-  localStorage.removeItem('orbital-theme');
   sessionStorage.removeItem('orbital-github-profile-link');
 });
 
-it('rolls back a preview on exit or save failure and persists a successful save', async () => {
-  const first = renderProfile();
-  fireEvent.click(screen.getByText('Light'));
-  expect(document.documentElement.dataset.theme).toBe('light');
-  expect(localStorage.getItem('orbital-theme')).toBe('dark');
-  first.unmount();
-  expect(document.documentElement.dataset.theme).toBe('dark');
+it('saves a theme on click, without the profile form', async () => {
+  const view = renderProfile();
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Not saved yet' } });
+  fireEvent.click(screen.getByText('Ink light'));
+  expect(document.documentElement.dataset.theme).toBe('ink-light');
+  await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ preferences: { theme: 'ink-light' } }));
+  view.unmount();
+  expect(document.documentElement.dataset.theme).toBe('ink-light');
+});
 
-  const second = renderProfile();
-  updateProfile.mockRejectedValueOnce(new Error('Save failed'));
+it('goes back to the saved theme and says so when saving fails', async () => {
+  updateProfile.mockRejectedValueOnce(new Error('No connection.'));
+  renderProfile();
   fireEvent.click(screen.getByText('Light'));
-  fireEvent.click(screen.getByText('Save profile'));
-  await screen.findByText('Save failed');
-  expect(document.documentElement.dataset.theme).toBe('dark');
-  expect(localStorage.getItem('orbital-theme')).toBe('dark');
-  fireEvent.click(screen.getByText('Light'));
-  fireEvent.click(screen.getByText('Save profile'));
-  await waitFor(() => expect(localStorage.getItem('orbital-theme')).toBe('light'));
-  second.unmount();
   expect(document.documentElement.dataset.theme).toBe('light');
+  await screen.findByText('The theme was not saved. No connection.');
+  expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
+it('saves quick theme clicks in order and keeps the last one', async () => {
+  let finishFirst;
+  updateProfile.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+  renderProfile();
+  fireEvent.click(screen.getByText('Light'));
+  await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByText('Retro'));
+  fireEvent.click(screen.getByText('Ink dark'));
+  expect(updateProfile).toHaveBeenCalledTimes(1);
+  finishFirst();
+  await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
+  expect(updateProfile).toHaveBeenLastCalledWith({ preferences: { theme: 'ink-dark' } });
+  expect(document.documentElement.dataset.theme).toBe('ink-dark');
 });
 
 it('respects disconnect across visits and supports explicit relinking', async () => {

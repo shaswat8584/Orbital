@@ -130,9 +130,6 @@ export function AuthProvider({ children }) {
   const updateProfile = async (updates) => {
     const data = await api.patch('/auth/me', updates);
     setUser(data.user);
-    if (updates.preferences?.theme) {
-      applyTheme(updates.preferences.theme);
-    }
     return data.user;
   };
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { User, Moon, Sun, Monitor, Loader2, Check, Github, Unlink } from 'lucide-react';
+import { User, Moon, Sun, Monitor, Loader2, Check, Github, Palette, Unlink } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import supabase from '../../lib/supabaseClient.js';
@@ -33,14 +33,23 @@ export function UserProfileSettingsView() {
   const { user, updateProfile, checkAuth } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
-  const [theme, setTheme] = useState(user?.preferences?.theme || 'dark');
+  const [pendingTheme, setPendingTheme] = useState(null);
+  const [themeError, setThemeError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(null);
   const [ghLoading, setGhLoading] = useState(false);
   const [ghError, setGhError] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const previewOrigin = useRef(null);
+  const savedTheme = user?.preferences?.theme || 'dark';
+  const theme = pendingTheme ?? savedTheme;
+  const lastSavedTheme = useRef(savedTheme);
+  const chosenTheme = useRef(null);
+  const themeQueue = useRef(Promise.resolve());
+
+  useEffect(() => {
+    lastSavedTheme.current = savedTheme;
+  }, [savedTheme]);
 
   // Consume only the callback initiated by this account in this tab.
   useEffect(() => {
@@ -69,19 +78,11 @@ export function UserProfileSettingsView() {
       .finally(() => setGhLoading(false));
   }, [user?.id, user?.githubUsername, checkAuth, searchParams, setSearchParams]);
 
-  useEffect(() => () => {
-    if (previewOrigin.current) {
-      applyTheme(previewOrigin.current);
-      previewOrigin.current = null;
-    }
-  }, [user?.id]);
-
   // Sync state whenever user profile loads or changes user
   useEffect(() => {
     if (user) {
       setName(user.name || '');
       setAvatarUrl(user.avatarUrl || '');
-      setTheme(user.preferences?.theme || 'dark');
     }
   }, [user?.id]);
 
@@ -97,22 +98,10 @@ export function UserProfileSettingsView() {
       await updateProfile({
         name: name.trim(),
         avatarUrl: avatarUrl.trim() || null,
-        preferences: { theme },
       });
-      previewOrigin.current = null;
-      try {
-        localStorage.setItem('orbital-theme', theme);
-      } catch {
-        // The server has already saved the preference.
-      }
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
-      if (previewOrigin.current) {
-        applyTheme(previewOrigin.current);
-        previewOrigin.current = null;
-        setTheme(user.preferences?.theme || 'dark');
-      }
       setError(err.message || 'Could not save the profile. Try again.');
     } finally {
       setSaving(false);
@@ -120,9 +109,25 @@ export function UserProfileSettingsView() {
   };
 
   const handleSelectTheme = (selectedTheme, origin) => {
-    previewOrigin.current ??= document.documentElement.dataset.theme || user.preferences?.theme || 'dark';
-    setTheme(selectedTheme);
+    if (selectedTheme === theme) return;
+    chosenTheme.current = selectedTheme;
+    setPendingTheme(selectedTheme);
+    setThemeError(null);
     applyTheme(selectedTheme, origin);
+
+    // Save one at a time, so quick clicks cannot reach the server out of order. Only the last one counts.
+    themeQueue.current = themeQueue.current.then(async () => {
+      if (chosenTheme.current !== selectedTheme) return;
+      try {
+        await updateProfile({ preferences: { theme: selectedTheme } });
+        lastSavedTheme.current = selectedTheme;
+      } catch (err) {
+        if (chosenTheme.current !== selectedTheme) return;
+        applyTheme(lastSavedTheme.current);
+        setThemeError(`The theme was not saved. ${err.message || 'Try again.'}`);
+      }
+      if (chosenTheme.current === selectedTheme) setPendingTheme(null);
+    });
   };
 
   const handleLinkGithub = async () => {
@@ -275,49 +280,6 @@ export function UserProfileSettingsView() {
             </p>
           </div>
 
-          {/* Theme Preferences */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-2">
-              Interface theme
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {THEME_OPTIONS.map(({ id, label, description, swatches }) => {
-                const Icon = THEME_ICONS[id];
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    disabled={saving}
-                    aria-pressed={theme === id}
-                    onClick={(event) => handleSelectTheme(id, event.currentTarget)}
-                    className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
-                      theme === id
-                        ? 'border-accent bg-surface-active text-text-primary'
-                        : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      {swatches ? (
-                        <span aria-hidden="true" className="flex h-4 items-center gap-1">
-                          {swatches.map((color) => (
-                            <span key={color} className="h-3 w-3 rounded-full border border-border" style={{ backgroundColor: color }} />
-                          ))}
-                        </span>
-                      ) : (
-                        <Icon className={`w-4 h-4 ${ICON_COLORS[id]}`} />
-                      )}
-                      {theme === id && <Check className="w-3.5 h-3.5 text-accent" />}
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium text-text-primary">{label}</div>
-                      <div className="text-[10px] text-text-muted">{description}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <div className="pt-2">
             <button
               type="submit"
@@ -335,6 +297,57 @@ export function UserProfileSettingsView() {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* A click applies the theme and saves it */}
+      <div className="bg-surface border border-border rounded-lg p-6">
+        <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
+          <Palette className="w-4 h-4 text-accent" />
+          <h2 className="text-sm font-semibold text-text-primary">Interface theme</h2>
+        </div>
+
+        {themeError && (
+          <Status status="danger" role="alert" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
+            <StatusIndicator />
+            <StatusLabel>{themeError}</StatusLabel>
+          </Status>
+        )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {THEME_OPTIONS.map(({ id, label, description, swatches }) => {
+            const Icon = THEME_ICONS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={theme === id}
+                onClick={(event) => handleSelectTheme(id, event.currentTarget)}
+                className={`p-3.5 rounded-lg border text-left transition-colors flex flex-col gap-2 ${
+                  theme === id
+                    ? 'border-accent bg-surface-active text-text-primary'
+                    : 'border-border bg-background hover:bg-surface-hover text-text-secondary'
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  {swatches ? (
+                    <span aria-hidden="true" className="flex h-4 items-center gap-1">
+                      {swatches.map((color) => (
+                        <span key={color} className="h-3 w-3 rounded-full border border-border" style={{ backgroundColor: color }} />
+                      ))}
+                    </span>
+                  ) : (
+                    <Icon className={`w-4 h-4 ${ICON_COLORS[id]}`} />
+                  )}
+                  {theme === id && <Check className="w-3.5 h-3.5 text-accent" />}
+                </div>
+                <div>
+                  <div className="text-xs font-medium text-text-primary">{label}</div>
+                  <div className="text-[10px] text-text-muted">{description}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Connected accounts */}
