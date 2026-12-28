@@ -310,7 +310,7 @@ export function NotificationInboxModal({
                       aria-label="Mark as read"
                       className="p-1 rounded hover:bg-surface-active shrink-0 mt-1 transition-colors flex items-center justify-center"
                     >
-                      <StatusIndicator className="h-2 w-2 bg-accent" />
+                      <StatusIndicator className="h-2 w-2 bg-accent-solid" />
                     </button>
                   )}
                 </div>

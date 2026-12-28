@@ -157,7 +157,7 @@ export function ApiKeysSettingsView() {
               setCreateError(null);
               setIsCreateModalOpen(true);
             }}
-            className="h-8 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm shrink-0 self-start sm:self-auto"
+            className="h-8 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Create new key</span>
@@ -468,7 +468,7 @@ export function ApiKeysSettingsView() {
                 <button
                   type="submit"
                   disabled={createLoading || !keyName.trim()}
-                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover active:bg-accent text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {createLoading ? (
                     <>

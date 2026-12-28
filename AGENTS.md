@@ -113,3 +113,15 @@ npm test --workspace=apps/web -- --run
 # 2. Verify Vite production build
 npm run build --workspace=apps/web
 ```
+
+---
+
+## 5. Optional Themes
+
+The rules above describe the default `dark` theme and `light`. People can also pick `sky-light`, `sky-dark` or `retro` in their profile.
+
+- These themes have their own shapes, fonts and motion. The rules on gradients, scaling and keycap style do not apply to them.
+- Every rule for them lives in `apps/web/src/styles/themes.css`, scoped to its `data-theme`. Nothing in that file may change `dark` or `light`.
+- Use `text-on-accent` for text on a filled `bg-accent`, and `bg-accent-solid` for small dots. In these themes the button color is lighter than the accent.
+- A card can opt in with `data-tint="sky|lavender|mint|cream"`, `data-folder="Label"` (folder tab) or `data-window="Label"` (title bar). The default themes ignore them. A `data-window` card needs `relative`.
+- Motion must stop under `prefers-reduced-motion`.

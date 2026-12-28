@@ -73,7 +73,7 @@ export function KanbanBoard({ id, className, children }) {
       ref={setNodeRef}
       data-column-id={id}
       className={cn(
-        'flex w-72 shrink-0 flex-col overflow-hidden rounded-lg border bg-surface transition-colors max-h-[calc(100vh-220px)]',
+        'kanban-column flex w-72 shrink-0 flex-col overflow-hidden rounded-lg border bg-surface transition-colors max-h-[calc(100vh-220px)]',
         isOver ? 'border-accent' : 'border-border',
         className
       )}
@@ -129,7 +129,7 @@ export function KanbanCard({
       {...listeners}
       onClick={onClick}
       className={cn(
-        'group rounded-md border border-border bg-background p-3 transition-colors hover:border-border hover:bg-surface-hover cursor-pointer',
+        'kanban-card group rounded-md border border-border bg-background p-3 transition-colors hover:border-border hover:bg-surface-hover cursor-pointer',
         isDragging && 'opacity-40 border-accent',
         className
       )}

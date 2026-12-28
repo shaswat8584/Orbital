@@ -20,7 +20,7 @@ import { Pill, StatusIndicator } from '../../components/kibo-ui/index.js';
 function getStatusDotClass(status) {
   const s = (status || '').toLowerCase();
   if (s === 'done' || s === 'completed') return 'bg-success';
-  if (s === 'in_progress' || s === 'started' || s === 'active') return 'bg-accent';
+  if (s === 'in_progress' || s === 'started' || s === 'active') return 'bg-accent-solid';
   if (s === 'paused' || s === 'at_risk' || s === 'in_review') return 'bg-warning';
   if (s === 'cancelled' || s === 'canceled') return 'bg-danger';
   return 'bg-text-muted';

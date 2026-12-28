@@ -28,7 +28,7 @@ export function Pill({ className, variant = 'default', children, ...props }) {
 export function PillIndicator({ className, color, variant = 'default', ...props }) {
   const variantColors = {
     default: 'bg-text-muted',
-    accent: 'bg-accent',
+    accent: 'bg-accent-solid',
     success: 'bg-success',
     warning: 'bg-warning',
     danger: 'bg-danger',

@@ -248,7 +248,7 @@ export function LabelSelector({ selectedLabelIds = [], teamId, onToggleLabel, cl
                 <button
                   type="submit"
                   disabled={createLoading || !newLabelName.trim()}
-                  className="px-3 py-1 rounded bg-accent text-white font-medium hover:bg-accent/90 disabled:opacity-50 text-xs flex items-center gap-1"
+                  className="px-3 py-1 rounded bg-accent text-on-accent font-medium hover:bg-accent/90 disabled:opacity-50 text-xs flex items-center gap-1"
                 >
                   {createLoading && <Loader2 className="w-3 h-3 animate-spin" />}
                   <span>Save</span>

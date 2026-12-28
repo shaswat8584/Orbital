@@ -26,6 +26,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { WorkspaceCreateModal } from './WorkspaceCreateModal.jsx';
 import { extractInviteToken } from '../../lib/inviteUtils.js';
+import { BannerDecor, PixelSprite } from '../../components/common/ThemeDecor.jsx';
 
 export function WorkspaceOverviewView({ onNavigate }) {
   const { currentWorkspace, fetchWorkspaces } = useWorkspace();
@@ -84,7 +85,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-6">
             <button
               onClick={() => setCreateModalOpen(true)}
-              className="w-full sm:w-auto h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center justify-center gap-2 transition-colors"
+              className="w-full sm:w-auto h-9 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Create new workspace</span>
@@ -196,7 +197,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
                   <button
                     type="submit"
                     disabled={joinLoading || !inviteInput.trim()}
-                    className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    className="h-8 px-4 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     {joinLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
                     <span>Join Workspace</span>
@@ -214,7 +215,8 @@ export function WorkspaceOverviewView({ onNavigate }) {
   return (
     <div className="max-w-5xl space-y-8">
       {/* Welcome Banner */}
-      <div className="bg-surface border border-border rounded-lg p-6 relative overflow-hidden">
+      <div data-tint="sky" data-window="Mission log" className="bg-surface border border-border rounded-lg p-6 relative overflow-hidden">
+        <BannerDecor />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
@@ -237,7 +239,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => onNavigate('members')}
-              className="h-8 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
+              className="h-8 px-3.5 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center gap-1.5 transition-colors"
             >
               <Users className="w-3.5 h-3.5" />
               <span>{isWorkspaceAdmin(currentWorkspace) ? 'Invite members' : 'View members'}</span>
@@ -253,11 +255,14 @@ export function WorkspaceOverviewView({ onNavigate }) {
       </div>
 
       {/* Feature Navigation Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="folder-row stagger grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
           onClick={() => onNavigate('issues')}
-          className="bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
+          data-tint="lavender"
+          data-folder="Issues"
+          className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
+          <PixelSprite name="parcel" className="folder-art" />
           <div>
             <div className="w-8 h-8 rounded-md bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-3">
               <ListTodo className="w-4 h-4" />
@@ -277,8 +282,11 @@ export function WorkspaceOverviewView({ onNavigate }) {
 
         <div
           onClick={() => onNavigate('projects')}
-          className="bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
+          data-tint="mint"
+          data-folder="Projects"
+          className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
+          <PixelSprite name="rocket" className="folder-art" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <FolderKanban className="w-4 h-4" />
@@ -298,8 +306,11 @@ export function WorkspaceOverviewView({ onNavigate }) {
 
         <div
           onClick={() => onNavigate('members')}
-          className="bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
+          data-tint="cream"
+          data-folder="People"
+          className="theme-card bg-surface border border-border rounded-lg p-5 hover:border-accent/40 transition-colors cursor-pointer group flex flex-col justify-between"
         >
+          <PixelSprite name="letter" className="folder-art" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <Shield className="w-4 h-4" />
