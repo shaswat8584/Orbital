@@ -1,5 +1,5 @@
 /*
- * Optional themes: Sky (light and dark) and Retro.
+ * Optional themes: Sky (light and dark), Ink (light and dark) and Retro.
  * Every rule is scoped to its data-theme, so the default dark and light themes stay as they are.
  * Colors come from the same variables as globals.css. A card or the sidebar changes color by
  * redefining those variables, so everything inside it follows.
@@ -7,7 +7,8 @@
 
 /* Pictures that only some themes show */
 .retro-only,
-.sky-only {
+.sky-only,
+.ink-only {
   display: none;
 }
 
@@ -323,6 +324,391 @@
   from { opacity: 0; }
 }
 
+/* ------------------------------------------------------------------ Ink */
+
+/* Black and white drawings with thick outlines. The cats use --cat, so they turn bone in the dark. */
+[data-theme='ink-light'] {
+  color-scheme: light;
+  --page: #F1F1F3;
+  --background: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-hover: #F3F3F5;
+  --surface-active: #E7E7EA;
+  --border: #DEDEE2;
+  --text-primary: #161616;
+  --text-secondary: #4A4A4F;
+  --text-muted: #66666C;
+  --accent: #161616;
+  --accent-hover: #3A3A3D;
+  --accent-fill: #161616;
+  --accent-fill-hover: #333336;
+  --on-accent: #FFFFFF;
+  --danger: #C2382F;
+  --success: #1F7A4D;
+  --warning: #8F5B0A;
+  --edge: #161616;
+  --banner: #F3F3F5;
+  --fill-sweep: #4A4A4F;
+}
+
+[data-theme='ink-dark'] {
+  color-scheme: dark;
+  --page: #101315;
+  --background: #1A1E21;
+  --surface: #1F2428;
+  --surface-hover: #282E33;
+  --surface-active: #343B41;
+  --border: #363D43;
+  --text-primary: #F0EAE4;
+  --text-secondary: #C4BEB8;
+  --text-muted: #A19D98;
+  --accent: #EDE5DD;
+  --accent-hover: #FFFFFF;
+  --accent-fill: #E0D8D0;
+  --accent-fill-hover: #F5EFE9;
+  --on-accent: #1A1E21;
+  --danger: #F2938C;
+  --success: #8CCBA5;
+  --warning: #E5B869;
+  --edge: #5A6269;
+  --banner: #282E33;
+  --fill-sweep: #FFFFFF;
+}
+
+[data-theme^='ink'] {
+  --cat: var(--text-primary);
+  --cat-cut: var(--surface);
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --font-sans: Nunito;
+  --chunky: 'Baloo 2';
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme^='ink'] body {
+  font-family: var(--font-sans), Inter, system-ui, sans-serif;
+  font-weight: 500;
+}
+
+[data-theme^='ink'] :is(h1, h2, h3) {
+  font-family: var(--chunky), var(--font-sans), sans-serif;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+[data-theme^='ink'] h1 { font-size: 28px; font-weight: 800; }
+[data-theme^='ink'] :is(h2, h3) { font-size: 16px; }
+
+/* The sidebar floats on the page as one black slab */
+[data-theme^='ink'] .app-sidebar {
+  --background: #26292B;
+  --surface: #111111;
+  --surface-hover: #26292B;
+  --surface-active: #383C3F;
+  --border: #383C3F;
+  --text-primary: #FFFFFF;
+  --text-secondary: #D0D0D2;
+  --text-muted: #A6A6AA;
+  --accent: #FFFFFF;
+  --danger: #F2938C;
+  --edge: #5A6269;
+  color: var(--text-primary);
+  border-color: transparent;
+}
+
+[data-theme='ink-dark'] .app-sidebar { --surface: #0B0D0E; }
+
+[data-theme^='ink'] :is(.app-shell, .auth-page) {
+  background-color: var(--page);
+}
+
+[data-theme^='ink'] .app-header {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+@media (min-width: 768px) {
+  [data-theme^='ink'] .app-shell { height: 100dvh; }
+
+  [data-theme^='ink'] .app-sidebar {
+    margin: 12px;
+    border-radius: 24px;
+    overflow-y: auto;
+  }
+
+  [data-theme^='ink'] .app-panel {
+    margin: 12px 12px 12px 0;
+    border-radius: 24px;
+  }
+}
+
+/* The open section is a white pill */
+[data-theme^='ink'] .app-sidebar nav button {
+  border-radius: 9999px;
+  transition: color 160ms ease-out, background-color 160ms ease-out, transform 160ms ease-out;
+}
+
+[data-theme^='ink'] .app-sidebar nav button:active { transform: scale(0.97); }
+
+[data-theme^='ink'] .app-sidebar nav button[aria-current] {
+  --text-primary: #111111;
+  --accent: #111111;
+  background-color: #FFFFFF;
+  font-weight: 700;
+}
+
+[data-theme='ink-dark'] .app-sidebar nav button[aria-current] { background-color: #E0D8D0; }
+
+[data-theme^='ink'] .app-sidebar nav button svg { transition: transform 280ms var(--spring); }
+[data-theme^='ink'] .app-sidebar nav button:hover svg { transform: rotate(-10deg) scale(1.12); }
+
+/* Cards: a pen outline, thicker at the bottom right */
+[data-theme^='ink'] .bg-surface.border:is(.rounded-lg, .rounded-xl):not(.w-14, .w-12, .w-10, .w-9, .w-8, .w-7) {
+  border: 2px solid var(--edge);
+  box-shadow: 2px 4px 0 var(--edge);
+}
+
+/* The welcome banner is a flat panel with the big cat in it */
+[data-theme^='ink'] .bg-surface.border.rounded-lg[data-window='Mission log'] {
+  --surface: var(--banner);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* In the dark, folder cards are cut out of bone paper */
+[data-theme='ink-dark'] [data-folder] {
+  --background: #F1EBE5;
+  --surface: #E0D8D0;
+  --surface-hover: #D3CAC1;
+  --surface-active: #C8BEB4;
+  --border: #BDB3AA;
+  --text-primary: #1A1E21;
+  --text-secondary: #3F4347;
+  --text-muted: #54575A;
+  --accent: #1A1E21;
+  --accent-hover: #33393D;
+  --accent-fill: #1A1E21;
+  --accent-fill-hover: #33393D;
+  --on-accent: #F5EFE9;
+  --danger: #A62F2F;
+  --success: #1E6843;
+  --warning: #754A07;
+  --cat: #1A1E21;
+  --cat-cut: #E0D8D0;
+  --fill-sweep: #4A4F54;
+  color: var(--text-primary);
+}
+
+[data-theme^='ink'] .theme-card {
+  position: relative;
+}
+
+[data-theme^='ink'] .bg-surface.theme-card.border.rounded-lg {
+  transition: transform 200ms var(--smooth), box-shadow 200ms var(--smooth);
+}
+
+[data-theme^='ink'] .bg-surface.theme-card.border.rounded-lg:hover {
+  transform: translate(-2px, -4px);
+  box-shadow: 4px 8px 0 var(--edge);
+}
+
+[data-theme^='ink'] .bg-surface.theme-card.border.rounded-lg:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+
+/* Buttons are pills. The main one fills from the left on hover. */
+[data-theme^='ink'] button:is(.h-8, .h-9, .h-10):not(.w-8, .w-9, .w-10) { border-radius: 9999px; }
+
+[data-theme^='ink'] button.bg-accent {
+  font-weight: 700;
+  background-image: linear-gradient(var(--fill-sweep), var(--fill-sweep));
+  background-size: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 320ms var(--smooth), transform 160ms ease-out;
+}
+
+[data-theme^='ink'] button.bg-accent:hover:not(:disabled) { background-size: 100% 100%; }
+[data-theme^='ink'] button:is(.bg-accent, .bg-danger, .border.h-8, .border.h-9):active:not(:disabled) { transform: scale(0.96); }
+[data-theme^='ink'] .bg-accent.text-background { color: var(--on-accent); }
+
+[data-theme^='ink'] :is(input:not([type='checkbox'], [type='radio']), select.border, textarea) {
+  border-width: 2px;
+}
+
+[data-theme^='ink'] ::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* Tables read like a list on paper */
+[data-theme^='ink'] .theme-table thead { background-color: transparent; }
+[data-theme^='ink'] .theme-table thead th { font-weight: 700; color: var(--text-primary); }
+[data-theme^='ink'] .theme-table tbody tr { height: 48px; }
+
+[data-theme^='ink'] .theme-progress {
+  height: 12px;
+  border: 2px solid var(--text-primary);
+}
+
+/* Project numbers use fixed colors that are too pale on white and bone */
+[data-theme^='ink'] [class~='text-[#3FB950]'] { color: var(--success); }
+[data-theme='ink-light'] [class~='text-[#58A6FF]'],
+[data-theme='ink-dark'] [data-folder] [class~='text-[#58A6FF]'] { color: #2560A8; }
+
+[data-theme^='ink'] .kanban-card {
+  border-width: 2px;
+  transition: transform 180ms var(--smooth), box-shadow 180ms var(--smooth), border-color 180ms ease-out;
+}
+
+[data-theme^='ink'] .kanban-card:hover {
+  border-color: var(--edge);
+  background-color: var(--background);
+  transform: translate(-1px, -2px) rotate(-0.5deg);
+  box-shadow: 2px 4px 0 var(--edge);
+}
+
+/* The cats */
+[data-theme^='ink'] svg.ink-only { display: block; }
+[data-theme^='ink'] .ink-fill { fill: var(--cat); }
+[data-theme^='ink'] .ink-cut { fill: var(--cat-cut); }
+[data-theme^='ink'] .ink-outlined { stroke: var(--cat-cut); stroke-width: 5; paint-order: stroke; }
+[data-theme^='ink'] .ink-paper { fill: var(--cat-cut); stroke: var(--cat); stroke-width: 2.5; }
+
+[data-theme^='ink'] :is(.ink-line, .ink-cut-line, .ink-tail) {
+  fill: none;
+  stroke: var(--cat);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-theme^='ink'] .ink-cut-line { stroke: var(--cat-cut); stroke-width: 3; }
+[data-theme^='ink'] .ink-tail { stroke-width: 17; }
+
+[data-theme^='ink'] .ink-scene {
+  --cat-cut: var(--banner);
+  display: block;
+  position: absolute;
+  right: 260px;
+  top: 0;
+  width: 300px;
+  height: 100%;
+}
+
+[data-theme^='ink'] .ink-scene > * { position: absolute; }
+[data-theme^='ink'] .ink-sun { left: 0; top: 16px; width: 52px; }
+[data-theme^='ink'] .ink-stars { left: 40px; bottom: 12px; width: 52px; }
+[data-theme^='ink'] .ink-cat { right: 0; top: 12px; width: 198px; }
+
+[data-theme^='ink'] .ink-peek {
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  width: 80px;
+}
+
+[data-theme^='ink'] .ink-peek-head { transition: transform 320ms var(--spring); }
+[data-theme^='ink'] .theme-card:hover .ink-peek-head { transform: translateY(-6px); }
+
+[data-theme^='ink'] .ink-sleep { --cat-cut: var(--background); width: 168px; margin-bottom: 16px; }
+[data-theme^='ink'] .ink-sleep + div { display: none; }
+
+[data-theme^='ink'] .ink-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ink-blink 4800ms linear infinite;
+}
+
+[data-theme^='ink'] .ink-pupils { animation: ink-look 7200ms var(--smooth) infinite; }
+[data-theme^='ink'] .ink-cat { animation: ink-pop-up 700ms var(--spring) backwards; }
+
+[data-theme^='ink'] .ink-cat .ink-tail {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: ink-swish 2600ms ease-in-out infinite alternate;
+}
+
+[data-theme^='ink'] .ink-alert { animation: ink-alert 4800ms ease-out infinite; }
+
+[data-theme^='ink'] .ink-rays {
+  transform-origin: 32px 32px;
+  animation: ink-turn 12s steps(24) infinite;
+}
+
+[data-theme^='ink'] .ink-stars .ink-line {
+  stroke-dasharray: 1;
+  animation: sky-draw 900ms var(--smooth) 300ms backwards;
+}
+
+[data-theme^='ink'] .ink-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ink-twinkle 2400ms ease-in-out infinite alternate;
+}
+
+[data-theme^='ink'] .ink-breathe {
+  transform-origin: 100px 100px;
+  animation: ink-breathe 1800ms ease-in-out infinite alternate;
+}
+
+[data-theme^='ink'] .ink-zzz path { animation: ink-doze 2700ms ease-out infinite backwards; }
+[data-theme^='ink'] .ink-zzz path:nth-child(2) { animation-delay: 300ms; }
+[data-theme^='ink'] .ink-zzz path:nth-child(3) { animation-delay: 600ms; }
+
+@keyframes ink-blink {
+  0%, 94%, 100% { transform: none; }
+  97% { transform: scaleY(0.08); }
+}
+
+@keyframes ink-look {
+  0%, 30%, 100% { transform: none; }
+  38%, 58% { transform: translateX(-6px); }
+  66%, 88% { transform: translateX(6px); }
+}
+
+@keyframes ink-pop-up {
+  from { transform: translateY(100%); }
+}
+
+@keyframes ink-swish {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(7deg); }
+}
+
+@keyframes ink-alert {
+  0%, 60%, 100% { opacity: 1; }
+  70%, 90% { opacity: 0; }
+}
+
+@keyframes ink-turn {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ink-twinkle {
+  to { transform: scale(0.6) rotate(45deg); }
+}
+
+@keyframes ink-breathe {
+  to { transform: scaleY(1.05); }
+}
+
+@keyframes ink-doze {
+  0% { opacity: 0; transform: translate(-6px, 8px); }
+  30%, 70% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate(4px, -4px); }
+}
+
+/* Arrivals reuse the Sky keyframes */
+[data-theme^='ink'] :is(.app-main, .stagger) > * {
+  animation: sky-rise 380ms var(--smooth) backwards;
+}
+
+[data-theme^='ink'] .stagger > :nth-child(2) { animation-delay: 70ms; }
+[data-theme^='ink'] .stagger > :nth-child(3) { animation-delay: 140ms; }
+[data-theme^='ink'] .fixed.inset-0 > .bg-surface { animation: sky-pop 280ms var(--smooth) backwards; }
+
 /* ---------------------------------------------------------------- Retro */
 
 [data-theme='retro'] {
@@ -380,22 +766,16 @@
   background-size: 12px 12px;
 }
 
-/* Night sky fading into the page with a dithered edge */
+/* Folder cardboard */
 [data-theme='retro'] .app-sidebar {
-  --surface: #DCCFF3;
-  --surface-hover: #CDBDEC;
+  --surface: #F9D9BC;
+  --surface-hover: #F4C9A3;
   --surface-active: #FFFAF1;
   --background: #FFFAF1;
-  --border: #B29DD9;
-  --text-secondary: #4B3A58;
-  --text-muted: #5E4B70;
+  --border: #D9A67E;
+  --text-secondary: #55392E;
+  --text-muted: #674738;
   border-right: 2px solid var(--ink);
-  background-image:
-    radial-gradient(#A9CBEE 1.5px, transparent 1.5px),
-    linear-gradient(#CDB8EA, #DCCFF3 60%, #BFD8F2);
-  background-size: 6px 6px, auto;
-  background-position: 0 100%, 0 0;
-  background-repeat: repeat-x, no-repeat;
 }
 
 [data-theme='retro'] .app-header {
@@ -416,7 +796,7 @@
 
 [data-theme='retro'] .app-sidebar nav button[aria-current] {
   border-color: var(--ink);
-  box-shadow: inset 4px 0 0 #F6BE96;
+  box-shadow: inset 4px 0 0 #8CCBA5;
 }
 
 /* Windows: a dark outline with a colored inner edge */
@@ -630,7 +1010,8 @@
 
 @media (max-width: 1099px) {
   [data-theme] .retro-scene,
-  [data-theme] .sky-lines { display: none; }
+  [data-theme] .sky-lines,
+  [data-theme] .ink-scene { display: none; }
 }
 
 [data-theme='retro'] .retro-float { animation: retro-hop 2400ms steps(4) infinite; }
@@ -677,13 +1058,13 @@
 
 /* Endless motion stops completely for people who ask for less */
 @media (prefers-reduced-motion: reduce) {
-  :is([data-theme^='sky'], [data-theme='retro']) *,
-  :is([data-theme^='sky'], [data-theme='retro']) *::before,
-  :is([data-theme^='sky'], [data-theme='retro']) *::after {
+  :is([data-theme^='sky'], [data-theme^='ink'], [data-theme='retro']) *,
+  :is([data-theme^='sky'], [data-theme^='ink'], [data-theme='retro']) *::before,
+  :is([data-theme^='sky'], [data-theme^='ink'], [data-theme='retro']) *::after {
     animation: none !important;
   }
 
-  :is([data-theme^='sky'], [data-theme='retro']) :is(button, .theme-card, .theme-card *):is(:hover, :active) {
+  :is([data-theme^='sky'], [data-theme^='ink'], [data-theme='retro']) :is(button, .theme-card, .theme-card *):is(:hover, :active) {
     transform: none !important;
   }
 }

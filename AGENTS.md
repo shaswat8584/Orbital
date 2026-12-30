@@ -118,7 +118,7 @@ npm run build --workspace=apps/web
 
 ## 5. Optional Themes
 
-The rules above describe the default `dark` theme and `light`. People can also pick `sky-light`, `sky-dark` or `retro` in their profile.
+The rules above describe the default `dark` theme and `light`. People can also pick `sky-light`, `sky-dark`, `ink-light`, `ink-dark` or `retro` in their profile. A click saves the theme at once.
 
 - These themes have their own shapes, fonts and motion. The rules on gradients, scaling and keycap style do not apply to them.
 - Every rule for them lives in `apps/web/src/styles/themes.css`, scoped to its `data-theme`. Nothing in that file may change `dark` or `light`.

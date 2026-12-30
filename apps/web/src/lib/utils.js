@@ -5,11 +5,11 @@ export function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
 
-// Pass the clicked element as origin to reveal the new theme from it. Only Sky and Retro animate.
+// Pass the clicked element as origin to reveal the new theme from it. Only the optional themes animate.
 export function applyTheme(theme, origin) {
   const root = document.documentElement;
   const resolved = theme === 'system' ? 'dark' : theme;
-  const animated = /^(sky|retro)/;
+  const animated = /^(sky|ink|retro)/;
   const changes = resolved !== root.dataset.theme &&
     (animated.test(resolved) || animated.test(root.dataset.theme || ''));
   if (!origin || !changes || !document.startViewTransition ||

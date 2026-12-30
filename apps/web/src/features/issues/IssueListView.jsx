@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
+import { SleepingCat } from '../../components/common/ThemeDecor.jsx';
 import { useIssues } from './IssueContext.jsx';
 import { PriorityBadge } from './PriorityBadge.jsx';
 import { LabelBadge } from '../labels/LabelBadge.jsx';
@@ -77,6 +78,7 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
   if (issues.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center px-4 py-24 text-center">
+        <SleepingCat />
         <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface text-text-muted">
           <Inbox className="h-5 w-5" />
         </div>
