@@ -89,6 +89,46 @@ export default [
     },
   },
   {
-    ignores: ['node_modules/', 'dist/', 'coverage/', '**/*.test.js', '**/*.test.jsx'],
+    files: ['apps/mobile/src/**/*.{js,jsx}', 'apps/mobile/scripts/**/*.mjs'],
+    plugins: {
+      react: reactPlugin,
+      'react-hooks': reactHooksPlugin,
+    },
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      parserOptions: {
+        ecmaFeatures: {
+          jsx: true,
+        },
+      },
+      globals: {
+        process: 'readonly',
+        AbortController: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        fetch: 'readonly',
+        FormData: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        __DEV__: 'readonly',
+      },
+    },
+    settings: {
+      react: {
+        version: '18.3',
+      },
+    },
+    rules: {
+      ...reactPlugin.configs.recommended.rules,
+      ...reactHooksPlugin.configs.recommended.rules,
+      'react/react-in-jsx-scope': 'off',
+      'react/prop-types': 'off',
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    ignores: ['node_modules/', 'dist/', 'coverage/', '.expo/', '**/*.test.js', '**/*.test.jsx'],
   },
 ];

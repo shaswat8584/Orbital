@@ -11,6 +11,8 @@ workspaceNotificationsRouter.post('/read-all', notificationController.markAllRea
 // Router for individual notification: /api/v1/notifications/:notificationId/read
 const notificationRouter = Router();
 notificationRouter.use(requireAuth);
+notificationRouter.post('/push-token', notificationController.registerPushToken);
+notificationRouter.delete('/push-token', notificationController.unregisterPushToken);
 notificationRouter.patch('/:notificationId/read', notificationController.markNotificationRead);
 
 export default notificationRouter;

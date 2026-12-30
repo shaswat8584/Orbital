@@ -1,6 +1,7 @@
 import prisma from '../../database/prisma.js';
 import { isValidUUID, serialize } from '../../database/utils.js';
 import { getVisibleTeamIds } from '../../access/teamAccess.js';
+import { PUSH_ELIGIBLE_TYPES, sendPushForNotification } from './push.service.js';
 
 export async function createNotification({
   workspaceId,
@@ -48,7 +49,11 @@ export async function createNotification({
     },
   });
 
-  return formatNotification(notification);
+  const formatted = formatNotification(notification);
+  if (db === prisma && PUSH_ELIGIBLE_TYPES.has(type)) {
+    void sendPushForNotification(formatted).catch(() => {});
+  }
+  return formatted;
 }
 
 // Maps each notification resource (an issue or a comment) to its issue.
@@ -160,15 +165,48 @@ export async function markNotificationRead(notificationId, userId) {
     throw error;
   }
 
+  const membership = await prisma.workspaceMembership.findUnique({
+    where: {
+      workspaceId_userId: { workspaceId: notification.workspaceId, userId },
+    },
+    select: { role: true },
+  });
+  if (!membership) {
+    const error = new Error('Notification not found');
+    error.statusCode = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+
+  if (notification.resourceId) {
+    const teamIds = await getVisibleTeamIds({
+      workspaceId: notification.workspaceId,
+      userId,
+    });
+    if (teamIds !== null) {
+      const issues = await resolveIssues([notification.resourceId]);
+      const issue = issues.get(notification.resourceId);
+      if (issue && !teamIds.includes(issue.teamId)) {
+        const error = new Error('Notification not found');
+        error.statusCode = 404;
+        error.code = 'NOT_FOUND';
+        throw error;
+      }
+    }
+  }
+
   const updated = await prisma.notification.update({
     where: { id: notificationId },
     data: { read: true },
-    include: {
-      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
-    },
+    select: { id: true, read: true, updatedAt: true },
   });
 
-  return formatNotification(updated);
+  return {
+    id: updated.id,
+    read: true,
+    isRead: true,
+    readAt: updated.updatedAt,
+  };
 }
 
 export async function markAllNotificationsRead(workspaceId, userId) {

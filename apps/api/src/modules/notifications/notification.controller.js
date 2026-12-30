@@ -1,4 +1,5 @@
 import * as notificationService from './notification.service.js';
+import * as pushService from './push.service.js';
 
 export async function listNotifications(req, res, next) {
   try {
@@ -55,6 +56,38 @@ export async function markAllRead(req, res, next) {
       status: 'success',
       data: result,
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function registerPushToken(req, res, next) {
+  try {
+    const { token, platform } = req.body ?? {};
+    const result = await pushService.registerPushToken({
+      userId: req.user._id,
+      token,
+      platform,
+    });
+
+    res.status(200).json({
+      status: 'success',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function unregisterPushToken(req, res, next) {
+  try {
+    const { token } = req.body ?? {};
+    await pushService.unregisterPushToken({
+      userId: req.user._id,
+      token,
+    });
+
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

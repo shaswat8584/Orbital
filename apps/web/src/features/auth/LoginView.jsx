@@ -1,22 +1,16 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Orbit, Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "./AuthContext.jsx";
 import { Pill, Status, StatusIndicator, StatusLabel } from "../../components/kibo-ui/index.js";
 
 export function LoginView({ onSwitchToRegister, invitePreview }) {
-  const { login, signInWithOAuth, resetPassword, signOutFailed, logout } = useAuth();
+  const { login, signInWithOAuth, signOutFailed, logout } = useAuth();
   const [email, setEmail] = useState(() => invitePreview?.email || "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState(null);
-
-  // Forgot password state
-  const [viewMode, setViewMode] = useState("login"); // "login" | "forgotPassword"
-  const [resetEmail, setResetEmail] = useState(() => invitePreview?.email || "");
-  const [resetLoading, setResetLoading] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
-  const [resetError, setResetError] = useState(null);
 
   useEffect(() => {
     if (invitePreview?.email && !email) {
@@ -43,27 +37,12 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
     }
   };
 
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-    setResetError(null);
-
-    if (!resetEmail) {
-      setResetError("Please provide an email address.");
-      return;
-    }
-
-    setResetLoading(true);
-    try {
-      if (resetPassword) {
-        await resetPassword(resetEmail);
-      }
-      setResetSent(true);
-    } catch (err) {
-      setResetError(err.message || "Failed to send password reset link. Please try again.");
-    } finally {
-      setResetLoading(false);
-    }
-  };
+  const resetHref = (() => {
+    const candidate = (email || invitePreview?.email || "").trim();
+    return candidate
+      ? `/reset-password?email=${encodeURIComponent(candidate)}`
+      : "/reset-password";
+  })();
 
   const handleOAuth = async (provider) => {
     setError(null);
@@ -85,12 +64,10 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
             <Orbit className="w-5 h-5 text-accent" />
           </div>
           <h1 className="text-lg font-medium tracking-tight text-text-primary">
-            {viewMode === "forgotPassword" ? "Reset password" : "Sign in to Orbital"}
+            Sign in to Orbital
           </h1>
           <p className="text-xs text-text-muted mt-1 text-center">
-            {viewMode === "forgotPassword"
-              ? "Enter your email to receive password reset instructions."
-              : "Enter your credentials to access your workspace."}
+            Enter your credentials to access your workspace.
           </p>
         </div>
 
@@ -112,94 +89,7 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
 
         {/* Card */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
-          {viewMode === "forgotPassword" ? (
-            <div>
-              {resetError && (
-                <Status status="danger" className="mb-4 w-full justify-start px-3 py-2 whitespace-normal">
-                  <StatusIndicator />
-                  <StatusLabel>{resetError}</StatusLabel>
-                </Status>
-              )}
-
-              {resetSent ? (
-                <div className="space-y-4">
-                  <div className="p-3 rounded-md bg-surface-active/50 border border-border text-xs space-y-2">
-                    <Status status="completed" className="bg-transparent border-0 p-0">
-                      <StatusIndicator />
-                      <StatusLabel className="font-medium text-text-primary">
-                        Password reset instructions sent
-                      </StatusLabel>
-                    </Status>
-                    <p className="text-[11px] text-text-muted">
-                      If an account exists for{" "}
-                      <span className="font-mono text-text-primary">{resetEmail}</span>, you will
-                      receive an email with instructions to reset your password.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setViewMode("login");
-                      setResetSent(false);
-                      setResetError(null);
-                    }}
-                    className="w-full h-9 rounded-md bg-surface hover:bg-surface-hover text-text-primary border border-border text-xs font-medium flex items-center justify-center transition-colors"
-                  >
-                    Back to sign in
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleResetPassword} className="space-y-4">
-                  <div>
-                    <label
-                      className="block text-xs font-medium text-text-secondary mb-1.5"
-                      htmlFor="reset-email"
-                    >
-                      Email address
-                    </label>
-                    <input
-                      id="reset-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="name@company.com"
-                      className="w-full h-9 px-3 rounded-md bg-background border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={resetLoading}
-                    className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                  >
-                    {resetLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Sending instructions...</span>
-                      </>
-                    ) : (
-                      <span>Send reset link</span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setViewMode("login");
-                      setResetError(null);
-                    }}
-                    className="w-full h-9 rounded-md bg-transparent hover:bg-surface-hover text-text-secondary hover:text-text-primary text-xs font-medium flex items-center justify-center transition-colors"
-                  >
-                    Back to sign in
-                  </button>
-                </form>
-              )}
-            </div>
-          ) : (
-            <div>
+          <div>
               {invitePreview?.workspace?.name && (
                 <div className="mb-4 p-3 rounded-md bg-surface-active/60 border border-border text-xs space-y-1.5">
                   <Pill variant="accent" className="text-[11px]">
@@ -246,19 +136,12 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
                     >
                       Password
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setViewMode("forgotPassword");
-                        setResetEmail(email || invitePreview?.email || "");
-                        setError(null);
-                        setResetError(null);
-                        setResetSent(false);
-                      }}
+                    <Link
+                      to={resetHref}
                       className="text-xs text-text-muted hover:text-accent font-medium transition-colors"
                     >
                       Forgot password?
-                    </button>
+                    </Link>
                   </div>
                   <input
                     id="login-password"
@@ -343,21 +226,18 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
                 </button>
               </div>
             </div>
-          )}
         </div>
 
         {/* Switch to Register */}
-        {viewMode === "login" && (
-          <div className="mt-5 text-center text-xs text-text-secondary">
-            Don&apos;t have an account?{" "}
-            <button
-              onClick={onSwitchToRegister}
-              className="text-accent hover:text-accent-hover font-medium underline underline-offset-4"
-            >
-              Create account
-            </button>
-          </div>
-        )}
+        <div className="mt-5 text-center text-xs text-text-secondary">
+          Don&apos;t have an account?{" "}
+          <button
+            onClick={onSwitchToRegister}
+            className="text-accent hover:text-accent-hover font-medium underline underline-offset-4"
+          >
+            Create account
+          </button>
+        </div>
       </div>
     </div>
   );

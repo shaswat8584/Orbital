@@ -38,3 +38,7 @@ Thumbs.db
 # Agent skills & customizations
 .agent/
 .agents/
+
+# Expo
+.expo/
+
