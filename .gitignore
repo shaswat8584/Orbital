@@ -39,6 +39,12 @@ Thumbs.db
 .agent/
 .agents/
 
-# Expo
+# Expo & Mobile
 .expo/
+*.apk
+*.aab
+*.jks
+*.keystore
+apps/mobile/android/
+mobile_memory.md
 

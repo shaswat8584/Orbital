@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Orbital",
+    "slug": "orbital",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "orbital",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#101113"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.orbital.app",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      }
+    },
+    "android": {
+      "package": "com.orbital.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#101113"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "backgroundColor": "#101113"
+        }
+      ],
+      "expo-asset",
+      "expo-notifications",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "5e917fbb-512f-4022-9325-64f789d4308a"
+      }
+    },
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/5e917fbb-512f-4022-9325-64f789d4308a"
+    },
+    "owner": "shaswax.kr"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": {
+        "NODE_PATH": "/home/expo/workingdir/build/apps/mobile/node_modules"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "channel": "preview",
+      "env": {
+        "NODE_PATH": "/home/expo/workingdir/build/apps/mobile/node_modules"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "environment": "production",
+      "channel": "production",
+      "env": {
+        "NODE_PATH": "/home/expo/workingdir/build/apps/mobile/node_modules"
+      },
+      "autoIncrement": true
+    }
+  }
+}
