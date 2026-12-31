@@ -88,6 +88,172 @@ export const skyDark = {
   },
 };
 
+export const inkLight = {
+  page: '#F1F1F3',
+  background: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceHover: '#F3F3F5',
+  surfaceActive: '#E7E7EA',
+  border: '#DEDEE2',
+  edge: '#161616',
+  banner: '#F3F3F5',
+  textPrimary: '#161616',
+  textSecondary: '#4A4A4F',
+  textMuted: '#66666C',
+  accent: '#161616',
+  accentHover: '#3A3A3D',
+  accentFill: '#161616',
+  onAccent: '#FFFFFF',
+  success: '#1F7A4D',
+  warning: '#8F5B0A',
+  danger: '#C2382F',
+};
+
+export const inkDark = {
+  page: '#101315',
+  background: '#1A1E21',
+  surface: '#1F2428',
+  surfaceHover: '#282E33',
+  surfaceActive: '#343B41',
+  border: '#363D43',
+  edge: '#5A6269',
+  banner: '#282E33',
+  textPrimary: '#F0EAE4',
+  textSecondary: '#C4BEB8',
+  textMuted: '#A19D98',
+  accent: '#EDE5DD',
+  accentHover: '#FFFFFF',
+  accentFill: '#E0D8D0',
+  onAccent: '#1A1E21',
+  success: '#8CCBA5',
+  warning: '#E5B869',
+  danger: '#F2938C',
+};
+
+export const sketchLime = {
+  page: '#ECEEF2',
+  background: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceHover: '#F5F6F1',
+  surfaceActive: '#F5F7DA',
+  border: '#D6D8D0',
+  ink: '#1E1F1C',
+  edge: '#1E1F1C',
+  headerBg: '#A6DAD3',
+  navBg: '#A6DAD3',
+  textPrimary: '#1E1F1C',
+  textSecondary: '#45473F',
+  textMuted: '#5D6057',
+  accent: '#1E1F1C',
+  accentHover: '#3A3C36',
+  accentFill: '#E4EA94',
+  onAccent: '#1E1F1C',
+  success: '#2F7A3A',
+  warning: '#8A5A0A',
+  danger: '#C2382F',
+  tints: {
+    pop: '#E4EA94',
+    popDeep: '#D3DC6A',
+    popSoft: '#F5F7DA',
+    sea: '#A6DAD3',
+    seaDeep: '#78C1B7',
+    mark: '#3F8F2E',
+    inner: '#FFFFFF',
+  },
+};
+
+export const sketchCitrus = {
+  page: '#ECEEF2',
+  background: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceHover: '#F5F6F1',
+  surfaceActive: '#FDEBD9',
+  border: '#D6D8D0',
+  ink: '#1E1F1C',
+  edge: '#1E1F1C',
+  headerBg: '#2AA3A6',
+  navBg: '#2AA3A6',
+  textPrimary: '#1E1F1C',
+  textSecondary: '#45473F',
+  textMuted: '#5D6057',
+  accent: '#1E1F1C',
+  accentHover: '#3A3C36',
+  accentFill: '#F7B87A',
+  onAccent: '#1E1F1C',
+  success: '#2F7A3A',
+  warning: '#8A5A0A',
+  danger: '#C2382F',
+  tints: {
+    pop: '#F7B87A',
+    popDeep: '#F2A158',
+    popSoft: '#FDEBD9',
+    sea: '#2AA3A6',
+    seaDeep: '#1F8A8D',
+    mark: '#1F8A8D',
+    under: '#F7B87A',
+    inner: '#FFFFFF',
+  },
+};
+
+export const lagoonDark = {
+  page: '#0B1E25',
+  background: '#0F2730',
+  surface: '#163541',
+  surfaceHover: '#1D4250',
+  surfaceActive: '#24505F',
+  border: '#24495A',
+  headerBg: '#0B1E25',
+  navBg: '#0B1E25',
+  textPrimary: '#EDE9E3',
+  textSecondary: '#BFCBCD',
+  textMuted: '#96AAAF',
+  accent: '#8CC3D3',
+  accentHover: '#A8D4E1',
+  accentFill: '#3D7183',
+  onAccent: '#F3EFEA',
+  success: '#8CD0A8',
+  warning: '#E8C07A',
+  danger: '#F29A8E',
+  tints: {
+    teal: '#3F7587',
+    bone: '#D8D2CA',
+    boneBg: '#EAE5DE',
+    boneInk: '#102830',
+    night: '#0B1E25',
+    inner: '#0F2730',
+  },
+};
+
+export const comic = {
+  page: '#F2F2F2',
+  background: '#FEFAE8',
+  surface: '#FEFAE8',
+  surfaceHover: '#FFF3B8',
+  surfaceActive: '#FFE866',
+  border: '#C9C2A8',
+  ink: '#212121',
+  edge: '#212121',
+  dot: 'rgba(0, 0, 0, 0.08)',
+  headerBg: '#FFD900',
+  navBg: '#1F6EC2',
+  textPrimary: '#212121',
+  textSecondary: '#383838',
+  textMuted: '#525252',
+  accent: '#1D5FA8',
+  accentHover: '#174E8B',
+  accentFill: '#FFD900',
+  onAccent: '#212121',
+  success: '#1E6B34',
+  warning: '#8A5A0A',
+  danger: '#B71F1F',
+  tints: {
+    red: '#D92B2B',
+    blue: '#2B80D9',
+    yellow: '#FFD900',
+    inner: '#FFFFFF',
+  },
+};
+
 export const retro = {
   background: '#FCF3E6',
   surface: '#FFFAF1',
@@ -123,6 +289,12 @@ export const THEME_OPTIONS = [
   { value: 'system', label: 'System' },
   { value: 'sky-light', label: 'Sky light', swatches: ['#1E1E1E', '#DDEEFD', '#E6DDF1', '#D5EDDA', '#F7EED5'] },
   { value: 'sky-dark', label: 'Sky dark', swatches: ['#0D0E10', '#223649', '#352E47', '#223B31', '#413923'] },
+  { value: 'ink-light', label: 'Ink light', swatches: ['#111111', '#5A6269', '#DEDEE2', '#FFFFFF'] },
+  { value: 'ink-dark', label: 'Ink dark', swatches: ['#0B0D0E', '#1F2428', '#5A6269', '#E0D8D0'] },
+  { value: 'sketch-lime', label: 'Sketch lime', swatches: ['#1E1F1C', '#E4EA94', '#A6DAD3', '#FFFFFF'] },
+  { value: 'sketch-citrus', label: 'Sketch citrus', swatches: ['#1E1F1C', '#F7B87A', '#2AA3A6', '#FFFFFF'] },
+  { value: 'lagoon-dark', label: 'Lagoon dark', swatches: ['#0F2730', '#3A5864', '#4C8395', '#D8D2CA'] },
+  { value: 'comic', label: 'Comic', swatches: ['#212121', '#FFD900', '#D92B2B', '#2B80D9', '#FEFAE8'] },
   { value: 'retro', label: 'Retro', swatches: ['#3B2622', '#F6BE96', '#A9D9BC', '#A9CBEE', '#CDB8EA'] },
 ];
 
@@ -131,6 +303,12 @@ const PALETTES = {
   light,
   'sky-light': skyLight,
   'sky-dark': skyDark,
+  'ink-light': inkLight,
+  'ink-dark': inkDark,
+  'sketch-lime': sketchLime,
+  'sketch-citrus': sketchCitrus,
+  'lagoon-dark': lagoonDark,
+  comic,
   retro,
 };
 
@@ -174,6 +352,34 @@ const THEME_FONTS = {
     bold: 'PlusJakartaSans_700Bold',
     heading: 'PlusJakartaSans_700Bold',
   },
+  ink: {
+    body: 'Nunito_500Medium',
+    medium: 'Nunito_500Medium',
+    semibold: 'Nunito_600SemiBold',
+    bold: 'Nunito_700Bold',
+    heading: 'Nunito_700Bold',
+  },
+  sketch: {
+    body: 'Nunito_500Medium',
+    medium: 'Nunito_500Medium',
+    semibold: 'Nunito_600SemiBold',
+    bold: 'Nunito_700Bold',
+    heading: 'Nunito_700Bold',
+  },
+  lagoon: {
+    body: 'PlusJakartaSans_400Regular',
+    medium: 'PlusJakartaSans_500Medium',
+    semibold: 'PlusJakartaSans_600SemiBold',
+    bold: 'PlusJakartaSans_700Bold',
+    heading: 'PlusJakartaSans_700Bold',
+  },
+  comic: {
+    body: 'Nunito_500Medium',
+    medium: 'Nunito_500Medium',
+    semibold: 'Nunito_600SemiBold',
+    bold: 'Nunito_700Bold',
+    heading: 'Nunito_700Bold',
+  },
   retro: {
     body: 'Nunito_500Medium',
     medium: 'Nunito_500Medium',
@@ -195,6 +401,10 @@ const ThemeContext = createContext({
   mode: 'dark',
   resolvedScheme: 'dark',
   isSky: false,
+  isInk: false,
+  isSketch: false,
+  isLagoon: false,
+  isComic: false,
   isRetro: false,
   fonts: THEME_FONTS.default,
 });
@@ -207,14 +417,34 @@ export function ThemeProvider({ mode = 'dark', children }) {
   const value = useMemo(() => {
     const paletteKey = normalizedMode === 'system' ? resolvedScheme : normalizedMode;
     const isSky = paletteKey === 'sky-light' || paletteKey === 'sky-dark';
+    const isInk = paletteKey === 'ink-light' || paletteKey === 'ink-dark';
+    const isSketch = paletteKey === 'sketch-lime' || paletteKey === 'sketch-citrus';
+    const isLagoon = paletteKey === 'lagoon-dark';
+    const isComic = paletteKey === 'comic';
     const isRetro = paletteKey === 'retro';
     return {
       colors: PALETTES[paletteKey] || dark,
       mode: normalizedMode,
       resolvedScheme,
       isSky,
+      isInk,
+      isSketch,
+      isLagoon,
+      isComic,
       isRetro,
-      fonts: isRetro ? THEME_FONTS.retro : isSky ? THEME_FONTS.sky : THEME_FONTS.default,
+      fonts: isRetro
+        ? THEME_FONTS.retro
+        : isComic
+          ? THEME_FONTS.comic
+          : isLagoon
+            ? THEME_FONTS.lagoon
+            : isSketch
+              ? THEME_FONTS.sketch
+              : isInk
+                ? THEME_FONTS.ink
+                : isSky
+                  ? THEME_FONTS.sky
+                  : THEME_FONTS.default,
     };
   }, [normalizedMode, resolvedScheme]);
 

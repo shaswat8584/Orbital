@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useAuth } from './AuthContext.jsx';
 import { createWorkspaceSequence } from '../lib/workspaceSequence.js';
 import { idOf } from '../lib/issues.js';
+import { METADATA_STALE_TIME, queryClient, queryKeys } from '../lib/queryClient.js';
 
 const WorkspaceContext = createContext(null);
 
@@ -98,7 +99,14 @@ export function WorkspaceProvider({ children }) {
       setTeamsReady(false);
 
       try {
-        const data = await apiClient.get(`/workspaces/${targetWorkspaceId}/teams`);
+        const data = await queryClient.fetchQuery({
+          queryKey: queryKeys.teams(targetWorkspaceId),
+          queryFn: async () => {
+            const result = await apiClient.get(`/workspaces/${targetWorkspaceId}/teams`);
+            return Array.isArray(result) ? result : [];
+          },
+          staleTime: METADATA_STALE_TIME,
+        });
         if (!seq.isCurrent('teams', handle)) return;
         setTeams(Array.isArray(data) ? data : []);
         setTeamsReady(true);
@@ -118,7 +126,14 @@ export function WorkspaceProvider({ children }) {
       setResourceError('members', null);
 
       try {
-        const data = await apiClient.get(`/workspaces/${targetWorkspaceId}/members`);
+        const data = await queryClient.fetchQuery({
+          queryKey: queryKeys.members(targetWorkspaceId),
+          queryFn: async () => {
+            const result = await apiClient.get(`/workspaces/${targetWorkspaceId}/members`);
+            return Array.isArray(result) ? result : [];
+          },
+          staleTime: METADATA_STALE_TIME,
+        });
         if (!seq.isCurrent('members', handle)) return;
         setMembers(Array.isArray(data) ? data : []);
       } catch (err) {
@@ -136,7 +151,14 @@ export function WorkspaceProvider({ children }) {
       setResourceError('labels', null);
 
       try {
-        const data = await apiClient.get(`/workspaces/${targetWorkspaceId}/labels`);
+        const data = await queryClient.fetchQuery({
+          queryKey: queryKeys.labels(targetWorkspaceId),
+          queryFn: async () => {
+            const result = await apiClient.get(`/workspaces/${targetWorkspaceId}/labels`);
+            return Array.isArray(result) ? result : [];
+          },
+          staleTime: METADATA_STALE_TIME,
+        });
         if (!seq.isCurrent('labels', handle)) return;
         setLabels(Array.isArray(data) ? data : []);
       } catch (err) {
@@ -154,26 +176,35 @@ export function WorkspaceProvider({ children }) {
       setResourceError('projects', null);
 
       try {
-        const allProjects = [];
-        let page = 1;
-        let totalPages = 1;
+        const allProjects = await queryClient.fetchQuery({
+          queryKey: queryKeys.projects(targetWorkspaceId),
+          queryFn: async () => {
+            const collected = [];
+            let page = 1;
+            let totalPages = 1;
 
-        while (page <= totalPages) {
-          const envelope = await apiClient.requestEnvelope(
-            `/workspaces/${targetWorkspaceId}/projects?page=${page}&limit=${PROJECTS_PAGE_LIMIT}`
-          );
-          if (!seq.isCurrent('projects', handle)) return;
+            while (page <= totalPages) {
+              const envelope = await apiClient.requestEnvelope(
+                `/workspaces/${targetWorkspaceId}/projects?page=${page}&limit=${PROJECTS_PAGE_LIMIT}`
+              );
+              const items = Array.isArray(envelope?.data) ? envelope.data : [];
+              collected.push(...items);
 
-          const items = Array.isArray(envelope?.data) ? envelope.data : [];
-          allProjects.push(...items);
+              const reportedTotalPages = Number(envelope?.pagination?.totalPages);
+              totalPages =
+                Number.isFinite(reportedTotalPages) && reportedTotalPages >= 1
+                  ? reportedTotalPages
+                  : 1;
+              page += 1;
+            }
 
-          const reportedTotalPages = Number(envelope?.pagination?.totalPages);
-          totalPages = Number.isFinite(reportedTotalPages) && reportedTotalPages >= 1 ? reportedTotalPages : 1;
-          page += 1;
-        }
+            return collected;
+          },
+          staleTime: METADATA_STALE_TIME,
+        });
 
         if (!seq.isCurrent('projects', handle)) return;
-        setProjects(allProjects);
+        setProjects(Array.isArray(allProjects) ? allProjects : []);
       } catch (err) {
         if (!seq.isCurrent('projects', handle)) return;
         setResourceError('projects', err?.message || 'Unable to load projects.');
@@ -323,14 +354,26 @@ export function WorkspaceProvider({ children }) {
       if (!activeId) return;
 
       if (!resource) {
+        WORKSPACE_RESOURCES.forEach((key) => {
+          queryClient.invalidateQueries({ queryKey: queryKeys[key](activeId), refetchType: 'none' });
+        });
         loadAllWorkspaceResources(activeId);
         return;
       }
 
-      if (resource === 'teams') loadTeams(activeId);
-      else if (resource === 'members') loadMembers(activeId);
-      else if (resource === 'labels') loadLabels(activeId);
-      else if (resource === 'projects') loadProjects(activeId);
+      if (resource === 'teams') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.teams(activeId), refetchType: 'none' });
+        loadTeams(activeId);
+      } else if (resource === 'members') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.members(activeId), refetchType: 'none' });
+        loadMembers(activeId);
+      } else if (resource === 'labels') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.labels(activeId), refetchType: 'none' });
+        loadLabels(activeId);
+      } else if (resource === 'projects') {
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects(activeId), refetchType: 'none' });
+        loadProjects(activeId);
+      }
     },
     [loadAllWorkspaceResources, loadLabels, loadMembers, loadProjects, loadTeams, loadWorkspaces]
   );

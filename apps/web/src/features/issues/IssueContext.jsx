@@ -2,20 +2,24 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { api } from '../../lib/apiClient.js';
 import { useWorkspace } from '../workspace/WorkspaceContext.jsx';
 import { useTeam } from '../teams/TeamContext.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 
 const IssueContext = createContext(null);
 const EMPTY_LIST = [];
+const CACHE_MAX_ENTRIES = 25;
+const CACHE_TTL_MS = 30_000;
 
 export function issueTeamId(issue) {
   return issue?.teamId?.id || issue?.teamId?._id || issue?.teamId || issue?.team?.id;
 }
 
-export function IssueProvider({ children, routeTeamKey }) {
+export function IssueProvider({ children, routeTeamKey, routeScope = 'all' }) {
   const { currentWorkspace } = useWorkspace();
   const { teams = EMPTY_LIST, currentTeam } = useTeam();
+  const { user } = useAuth();
 
   const [rows, setIssues] = useState([]);
-  const [loadedTeam, setLoadedTeam] = useState('');
+  const [loadedKey, setLoadedKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'board'
@@ -28,11 +32,11 @@ export function IssueProvider({ children, routeTeamKey }) {
     ? teams.find((t) => t.id === routeTeamKey || t.key?.toUpperCase() === routeTeamKey.toUpperCase())?.id || ''
     : selectedTeam;
   const waitingForTeam = Boolean(routeTeamKey && !teamFilter);
-  const issues = loadedTeam === teamFilter ? rows : EMPTY_LIST;
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const effectiveAssigneeFilter = routeScope === 'my-issues' ? (user?.id || '') : assigneeFilter;
   const [labelFilter, setLabelFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimitState] = useState(() => {
@@ -43,16 +47,51 @@ export function IssueProvider({ children, routeTeamKey }) {
       return 50;
     }
   });
-  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 50, totalPages: 1 });
+  const [paginationState, setPagination] = useState({ total: 0, page: 1, limit: 50, totalPages: 1 });
   const requestIdRef = useRef(0);
   const prevWorkspaceIdRef = useRef(currentWorkspace?.id);
+  const cacheRef = useRef(new Map());
 
-  // Clear stale issues and filters immediately when switching workspaces
+  const queryKey = useMemo(() => JSON.stringify([
+    currentWorkspace?.id || '',
+    teamFilter || '',
+    searchQuery || '',
+    priorityFilter || '',
+    statusFilter || '',
+    effectiveAssigneeFilter || '',
+    labelFilter || '',
+    page,
+    limit,
+  ]), [currentWorkspace?.id, teamFilter, searchQuery, priorityFilter, statusFilter, effectiveAssigneeFilter, labelFilter, page, limit]);
+
+  const cached = cacheRef.current.get(queryKey);
+  const issues = loadedKey === queryKey ? rows : (cached ? cached.rows : EMPTY_LIST);
+  const pagination = loadedKey === queryKey
+    ? paginationState
+    : (cached ? cached.pagination : { total: 0, page, limit, totalPages: 1 });
+  const isRefreshing = Boolean(loading && issues.length > 0);
+
+  const setCacheEntry = useCallback((key, entry) => {
+    const cache = cacheRef.current;
+    if (cache.has(key)) {
+      cache.delete(key);
+    } else if (cache.size >= CACHE_MAX_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        cache.delete(oldestKey);
+      }
+    }
+    cache.set(key, entry);
+  }, []);
+
+  // Clear stale issues, cache, and filters immediately when switching workspaces
   useEffect(() => {
     const nextWsId = currentWorkspace?.id;
     if (prevWorkspaceIdRef.current !== nextWsId) {
       prevWorkspaceIdRef.current = nextWsId;
       requestIdRef.current += 1;
+      cacheRef.current.clear();
+      setLoadedKey('');
       setIssues([]);
       setActiveIssue(null);
       setTeamFilter('');
@@ -80,16 +119,33 @@ export function IssueProvider({ children, routeTeamKey }) {
   // Reset to page 1 when workspace or filters change
   useEffect(() => {
     setPage(1);
-  }, [currentWorkspace?.id, teamFilter, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter]);
+  }, [currentWorkspace?.id, teamFilter, searchQuery, priorityFilter, statusFilter, effectiveAssigneeFilter, labelFilter]);
 
-  const fetchIssues = useCallback(async () => {
+  const fetchIssues = useCallback(async (options = {}) => {
+    const force = Boolean(options?.force);
     const requestId = ++requestIdRef.current;
     setLoadError(null);
     if (!currentWorkspace?.id || waitingForTeam) {
+      setLoadedKey('');
       setIssues([]);
       setPagination({ total: 0, page: 1, limit, totalPages: 1 });
       setLoading(false);
       return;
+    }
+
+    const cachedEntry = cacheRef.current.get(queryKey);
+    if (!force && cachedEntry && Date.now() - cachedEntry.fetchedAt < CACHE_TTL_MS) {
+      setLoadedKey(queryKey);
+      setIssues(cachedEntry.rows);
+      setPagination(cachedEntry.pagination);
+      setLoading(false);
+      return;
+    }
+
+    if (!force && cachedEntry) {
+      setLoadedKey(queryKey);
+      setIssues(cachedEntry.rows);
+      setPagination(cachedEntry.pagination);
     }
 
     setLoading(true);
@@ -105,7 +161,7 @@ export function IssueProvider({ children, routeTeamKey }) {
       if (searchQuery) params.append('q', searchQuery);
       if (priorityFilter) params.append('priority', priorityFilter);
       if (statusFilter) params.append('status', statusFilter);
-      if (assigneeFilter) params.append('assigneeId', assigneeFilter);
+      if (effectiveAssigneeFilter) params.append('assigneeId', effectiveAssigneeFilter);
       if (labelFilter) params.append('labelId', labelFilter);
       params.append('page', String(page));
       params.append('limit', String(limit));
@@ -118,19 +174,24 @@ export function IssueProvider({ children, routeTeamKey }) {
       if (teamFilter && list.some((issue) => issueTeamId(issue) !== teamFilter)) {
         throw new Error('Unexpected team in issue list');
       }
-      setLoadedTeam(teamFilter);
+      const nextPagination = res?.pagination || {
+        total: list.length,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(list.length / limit)),
+      };
+      setCacheEntry(queryKey, {
+        rows: list,
+        pagination: nextPagination,
+        fetchedAt: Date.now(),
+      });
+      setLoadedKey(queryKey);
       setIssues(list);
-      setPagination(
-        res?.pagination || {
-          total: list.length,
-          page,
-          limit,
-          totalPages: Math.max(1, Math.ceil(list.length / limit)),
-        }
-      );
+      setPagination(nextPagination);
     } catch {
       if (requestId !== requestIdRef.current) return;
       setLoadError('Could not load issues. Check your connection and try again.');
+      setLoadedKey('');
       setIssues([]);
       setPagination({ total: 0, page, limit, totalPages: 1 });
     } finally {
@@ -138,14 +199,14 @@ export function IssueProvider({ children, routeTeamKey }) {
         setLoading(false);
       }
     }
-  }, [currentWorkspace?.id, teams, teamFilter, waitingForTeam, searchQuery, priorityFilter, statusFilter, assigneeFilter, labelFilter, page, limit]);
+  }, [currentWorkspace?.id, teams, teamFilter, waitingForTeam, searchQuery, priorityFilter, statusFilter, effectiveAssigneeFilter, labelFilter, page, limit, queryKey, setCacheEntry]);
 
   useEffect(() => {
     fetchIssues();
   }, [fetchIssues]);
 
   // Only the API knows whether a new or changed issue matches the active filters.
-  const hasFilters = Boolean(searchQuery || priorityFilter || statusFilter || assigneeFilter || labelFilter);
+  const hasFilters = Boolean(searchQuery || priorityFilter || statusFilter || effectiveAssigneeFilter || labelFilter);
   const refreshRef = useRef(null);
   useEffect(() => {
     refreshRef.current = hasFilters ? fetchIssues : null;
@@ -157,8 +218,9 @@ export function IssueProvider({ children, routeTeamKey }) {
 
     const res = await api.post(`/teams/${targetTeamId}/issues`, issueData);
     const newIssue = res?.issue || res?.data?.issue || res;
+    cacheRef.current.clear();
     if (hasFilters) {
-      fetchIssues();
+      fetchIssues({ force: true });
     } else if (!teamFilter || targetTeamId === teamFilter) {
       setIssues((prev) => [newIssue, ...prev]);
     }
@@ -172,10 +234,11 @@ export function IssueProvider({ children, routeTeamKey }) {
     const save = async () => {
       const res = await api.patch(`/issues/${issueId}`, updates);
       const updated = res?.issue || res?.data?.issue || res;
+      cacheRef.current.clear();
       setIssues((prev) => prev.map((i) => ((i.id || i._id) === issueId ? updated : i)));
       setActiveIssue((prev) => ((prev?.id || prev?._id) === issueId ? updated : prev));
       // The filters may have changed while the request was running.
-      refreshRef.current?.();
+      refreshRef.current?.({ force: true });
       return updated;
     };
     const request = previous ? previous.then(save, save) : save();
@@ -189,6 +252,7 @@ export function IssueProvider({ children, routeTeamKey }) {
 
   const deleteIssue = useCallback(async (issueId) => {
     await api.delete(`/issues/${issueId}`);
+    cacheRef.current.clear();
     setIssues((prev) => prev.filter((i) => (i.id || i._id) !== issueId));
     setActiveIssue((prev) => ((prev?.id || prev?._id) === issueId ? null : prev));
   }, []);
@@ -196,6 +260,7 @@ export function IssueProvider({ children, routeTeamKey }) {
   const value = useMemo(() => ({
     issues,
     loading,
+    isRefreshing,
     loadError,
     viewMode,
     setViewMode,
@@ -211,7 +276,7 @@ export function IssueProvider({ children, routeTeamKey }) {
     setPriorityFilter,
     statusFilter,
     setStatusFilter,
-    assigneeFilter,
+    assigneeFilter: effectiveAssigneeFilter,
     setAssigneeFilter,
     labelFilter,
     setLabelFilter,
@@ -227,6 +292,7 @@ export function IssueProvider({ children, routeTeamKey }) {
   }), [
     issues,
     loading,
+    isRefreshing,
     loadError,
     viewMode,
     activeIssue,
@@ -235,7 +301,7 @@ export function IssueProvider({ children, routeTeamKey }) {
     teamFilter,
     priorityFilter,
     statusFilter,
-    assigneeFilter,
+    effectiveAssigneeFilter,
     labelFilter,
     page,
     limit,

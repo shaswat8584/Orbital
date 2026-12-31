@@ -4,8 +4,11 @@ import { minTouchTarget, radii, spacing, useTheme } from '../lib/theme.js';
 import { PixelSprite } from './PixelSprite.jsx';
 
 export function EmptyState({ title, message, actionLabel, onAction, icon, sprite = 'planet' }) {
-  const { colors, isSky, isRetro, fonts } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
 
   const renderIcon = () => {
     if (!icon) return null;
@@ -44,18 +47,23 @@ export function EmptyState({ title, message, actionLabel, onAction, icon, sprite
   );
 }
 
-const createStyles = (colors, isSky, isRetro, fonts) =>
-  StyleSheet.create({
+const createStyles = (colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) => {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const useAccentFill = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const cardBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+
+  return StyleSheet.create({
     container: {
       alignItems: 'center',
       justifyContent: 'center',
       padding: spacing.xl,
       gap: spacing.sm,
-      borderRadius: isRetro ? 4 : isSky ? 24 : radii.xl,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 12 : isLagoon ? 16 : isSky ? 24 : isInk ? 16 : radii.xl,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isSky ? 0 : 1,
+      borderColor: cardBorderColor,
       backgroundColor: colors.surface,
     },
     spriteRow: {
@@ -68,9 +76,9 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
     iconFrame: {
       width: 40,
       height: 40,
-      borderRadius: isSky ? 9999 : radii.lg,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky || isInk ? 9999 : radii.lg,
+      borderWidth: isSky ? 0 : isComic ? 2 : isSketch || isInk ? 1.5 : 1,
+      borderColor: isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
       alignItems: 'center',
       justifyContent: 'center',
@@ -98,12 +106,12 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
       paddingHorizontal: spacing.lg,
       justifyContent: 'center',
       alignItems: 'center',
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
-      backgroundColor: isRetro || isSky ? colors.accentFill : colors.surfaceHover,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isSky || isInk || isLagoon ? 9999 : radii.lg,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
+      backgroundColor: useAccentFill ? colors.accentFill : colors.surfaceHover,
     },
     buttonPressed: {
       backgroundColor: colors.surfaceActive,
@@ -112,10 +120,11 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
     buttonText: {
       fontSize: 14,
       lineHeight: 20,
-      fontWeight: isRetro ? '400' : isSky ? '600' : '500',
+      fontWeight: isRetro ? '400' : useAccentFill ? '600' : '500',
       fontFamily: isRetro ? fonts.heading : fonts.semibold,
-      color: isRetro || isSky ? colors.onAccent : colors.textPrimary,
+      color: useAccentFill ? colors.onAccent : colors.textPrimary,
     },
   });
+};
 
 export default EmptyState;

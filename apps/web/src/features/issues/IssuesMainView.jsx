@@ -44,6 +44,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
 
   const {
     issues,
+    isRefreshing,
     updateIssue,
     loadError,
     fetchIssues,
@@ -216,11 +217,10 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
     deepLinkRetryNonce,
   ]);
 
-  // Handle scope and team synchronization
+  // Handle team synchronization (assignee scope is derived synchronously in IssueContext)
   useEffect(() => {
-    setAssigneeFilter(scope === 'my-issues' ? user?.id || '' : '');
     setTeamFilter(() => routeTeam?.id || '');
-  }, [scope, user?.id, routeTeam?.id, setAssigneeFilter, setTeamFilter]);
+  }, [routeTeam?.id, setTeamFilter]);
 
   if (unresolvedTeam) {
     if (teamsLoading) return <p role="status" className="p-4 text-xs text-text-muted">Loading team</p>;
@@ -296,6 +296,9 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
               {!loadError && <Pill className="font-mono text-[11px] tabular-nums text-text-muted">
                 {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
               </Pill>}
+              {!loadError && isRefreshing && (
+                <Loader2 aria-label="Refreshing issues" className="h-3.5 w-3.5 animate-spin text-text-muted" />
+              )}
             </div>
             <p className="text-xs text-text-muted">
               {scope === 'my-issues'
@@ -527,7 +530,7 @@ export function IssuesMainView({ scope = 'all', teamId = null }) {
         ) : loadError ? (
           <div role="alert" className="flex items-center justify-center gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
             <span>{loadError}</span>
-            <button type="button" onClick={fetchIssues}
+            <button type="button" onClick={() => fetchIssues({ force: true })}
               className="h-8 rounded-md border border-border px-3 transition-colors duration-150 ease-out hover:bg-surface-hover">
               Retry
             </button>

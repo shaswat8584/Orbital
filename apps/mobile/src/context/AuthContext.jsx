@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { attachAutoRefreshListener, supabase, supabaseConfigError } from '../lib/supabase.js';
 import { createApiClient } from '../lib/apiClient.js';
 import { createAuthSequence } from '../lib/authSequence.js';
+import { clearQueryCache } from '../lib/queryClient.js';
 
 const AuthContext = createContext(null);
 
@@ -203,6 +204,9 @@ export function AuthProvider({ children }) {
       const tokenChanged = prevToken !== nextToken;
 
       if (identityChanged) {
+        if (prevUserId && nextUserId && prevUserId !== nextUserId) {
+          clearQueryCache();
+        }
         setUserSync(null);
         setProfileErrorSync(null);
         setProfileUnauthorized(false);
@@ -456,6 +460,7 @@ export function AuthProvider({ children }) {
 
     if (!supabase) {
       await runBeforeSignOutHooks();
+      await clearQueryCache();
       sessionRef.current = null;
       setSession(null);
       signingOutRef.current = false;
@@ -472,6 +477,7 @@ export function AuthProvider({ children }) {
           setSignOutError(message);
           return { error: message };
         }
+        await clearQueryCache();
         sessionRef.current = null;
         setSession(null);
         signingOutRef.current = false;

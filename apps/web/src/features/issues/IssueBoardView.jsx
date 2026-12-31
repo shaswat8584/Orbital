@@ -20,7 +20,7 @@ export function IssueBoardView({ groups: columns, statusesFor, handleDragEnd, ch
   const navigate = useNavigate();
   const location = useLocation();
   const { issueIdentifier } = useParams();
-  const { issues, loading, setActiveIssue } = useIssues();
+  const { issues, loading, isRefreshing, setActiveIssue } = useIssues();
   const cleanPath = issueIdentifier
     ? location.pathname.replace(
         new RegExp(`/${issueIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
@@ -58,6 +58,7 @@ export function IssueBoardView({ groups: columns, statusesFor, handleDragEnd, ch
   };
 
   return (
+    <div className={isRefreshing ? 'opacity-70 transition-opacity duration-150' : 'transition-opacity duration-150'}>
     <KanbanProvider onDragEnd={handleDragEnd} renderDragOverlay={renderDragOverlay}>
       {columns.map((col) => {
         const columnIssues = col.issues;
@@ -200,6 +201,7 @@ export function IssueBoardView({ groups: columns, statusesFor, handleDragEnd, ch
         );
       })}
     </KanbanProvider>
+    </div>
   );
 }
 

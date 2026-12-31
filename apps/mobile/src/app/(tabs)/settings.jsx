@@ -66,7 +66,7 @@ export default function SettingsScreen() {
     switchWorkspace,
     loadingWorkspaces,
   } = useWorkspace();
-  const { colors, mode: currentThemeMode, isSky, isRetro, fonts } = useTheme();
+  const { colors, mode: currentThemeMode, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
   const push = usePushStatus();
 
   const currentUserId = idOf(user);
@@ -345,7 +345,10 @@ export default function SettingsScreen() {
     }
   }, [colors, push.error, push.status]);
 
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
 
   return (
     <View style={styles.container}>
@@ -893,7 +896,21 @@ export default function SettingsScreen() {
   );
 }
 
-function createStyles(colors, isSky, isRetro, fonts) {
+function createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const useAccentFill = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const cardBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+  const cardRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 12 : isLagoon ? 16 : isSky ? 24 : isInk ? 16 : radii.xl;
+  const cardBorderWidth = isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1;
+  const cardBorderRightWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1;
+  const cardBorderBottomWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isSky ? 0 : 1;
+  const buttonRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isSky || isInk || isLagoon ? 9999 : radii.lg;
+  const buttonBorderWidth = isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderRightWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderBottomWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : isLagoon ? colors.border : 'transparent';
+
   return StyleSheet.create({
     flex: {
       flex: 1,
@@ -931,11 +948,11 @@ function createStyles(colors, isSky, isRetro, fonts) {
       marginRight: -spacing.sm,
     },
     card: {
-      borderRadius: isRetro ? 4 : isSky ? 24 : radii.xl,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: cardRadius,
+      borderWidth: cardBorderWidth,
+      borderRightWidth: cardBorderRightWidth,
+      borderBottomWidth: cardBorderBottomWidth,
+      borderColor: cardBorderColor,
       backgroundColor: colors.surface,
       overflow: 'hidden',
     },
@@ -946,9 +963,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     },
     bannerCard: {
       padding: spacing.md,
-      borderRadius: radii.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 6 : isSketch ? 12 : isLagoon ? 14 : radii.lg,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : 1,
+      borderColor: cardBorderColor,
       backgroundColor: colors.surface,
       gap: spacing.sm,
     },
@@ -1040,9 +1057,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     textInput: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.md,
-      borderRadius: radii.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isInk ? 10 : radii.lg,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : 1,
+      borderColor: cardBorderColor,
       backgroundColor: colors.background,
       color: colors.textPrimary,
       fontSize: 15,
@@ -1055,10 +1072,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
     segmentButton: {
       flexBasis: '31%',
       flexGrow: 1,
-      minHeight: 44,
-      borderRadius: isSky ? 16 : radii.lg,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      minHeight: minTouchTarget,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky ? 16 : radii.lg,
+      borderWidth: isSky ? 0 : isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : 1,
+      borderRightWidth: isSky ? 0 : isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : 1,
+      borderBottomWidth: isSky ? 0 : isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
       paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
@@ -1068,7 +1087,13 @@ function createStyles(colors, isSky, isRetro, fonts) {
     },
     segmentButtonActive: {
       backgroundColor: isSky ? colors.tints?.sky || colors.surfaceActive : colors.surfaceActive,
-      borderColor: isSky ? 'transparent' : colors.accent,
+      borderColor: isSky
+        ? 'transparent'
+        : isRetro || isComic || isSketch
+          ? penColor
+          : isInk
+            ? edgeColor
+            : colors.accent,
     },
     swatchRow: {
       flexDirection: 'row',
@@ -1103,45 +1128,47 @@ function createStyles(colors, isSky, isRetro, fonts) {
     primaryButton: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.lg,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      backgroundColor: isRetro || isSky ? colors.accentFill : colors.accent,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : 0,
-      borderColor: isRetro ? colors.ink : 'transparent',
+      borderRadius: buttonRadius,
+      backgroundColor: useAccentFill ? colors.accentFill : colors.accent,
+      borderWidth: buttonBorderWidth,
+      borderRightWidth: buttonBorderRightWidth,
+      borderBottomWidth: buttonBorderBottomWidth,
+      borderColor: buttonBorderColor,
       alignItems: 'center',
       justifyContent: 'center',
     },
     primaryButtonText: {
       fontSize: 14,
-      fontWeight: isRetro ? '400' : isSky ? '600' : '500',
+      fontWeight: isRetro ? '400' : useAccentFill ? '600' : '500',
       fontFamily: isRetro ? fonts.heading : fonts.semibold,
       color: colors.onAccent,
     },
     primaryButtonSmall: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.lg,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      backgroundColor: isRetro || isSky ? colors.accentFill : colors.accent,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : 0,
-      borderColor: isRetro ? colors.ink : 'transparent',
+      borderRadius: buttonRadius,
+      backgroundColor: useAccentFill ? colors.accentFill : colors.accent,
+      borderWidth: buttonBorderWidth,
+      borderRightWidth: buttonBorderRightWidth,
+      borderBottomWidth: buttonBorderBottomWidth,
+      borderColor: buttonBorderColor,
       alignItems: 'center',
       justifyContent: 'center',
     },
     primaryButtonSmallText: {
       fontSize: 14,
-      fontWeight: isRetro ? '400' : isSky ? '600' : '500',
+      fontWeight: isRetro ? '400' : useAccentFill ? '600' : '500',
       fontFamily: isRetro ? fonts.heading : fonts.semibold,
       color: colors.onAccent,
     },
     secondaryButton: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.lg,
-      borderRadius: isSky ? 9999 : radii.lg,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: buttonRadius,
+      borderWidth: isSky ? 0 : isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : 1,
+      borderRightWidth: isSky ? 0 : isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : 1,
+      borderBottomWidth: isSky ? 0 : isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
       flexDirection: 'row',
       alignItems: 'center',

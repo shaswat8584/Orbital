@@ -410,9 +410,13 @@ function MainApp() {
     );
   }
 
+  const teamMatch = matchPath('/:workspaceSlug/team/:teamKey/*', location.pathname);
+  const myIssuesMatch = matchPath('/:workspaceSlug/my-issues/*', location.pathname);
+  const routeScope = teamMatch ? 'team' : myIssuesMatch ? 'my-issues' : 'all';
+
   return (
     <TeamProvider key={currentWorkspace?.id}>
-      <IssueProvider routeTeamKey={matchPath('/:workspaceSlug/team/:teamKey/*', location.pathname)?.params.teamKey}>
+      <IssueProvider routeTeamKey={teamMatch?.params.teamKey} routeScope={routeScope}>
         <WorkspaceApp
           pendingInvites={pendingInvites}
           respondToInvite={respondToInvite}

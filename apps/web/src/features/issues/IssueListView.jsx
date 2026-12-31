@@ -46,7 +46,7 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { issueIdentifier } = useParams();
-  const { issues, loading, setActiveIssue, setCreateModalOpen } = useIssues();
+  const { issues, loading, isRefreshing, setActiveIssue, setCreateModalOpen } = useIssues();
   const [collapsedGroups, setCollapsedGroups] = useState({});
 
   const cleanPath = issueIdentifier
@@ -99,6 +99,7 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
   }
 
   return (
+    <div className={isRefreshing ? 'opacity-70 transition-opacity duration-150' : 'transition-opacity duration-150'}>
     <ListProvider onDragEnd={handleDragEnd}>
       {groupedIssues.map((group) => {
         const isCollapsed = Boolean(collapsedGroups[group.name]);
@@ -249,6 +250,7 @@ export function IssueListView({ groups, handleDragEnd, onCreate }) {
         );
       })}
     </ListProvider>
+    </div>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Columns3, List, LogOut, Plus, Search, X } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useWorkspace } from '../../context/WorkspaceContext.jsx';
@@ -27,6 +28,7 @@ import {
   PRIORITY_OPTIONS,
   statusesForTeam,
 } from '../../lib/issues.js';
+import { ISSUES_STALE_TIME, queryKeys } from '../../lib/queryClient.js';
 import { minTouchTarget, numericText, radii, spacing, useTheme } from '../../lib/theme.js';
 
 const PAGE_LIMIT = 25;
@@ -72,8 +74,11 @@ function dedupeIssues(existing, incoming) {
 }
 
 export default function IssuesListScreen() {
-  const { colors, isSky, isRetro, fonts } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
   const router = useRouter();
   const { user, apiClient, signOut } = useAuth();
   const {
@@ -94,22 +99,10 @@ export default function IssuesListScreen() {
   const [teamFilter, setTeamFilter] = useState(null);
   const [statusFilter, setStatusFilter] = useState(null);
   const [priorityFilter, setPriorityFilter] = useState(null);
-
-  const [issues, setIssues] = useState([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState(null);
-  const [loadMoreError, setLoadMoreError] = useState(null);
-
+  const [actionError, setActionError] = useState(null);
   const [activePicker, setActivePicker] = useState(null); // 'workspace' | 'team' | 'status' | 'priority' | null
 
-  const generationRef = useRef(0);
-  const appendingRef = useRef(false);
-  const abortRef = useRef(null);
+  const queryClient = useQueryClient();
   const hasMountedFocusRef = useRef(false);
 
   // Debounce search input by 300ms before querying the API.
@@ -125,12 +118,7 @@ export default function IssuesListScreen() {
   useEffect(() => {
     setTeamFilter(null);
     setStatusFilter(null);
-    setIssues([]);
-    setPage(1);
-    setTotalPages(1);
-    setTotalCount(0);
-    setError(null);
-    setLoadMoreError(null);
+    setActionError(null);
   }, [workspaceId]);
 
   const teamMap = useMemo(() => {
@@ -185,36 +173,34 @@ export default function IssuesListScreen() {
     [workspaces]
   );
 
-  const fetchPage = useCallback(
-    async (targetPage, { mode = 'load' } = {}) => {
-      if (!workspaceId) return;
+  const queryKey = useMemo(
+    () =>
+      queryKeys.issues(workspaceId, {
+        scope,
+        teamId: teamFilter,
+        status: statusFilter,
+        priority: priorityFilter,
+        q: debouncedQuery,
+      }),
+    [debouncedQuery, priorityFilter, scope, statusFilter, teamFilter, workspaceId]
+  );
 
-      if (mode === 'append') {
-        if (appendingRef.current) return;
-        appendingRef.current = true;
-        setLoadingMore(true);
-        setLoadMoreError(null);
-      } else {
-        generationRef.current += 1;
-        appendingRef.current = false;
-        setLoadingMore(false);
-        if (abortRef.current) {
-          abortRef.current.abort();
-        }
-        const controller = new AbortController();
-        abortRef.current = controller;
-
-        if (mode === 'refresh') {
-          setRefreshing(true);
-        } else {
-          setLoading(true);
-        }
-        setError(null);
-        setLoadMoreError(null);
-      }
-
-      const gen = generationRef.current;
-      const signal = abortRef.current?.signal;
+  const {
+    data,
+    error: queryError,
+    isLoading,
+    isRefetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey,
+    enabled: Boolean(workspaceId) && (scope !== 'my' || Boolean(user?.id)),
+    initialPageParam: 1,
+    staleTime: ISSUES_STALE_TIME,
+    queryFn: async ({ pageParam = 1, signal }) => {
       const assigneeId = scope === 'my' ? user?.id : null;
       const qs = buildIssuesQuery({
         teamId: teamFilter,
@@ -222,75 +208,59 @@ export default function IssuesListScreen() {
         priority: priorityFilter,
         assigneeId,
         q: debouncedQuery,
-        page: targetPage,
+        page: pageParam,
       });
-
-      try {
-        const envelope = await apiClient.requestEnvelope(
-          `/workspaces/${encodeURIComponent(workspaceId)}/issues?${qs}`,
-          { signal }
-        );
-
-        if (gen !== generationRef.current) return;
-
-        const rows = Array.isArray(envelope?.data) ? envelope.data : [];
-        const pagination = envelope?.pagination ?? {};
-        const nextPage = Number(pagination.page) || targetPage;
-        const nextTotalPages = Number(pagination.totalPages) || 1;
-        const nextTotal = Number(pagination.total);
-
-        setPage(nextPage);
-        setTotalPages(Math.max(1, nextTotalPages));
-        if (Number.isFinite(nextTotal)) {
-          setTotalCount(nextTotal);
-        }
-
-        if (mode === 'append') {
-          setIssues((prev) => dedupeIssues(prev, rows));
-        } else {
-          setIssues(dedupeIssues([], rows));
-        }
-      } catch (err) {
-        if (err?.code === 'ABORTED' || gen !== generationRef.current) return;
-        const message = err?.message || 'Unable to load issues. Check your connection and retry.';
-        if (mode === 'append') {
-          setLoadMoreError(message);
-        } else {
-          setError(message);
-        }
-      } finally {
-        if (gen === generationRef.current) {
-          if (mode === 'append') {
-            appendingRef.current = false;
-            setLoadingMore(false);
-          } else {
-            setLoading(false);
-            setRefreshing(false);
-          }
-        }
-      }
+      const envelope = await apiClient.requestEnvelope(
+        `/workspaces/${encodeURIComponent(workspaceId)}/issues?${qs}`,
+        { signal }
+      );
+      return {
+        data: Array.isArray(envelope?.data) ? envelope.data : [],
+        pagination: envelope?.pagination ?? {},
+      };
     },
-    [apiClient, debouncedQuery, priorityFilter, scope, statusFilter, teamFilter, user?.id, workspaceId]
-  );
+    getNextPageParam: (lastPage, allPages) => {
+      const pagination = lastPage?.pagination ?? {};
+      const currentPage = Number(pagination.page) || allPages.length;
+      const totalPages = Number(pagination.totalPages) || 1;
+      return currentPage < totalPages ? currentPage + 1 : undefined;
+    },
+  });
 
-  const fetchPageRef = useRef(fetchPage);
+  const issues = useMemo(() => {
+    const pages = data?.pages ?? [];
+    let merged = [];
+    for (const p of pages) {
+      merged = dedupeIssues(merged, Array.isArray(p?.data) ? p.data : []);
+    }
+    return merged;
+  }, [data]);
+
+  const totalCount = useMemo(() => {
+    const reported = Number(data?.pages?.[0]?.pagination?.total);
+    return Number.isFinite(reported) ? reported : 0;
+  }, [data]);
+
+  const loading = isLoading;
+  const refreshing = isRefetching && !isFetchingNextPage;
+  const loadingMore = isFetchingNextPage;
+  const loadMoreError = isFetchNextPageError
+    ? queryError?.message || 'Unable to load issues. Check your connection and retry.'
+    : null;
+  const error =
+    actionError ||
+    (queryError && !isFetchNextPageError
+      ? queryError.message || 'Unable to load issues. Check your connection and retry.'
+      : null);
+
+  const queryKeyRef = useRef(queryKey);
   const workspaceIdRef = useRef(workspaceId);
   useEffect(() => {
-    fetchPageRef.current = fetchPage;
+    queryKeyRef.current = queryKey;
     workspaceIdRef.current = workspaceId;
-  }, [fetchPage, workspaceId]);
+  }, [queryKey, workspaceId]);
 
-  useEffect(() => {
-    if (!workspaceId) return;
-    fetchPage(1, { mode: 'load' });
-    return () => {
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
-    };
-  }, [fetchPage, workspaceId]);
-
-  // Empty deps so query/filter changes do not trigger a duplicate refresh alongside the useEffect above.
+  // Empty deps so filter changes do not trigger a duplicate refetch on mount.
   useFocusEffect(
     useCallback(() => {
       if (!hasMountedFocusRef.current) {
@@ -298,9 +268,13 @@ export default function IssuesListScreen() {
         return;
       }
       if (workspaceIdRef.current) {
-        fetchPageRef.current(1, { mode: 'refresh' });
+        queryClient.refetchQueries({
+          queryKey: queryKeyRef.current,
+          type: 'active',
+          stale: true,
+        });
       }
-    }, [])
+    }, [queryClient])
   );
 
   const handleRefresh = useCallback(() => {
@@ -308,8 +282,9 @@ export default function IssuesListScreen() {
       retry?.(fetchError?.workspaces ? 'workspaces' : undefined);
       return;
     }
-    fetchPage(1, { mode: 'refresh' });
-  }, [fetchError?.workspaces, fetchPage, retry, workspaceId]);
+    setActionError(null);
+    refetch();
+  }, [fetchError?.workspaces, refetch, retry, workspaceId]);
 
   const handleLoadMore = useCallback(() => {
     if (
@@ -317,14 +292,21 @@ export default function IssuesListScreen() {
       loading ||
       refreshing ||
       loadingMore ||
-      appendingRef.current ||
-      page >= totalPages ||
+      !hasNextPage ||
       loadMoreError
     ) {
       return;
     }
-    fetchPage(page + 1, { mode: 'append' });
-  }, [fetchPage, loadMoreError, loading, loadingMore, page, refreshing, totalPages, workspaceId]);
+    fetchNextPage();
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    loadMoreError,
+    loading,
+    loadingMore,
+    refreshing,
+    workspaceId,
+  ]);
 
   const handleOpenIssue = useCallback(
     (issue) => {
@@ -348,12 +330,23 @@ export default function IssuesListScreen() {
       if (!workspaceId || !issueId || !nextStatusName) return;
 
       const previousStatus = issue?.status;
-      setIssues((prev) =>
-        prev.map((item) =>
-          idOf(item) === issueId ? { ...item, status: nextStatusName } : item
-        )
-      );
-      setError(null);
+      const updateCachedStatus = (updater) => {
+        queryClient.setQueryData(queryKey, (old) => {
+          if (!old?.pages) return old;
+          return {
+            ...old,
+            pages: old.pages.map((p) => ({
+              ...p,
+              data: Array.isArray(p?.data)
+                ? p.data.map((item) => (idOf(item) === issueId ? updater(item) : item))
+                : p?.data,
+            })),
+          };
+        });
+      };
+
+      updateCachedStatus((item) => ({ ...item, status: nextStatusName }));
+      setActionError(null);
 
       try {
         const res = await apiClient.patch(
@@ -362,22 +355,17 @@ export default function IssuesListScreen() {
         );
         const updated = res?.issue ?? res;
         if (updated && typeof updated === 'object') {
-          setIssues((prev) =>
-            prev.map((item) =>
-              idOf(item) === issueId ? { ...item, ...updated } : item
-            )
-          );
+          updateCachedStatus((item) => ({ ...item, ...updated }));
         }
+        await queryClient.invalidateQueries({ queryKey: queryKeys.issuesRoot(workspaceId) });
       } catch (err) {
-        setIssues((prev) =>
-          prev.map((item) =>
-            idOf(item) === issueId ? { ...item, status: previousStatus } : item
-          )
+        updateCachedStatus((item) => ({ ...item, status: previousStatus }));
+        setActionError(
+          err?.message || 'Unable to update issue status. Check your connection and retry.'
         );
-        setError(err?.message || 'Unable to update issue status. Check your connection and retry.');
       }
     },
-    [apiClient, workspaceId]
+    [apiClient, queryClient, queryKey, workspaceId]
   );
 
   const activeFiltersCount = [teamFilter, statusFilter, priorityFilter].filter(Boolean).length;
@@ -421,7 +409,7 @@ export default function IssuesListScreen() {
           title="Unable to load issues"
           message={error}
           actionLabel="Retry"
-          onAction={() => fetchPage(1, { mode: 'load' })}
+          onAction={handleRefresh}
         />
       );
     }
@@ -710,10 +698,7 @@ export default function IssuesListScreen() {
                 <Text style={styles.footerErrorText}>{loadMoreError}</Text>
                 <TouchableOpacity
                   accessibilityRole="button"
-                  onPress={() => {
-                    setLoadMoreError(null);
-                    fetchPage(page + 1, { mode: 'append' });
-                  }}
+                  onPress={() => fetchNextPage()}
                   style={styles.footerRetryButton}
                 >
                   <Text style={styles.footerRetryText}>Load more</Text>
@@ -806,7 +791,17 @@ export default function IssuesListScreen() {
   );
 }
 
-function createStyles(colors, isSky, isRetro, fonts) {
+function createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const isCardList = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const useAccentFill = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const borderAccent = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+  const controlRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky ? 9999 : radii.lg;
+  const controlBorderW = isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1;
+  const controlBorderRW = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1;
+  const controlBorderBW = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1;
+
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -835,8 +830,8 @@ function createStyles(colors, isSky, isRetro, fonts) {
         : isSky
           ? colors.background
           : colors.surface,
-      borderBottomWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderBottomColor: isRetro ? colors.ink : colors.border,
+      borderBottomWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomColor: borderAccent,
       gap: spacing.sm,
     },
     topBarTitle: {
@@ -857,14 +852,14 @@ function createStyles(colors, isSky, isRetro, fonts) {
       minHeight: minTouchTarget,
       maxWidth: '72%',
       paddingHorizontal: isSky ? spacing.md : spacing.sm,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.md,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky || isInk ? 9999 : radii.md,
       backgroundColor: isRetro
         ? colors.surfaceActive
         : isSky
           ? colors.tints?.sky || colors.surface
           : colors.surfaceHover,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: borderAccent,
     },
     monogram: {
       width: 24,
@@ -915,9 +910,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingTop: spacing.md,
       paddingBottom: spacing.sm,
       gap: spacing.sm,
-      borderBottomWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderBottomColor: isRetro ? colors.ink : colors.border,
-      backgroundColor: isRetro ? 'transparent' : colors.background,
+      borderBottomWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomColor: borderAccent,
+      backgroundColor: isCardList && !isSky ? 'transparent' : colors.background,
     },
     scopeAndViewRow: {
       flexDirection: 'row',
@@ -928,12 +923,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       flex: 1,
       flexDirection: 'row',
       padding: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
+      borderRadius: controlRadius,
       backgroundColor: colors.surface,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: controlBorderW,
+      borderRightWidth: controlBorderRW,
+      borderBottomWidth: controlBorderBW,
+      borderColor: borderAccent,
       gap: spacing.xs,
     },
     segmentButton: {
@@ -941,17 +936,17 @@ function createStyles(colors, isSky, isRetro, fonts) {
       minHeight: 36,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: isRetro ? 2 : isSky ? 9999 : radii.sm,
+      borderRadius: isRetro ? 2 : isComic ? 4 : isSketch ? 8 : isLagoon ? 10 : isSky ? 9999 : radii.sm,
     },
     viewToggle: {
       flexDirection: 'row',
       padding: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
+      borderRadius: controlRadius,
       backgroundColor: colors.surface,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: controlBorderW,
+      borderRightWidth: controlBorderRW,
+      borderBottomWidth: controlBorderBW,
+      borderColor: borderAccent,
       gap: spacing.xs,
     },
     viewToggleButton: {
@@ -959,10 +954,10 @@ function createStyles(colors, isSky, isRetro, fonts) {
       height: minTouchTarget - 8,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: isRetro ? 2 : isSky ? 9999 : radii.sm,
+      borderRadius: isRetro ? 2 : isComic ? 4 : isSketch ? 8 : isLagoon ? 10 : isSky ? 9999 : radii.sm,
     },
     segmentButtonActive: {
-      backgroundColor: isRetro
+      backgroundColor: isRetro || isComic || isSketch
         ? colors.accentFill
         : isSky
           ? colors.tints?.inner || colors.surfaceActive
@@ -975,7 +970,7 @@ function createStyles(colors, isSky, isRetro, fonts) {
       fontFamily: isRetro ? fonts.heading : fonts.semibold,
     },
     segmentTextActive: {
-      color: colors.textPrimary,
+      color: isRetro || isComic || isSketch ? colors.onAccent : colors.textPrimary,
     },
     searchBox: {
       flexDirection: 'row',
@@ -984,11 +979,11 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingHorizontal: spacing.md,
       gap: spacing.sm,
       backgroundColor: colors.surface,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
-      borderRadius: isRetro ? 4 : isSky ? 18 : radii.md,
+      borderWidth: controlBorderW,
+      borderRightWidth: controlBorderRW,
+      borderBottomWidth: controlBorderBW,
+      borderColor: borderAccent,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky ? 18 : radii.md,
     },
     searchInput: {
       flex: 1,
@@ -1014,20 +1009,20 @@ function createStyles(colors, isSky, isRetro, fonts) {
       gap: spacing.xs,
       minHeight: 36,
       paddingHorizontal: spacing.md,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.md,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky || isInk ? 9999 : radii.md,
       backgroundColor: colors.surface,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 3 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 3 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: borderAccent,
     },
     chipActive: {
-      backgroundColor: isRetro
+      backgroundColor: isRetro || isComic || isSketch
         ? colors.accentFill
         : isSky
           ? colors.tints?.lavender || colors.surfaceActive
           : colors.surfaceActive,
-      borderColor: isRetro ? colors.ink : isSky ? 'transparent' : colors.textMuted,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : isSky ? 'transparent' : colors.textMuted,
     },
     chipText: {
       color: colors.textSecondary,
@@ -1035,7 +1030,7 @@ function createStyles(colors, isSky, isRetro, fonts) {
       fontWeight: isSky ? '600' : '500',
     },
     chipTextActive: {
-      color: colors.textPrimary,
+      color: isRetro || isComic || isSketch ? colors.onAccent : colors.textPrimary,
     },
     clearChip: {
       flexDirection: 'row',
@@ -1078,9 +1073,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
       backgroundColor: colors.border,
     },
     listContent: {
-      paddingHorizontal: isRetro || isSky ? spacing.lg : 0,
-      paddingTop: isRetro || isSky ? spacing.sm : 0,
-      gap: isRetro || isSky ? spacing.sm : 0,
+      paddingHorizontal: isCardList ? spacing.lg : 0,
+      paddingTop: isCardList ? spacing.sm : 0,
+      gap: isCardList ? spacing.sm : 0,
       paddingBottom: 96,
     },
     emptyListContent: {
@@ -1124,12 +1119,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       bottom: spacing.lg,
       width: 56,
       height: 56,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.xl,
-      backgroundColor: isRetro || isSky ? colors.accentFill : colors.accent,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 5 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 5 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.accentHover,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 12 : isLagoon ? 16 : isSky || isInk ? 9999 : radii.xl,
+      backgroundColor: useAccentFill ? colors.accentFill : colors.accent,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 5 : isSketch ? 3 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 5 : isSketch ? 3 : isInk ? 3 : isSky ? 0 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : isLagoon ? colors.border : colors.accentHover,
       alignItems: 'center',
       justifyContent: 'center',
     },

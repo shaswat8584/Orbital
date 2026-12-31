@@ -63,8 +63,11 @@ function getGithubSummary(links) {
 }
 
 export function IssueRow({ issue, team, onPress }) {
-  const { colors, isSky, isRetro, fonts } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
   const status = resolveStatus(issue, team);
   const issueKey = getIssueKey(issue, team);
   const title = issue?.title || 'Untitled issue';
@@ -136,19 +139,25 @@ export function IssueRow({ issue, team, onPress }) {
   );
 }
 
-const createStyles = (colors, isSky, isRetro, fonts) =>
-  StyleSheet.create({
+const createStyles = (colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) => {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const isCardRow = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const rowRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isInk ? 12 : isSky ? 20 : 0;
+  const rowBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+
+  return StyleSheet.create({
     row: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.lg,
       paddingVertical: isSky ? spacing.lg : spacing.md,
       gap: spacing.sm,
-      backgroundColor: isRetro || isSky ? colors.surface : colors.background,
-      borderRadius: isRetro ? 4 : isSky ? 20 : 0,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      backgroundColor: isCardRow ? colors.surface : colors.background,
+      borderRadius: rowRadius,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isLagoon ? 1 : isSky ? 0 : 1,
+      borderColor: rowBorderColor,
     },
     rowPressed: {
       backgroundColor: colors.surfaceHover,
@@ -161,9 +170,9 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
     keycap: {
       paddingHorizontal: spacing.sm,
       paddingVertical: 2,
-      borderRadius: isRetro ? 2 : isSky ? 9999 : radii.sm,
-      borderWidth: isSky ? 0 : isRetro ? 1.5 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: isRetro ? 2 : isComic ? 4 : isSketch ? 8 : isLagoon ? 8 : isInk ? 6 : isSky ? 9999 : radii.sm,
+      borderWidth: isSky ? 0 : isRetro || isComic || isSketch || isInk ? 1.5 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isRetro
         ? colors.surfaceActive
         : isSky
@@ -242,5 +251,6 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
       color: colors.textMuted,
     },
   });
+};
 
 export default IssueRow;

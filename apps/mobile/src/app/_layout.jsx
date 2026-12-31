@@ -15,10 +15,17 @@ import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/
 import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
 import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ThemedSplash } from '../components/ThemedSplash.jsx';
 import { AuthProvider, useAuth } from '../context/AuthContext.jsx';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext.jsx';
 import { useNotificationTapListener, usePushLogoutCleanup } from '../lib/pushNotifications.js';
+import {
+  QUERY_CACHE_GC_TIME,
+  asyncStoragePersister,
+  queryClient,
+  useAppStateFocusManager,
+} from '../lib/queryClient.js';
 import {
   ThemeProvider,
   minTouchTarget,
@@ -29,6 +36,10 @@ import {
 } from '../lib/theme.js';
 
 const LAST_THEME_KEY = 'orbital.lastTheme';
+const PERSIST_OPTIONS = {
+  persister: asyncStoragePersister,
+  maxAge: QUERY_CACHE_GC_TIME,
+};
 
 function AuthStack() {
   const { colors } = useTheme();
@@ -316,6 +327,8 @@ function ThemedRoot({ fontsReady }) {
 }
 
 export default function RootLayout() {
+  useAppStateFocusManager();
+
   const [fontsLoaded, fontError] = useFonts({
     PixelifySans_400Regular,
     PixelifySans_500Medium,
@@ -333,9 +346,11 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <ThemedRoot fontsReady={fontsReady} />
-      </AuthProvider>
+      <PersistQueryClientProvider client={queryClient} persistOptions={PERSIST_OPTIONS}>
+        <AuthProvider>
+          <ThemedRoot fontsReady={fontsReady} />
+        </AuthProvider>
+      </PersistQueryClientProvider>
     </SafeAreaProvider>
   );
 }

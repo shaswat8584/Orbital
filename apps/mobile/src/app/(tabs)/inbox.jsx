@@ -69,7 +69,7 @@ export default function InboxScreen() {
   const { apiClient } = useAuth();
   const { workspaceId, workspacesLoaded, loadingWorkspaces, fetchError, retry } = useWorkspace();
   const { unreadCount, setUnreadCount } = useInboxBadge();
-  const { colors, isSky, isRetro, fonts } = useTheme();
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
 
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
   const [items, setItems] = useState([]);
@@ -311,7 +311,10 @@ export default function InboxScreen() {
     [apiClient, router, workspaceId]
   );
 
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
 
   const renderItem = ({ item }) => {
     const id = notificationIdOf(item);
@@ -565,7 +568,13 @@ export default function InboxScreen() {
   );
 }
 
-function createStyles(colors, isSky, isRetro, fonts) {
+function createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const isCardList = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const borderAccent = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+  const controlRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky || isInk ? 9999 : radii.lg;
+
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -593,34 +602,34 @@ function createStyles(colors, isSky, isRetro, fonts) {
       justifyContent: 'space-between',
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.sm,
-      backgroundColor: isRetro ? 'transparent' : isSky ? colors.background : colors.surface,
-      borderBottomWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderBottomColor: isRetro ? colors.ink : colors.border,
+      backgroundColor: isCardList && !isSky ? 'transparent' : isSky ? colors.background : colors.surface,
+      borderBottomWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomColor: borderAccent,
       gap: spacing.sm,
     },
     segmentRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: isRetro || isSky ? colors.surface : colors.background,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
-      padding: isRetro || isSky ? spacing.xs : 2,
-      gap: isRetro || isSky ? spacing.xs : 2,
+      backgroundColor: isCardList ? colors.surface : colors.background,
+      borderRadius: controlRadius,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: borderAccent,
+      padding: isCardList ? spacing.xs : 2,
+      gap: isCardList ? spacing.xs : 2,
     },
     segmentButton: {
       minHeight: 36,
       paddingHorizontal: spacing.md,
-      borderRadius: isRetro ? 2 : isSky ? 9999 : radii.md,
+      borderRadius: isRetro ? 2 : isComic ? 4 : isSketch ? 8 : isLagoon ? 10 : isSky || isInk ? 9999 : radii.md,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs,
     },
     segmentButtonActive: {
-      backgroundColor: isRetro
+      backgroundColor: isRetro || isComic || isSketch
         ? colors.accentFill
         : isSky
           ? colors.tints?.inner || colors.surfaceActive
@@ -633,22 +642,22 @@ function createStyles(colors, isSky, isRetro, fonts) {
       color: colors.textSecondary,
     },
     segmentTextActive: {
-      color: colors.textPrimary,
+      color: isRetro || isComic || isSketch ? colors.onAccent : colors.textPrimary,
     },
     segmentCount: {
       fontSize: 11,
       fontWeight: '600',
-      color: colors.textSecondary,
+      color: isRetro || isComic || isSketch ? colors.onAccent : colors.textSecondary,
     },
     markAllButton: {
       minHeight: minTouchTarget,
       paddingHorizontal: spacing.md,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
-      backgroundColor: isRetro || isSky ? colors.surface : colors.background,
+      borderRadius: controlRadius,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: borderAccent,
+      backgroundColor: isCardList ? colors.surface : colors.background,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
@@ -691,9 +700,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
       color: colors.accent,
     },
     listContent: {
-      paddingHorizontal: isRetro || isSky ? spacing.lg : 0,
-      paddingTop: isRetro || isSky ? spacing.sm : 0,
-      gap: isRetro || isSky ? spacing.sm : 0,
+      paddingHorizontal: isCardList ? spacing.lg : 0,
+      paddingTop: isCardList ? spacing.sm : 0,
+      gap: isCardList ? spacing.sm : 0,
       paddingBottom: spacing.xl,
     },
     emptyListContent: {
@@ -706,12 +715,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingHorizontal: spacing.lg,
       paddingVertical: isSky ? spacing.lg : spacing.md,
       gap: spacing.xs,
-      backgroundColor: isRetro || isSky ? colors.surface : colors.background,
-      borderRadius: isRetro ? 4 : isSky ? 20 : 0,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      backgroundColor: isCardList ? colors.surface : colors.background,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isInk ? 12 : isSky ? 20 : 0,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isLagoon ? 1 : isSky ? 0 : 1,
+      borderColor: borderAccent,
     },
     rowUnread: {
       backgroundColor: isRetro
@@ -752,9 +761,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     typeBadge: {
       paddingHorizontal: spacing.sm,
       paddingVertical: 2,
-      borderRadius: isSky ? 9999 : radii.sm,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 4 : isSketch ? 8 : isSky ? 9999 : radii.sm,
+      borderWidth: isSky ? 0 : isComic || isSketch || isInk ? 1.5 : 1,
+      borderColor: isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
     },
     typeBadgeText: {
@@ -766,9 +775,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     keycap: {
       paddingHorizontal: spacing.sm,
       paddingVertical: 2,
-      borderRadius: isSky ? 9999 : radii.sm,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 4 : isSketch ? 8 : isSky ? 9999 : radii.sm,
+      borderWidth: isSky ? 0 : isComic || isSketch || isInk ? 1.5 : 1,
+      borderColor: isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.surfaceHover : colors.surfaceHover,
     },
     keycapText: {

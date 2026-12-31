@@ -41,7 +41,7 @@ export default function SearchScreen() {
   const router = useRouter();
   const { apiClient } = useAuth();
   const { workspaceId, workspacesLoaded, loadingWorkspaces, fetchError, retry } = useWorkspace();
-  const { colors, isSky, isRetro, fonts } = useTheme();
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
 
   const [input, setInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -192,7 +192,10 @@ export default function SearchScreen() {
     return next;
   }, [issues, projects]);
 
-  const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
+  const styles = useMemo(
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
+  );
 
   const renderSectionHeader = ({ section }) => (
     <View style={styles.sectionHeader}>
@@ -374,7 +377,12 @@ export default function SearchScreen() {
   );
 }
 
-function createStyles(colors, isSky, isRetro, fonts) {
+function createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const isCardList = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const borderAccent = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -400,8 +408,8 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
       backgroundColor: isRetro ? 'transparent' : isSky ? colors.background : colors.surface,
-      borderBottomWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderBottomColor: isRetro ? colors.ink : colors.border,
+      borderBottomWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomColor: borderAccent,
     },
     searchBox: {
       flexDirection: 'row',
@@ -409,10 +417,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       minHeight: minTouchTarget,
       paddingLeft: spacing.md,
       paddingRight: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
-      backgroundColor: isRetro || isSky ? colors.surface : colors.background,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isInk ? 9999 : isSky ? 9999 : radii.lg,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: borderAccent,
+      backgroundColor: isCardList ? colors.surface : colors.background,
       gap: spacing.sm,
     },
     searchInput: {
@@ -429,18 +439,18 @@ function createStyles(colors, isSky, isRetro, fonts) {
       justifyContent: 'center',
     },
     listContent: {
-      paddingHorizontal: isSky ? spacing.lg : 0,
-      gap: isSky ? spacing.sm : 0,
+      paddingHorizontal: isCardList ? spacing.lg : 0,
+      gap: isCardList ? spacing.sm : 0,
       paddingBottom: spacing.xl,
     },
     sectionHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: isSky ? spacing.xs : spacing.lg,
+      paddingHorizontal: isCardList ? spacing.xs : spacing.lg,
       paddingVertical: spacing.sm,
-      backgroundColor: isSky ? colors.background : colors.surface,
-      borderBottomWidth: isSky ? 0 : 1,
+      backgroundColor: isCardList ? 'transparent' : colors.surface,
+      borderBottomWidth: isCardList ? 0 : 1,
       borderBottomColor: colors.border,
     },
     sectionTitle: {
@@ -460,16 +470,16 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
       gap: spacing.md,
-      backgroundColor: isRetro
-        ? colors.surface
-        : isSky
-          ? colors.tints?.mint || colors.surface
+      backgroundColor: isSky
+        ? colors.tints?.mint || colors.surface
+        : isCardList
+          ? colors.surface
           : colors.background,
-      borderRadius: isRetro ? 4 : isSky ? 20 : 0,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isInk ? 12 : isSky ? 20 : 0,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isLagoon ? 1 : isSky ? 0 : 1,
+      borderColor: borderAccent,
     },
     projectRowPressed: {
       backgroundColor: colors.surfaceHover,
@@ -477,9 +487,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     projectKeycap: {
       width: 28,
       height: 28,
-      borderRadius: isSky ? 9999 : radii.md,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: isComic ? 4 : isSketch ? 8 : isLagoon ? 8 : isInk ? 6 : isSky ? 9999 : radii.md,
+      borderWidth: isSky ? 0 : isComic || isSketch || isInk ? 1.5 : 1,
+      borderColor: isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.surface : colors.surface,
       alignItems: 'center',
       justifyContent: 'center',

@@ -56,7 +56,7 @@ function notchPath(w, h, x, r, corner, pad = 0) {
 }
 
 export function NotchTabBar({ state, descriptors, navigation }) {
-  const { colors, isSky, isRetro, fonts } = useTheme();
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [barWidth, setBarWidth] = useState(0);
@@ -109,13 +109,21 @@ export function NotchTabBar({ state, descriptors, navigation }) {
     }).start();
   }, [posAnim, reduceMotion, state.index]);
 
-  const barColor = isRetro ? colors.navBg : colors.surface;
-  const circleColor = isRetro || isSky ? colors.accentFill : colors.accent;
+  const useFillAccent = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const barColor = isRetro || isSketch ? colors.navBg : colors.surface;
+  const circleColor = useFillAccent ? colors.accentFill : colors.accent;
   const onCircle = colors.onAccent;
-  const idleColor = isRetro ? colors.textSecondary : colors.textMuted;
-  const outlineColor = isRetro ? colors.ink : isSky ? null : colors.border;
-  const outlineWidth = isRetro ? 2 : 1;
-  const corner = isRetro ? 14 : CORNER;
+  const idleColor = isRetro
+    ? colors.textSecondary
+    : isSketch
+      ? colors.textPrimary
+      : isComic
+        ? colors.textSecondary
+        : colors.textMuted;
+  const outlineColor =
+    isRetro || isComic || isSketch ? colors.ink : isSky ? null : colors.border;
+  const outlineWidth = isRetro || isComic ? 2 : isSketch ? 1.5 : 1;
+  const corner = isRetro ? 14 : isComic ? 10 : isSketch ? 18 : CORNER;
 
   const svgPad = outlineColor ? outlineWidth : 0;
   const count = state.routes.length;
@@ -207,8 +215,8 @@ export function NotchTabBar({ state, descriptors, navigation }) {
                           style={[
                             styles.badge,
                             {
-                              backgroundColor: isRetro || isSky ? colors.accentFill : colors.accent,
-                              borderColor: isRetro ? colors.ink : barColor,
+                              backgroundColor: useFillAccent ? colors.accentFill : colors.accent,
+                              borderColor: isRetro || isComic || isSketch ? colors.ink : barColor,
                             },
                           ]}
                         >

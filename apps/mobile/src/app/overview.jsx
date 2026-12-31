@@ -34,10 +34,10 @@ export default function OverviewScreen({ inTab = false }) {
   const router = useRouter();
   const { user } = useAuth();
   const { workspace } = useWorkspace();
-  const { colors, isSky, isRetro, fonts } = useTheme();
+  const { colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts } = useTheme();
   const styles = useMemo(
-    () => createStyles(colors, isSky, isRetro, fonts),
-    [colors, isSky, isRetro, fonts]
+    () => createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts),
+    [colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts]
   );
 
   const wsName = workspace?.name || 'Workspace';
@@ -54,7 +54,7 @@ export default function OverviewScreen({ inTab = false }) {
       title: 'Issue tracking',
       description: 'Fast issue creation, customizable statuses, and structured workflows.',
       footer: 'Core workflow',
-      route: '/(tabs)',
+      route: '/(tabs)/index',
     },
     {
       key: 'projects',
@@ -267,7 +267,21 @@ export default function OverviewScreen({ inTab = false }) {
   );
 }
 
-function createStyles(colors, isSky, isRetro, fonts) {
+function createStyles(colors, isSky, isInk, isSketch, isLagoon, isComic, isRetro, fonts) {
+  const penColor = colors.ink || colors.border;
+  const edgeColor = colors.edge || colors.border;
+  const cardBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border;
+  const cardRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 12 : isLagoon ? 16 : isSky ? 24 : isInk ? 16 : radii.xl;
+  const cardBorderWidth = isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1;
+  const cardBorderRightWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1;
+  const cardBorderBottomWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 3 : isSky ? 0 : 1;
+  const buttonRadius = isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isSky || isInk || isLagoon ? 9999 : radii.lg;
+  const useAccentFill = isRetro || isSky || isInk || isSketch || isLagoon || isComic;
+  const buttonBorderWidth = isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderRightWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderBottomWidth = isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isLagoon ? 1 : 0;
+  const buttonBorderColor = isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : isLagoon ? colors.border : 'transparent';
+
   return StyleSheet.create({
     flex: { flex: 1 },
     body: {
@@ -289,8 +303,8 @@ function createStyles(colors, isSky, isRetro, fonts) {
         : isSky
           ? colors.background
           : colors.surface,
-      borderBottomWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderBottomColor: isRetro ? colors.ink : colors.border,
+      borderBottomWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       gap: spacing.sm,
     },
     headerTitle: {
@@ -309,12 +323,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       height: minTouchTarget,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.md,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isSky || isInk || isLagoon ? 9999 : radii.md,
       backgroundColor: isSky ? colors.surface : colors.surfaceHover,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 3 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 3 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 3 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
     },
     content: {
       padding: spacing.lg,
@@ -322,11 +336,11 @@ function createStyles(colors, isSky, isRetro, fonts) {
       paddingBottom: spacing.xxxl,
     },
     windowCard: {
-      borderRadius: isRetro ? 4 : isSky ? 24 : radii.xl,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: cardRadius,
+      borderWidth: cardBorderWidth,
+      borderRightWidth: cardBorderRightWidth,
+      borderBottomWidth: cardBorderBottomWidth,
+      borderColor: cardBorderColor,
       backgroundColor: isSky ? colors.tints?.sky || colors.surface : colors.surface,
       overflow: 'hidden',
     },
@@ -445,12 +459,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
-      backgroundColor: isRetro || isSky ? colors.accentFill : colors.accent,
-      borderWidth: isRetro ? 2 : 0,
-      borderRightWidth: isRetro ? 4 : 0,
-      borderBottomWidth: isRetro ? 4 : 0,
-      borderColor: isRetro ? colors.ink : 'transparent',
+      borderRadius: buttonRadius,
+      backgroundColor: useAccentFill ? colors.accentFill : colors.accent,
+      borderWidth: buttonBorderWidth,
+      borderRightWidth: buttonBorderRightWidth,
+      borderBottomWidth: buttonBorderBottomWidth,
+      borderColor: buttonBorderColor,
     },
     primaryButtonText: {
       fontSize: 14,
@@ -465,12 +479,12 @@ function createStyles(colors, isSky, isRetro, fonts) {
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
+      borderRadius: buttonRadius,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.surface,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderWidth: isRetro || isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderRightWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderBottomWidth: isRetro || isComic ? 4 : isSketch ? 2 : isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
     },
     secondaryButtonText: {
       fontSize: 14,
@@ -510,11 +524,11 @@ function createStyles(colors, isSky, isRetro, fonts) {
       width: '100%',
       padding: spacing.lg,
       gap: spacing.sm,
-      borderRadius: isRetro ? 4 : isSky ? 24 : radii.xl,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: cardRadius,
+      borderWidth: cardBorderWidth,
+      borderRightWidth: cardBorderRightWidth,
+      borderBottomWidth: cardBorderBottomWidth,
+      borderColor: cardBorderColor,
     },
     folderCardRetro: {
       borderTopLeftRadius: 0,
@@ -528,10 +542,10 @@ function createStyles(colors, isSky, isRetro, fonts) {
     cardIconBox: {
       width: 34,
       height: 34,
-      borderRadius: isRetro ? 4 : 12,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : 12,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: isRetro ? colors.border : colors.border,
+      borderWidth: isComic ? 2 : isSketch || isInk ? 1.5 : isSky ? 0 : 1,
+      borderColor: isRetro || isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -564,11 +578,11 @@ function createStyles(colors, isSky, isRetro, fonts) {
     detailsCard: {
       padding: spacing.lg,
       gap: spacing.md,
-      borderRadius: isRetro ? 4 : isSky ? 24 : radii.xl,
-      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
-      borderRightWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderBottomWidth: isRetro ? 4 : isSky ? 0 : 1,
-      borderColor: isRetro ? colors.ink : colors.border,
+      borderRadius: cardRadius,
+      borderWidth: cardBorderWidth,
+      borderRightWidth: cardBorderRightWidth,
+      borderBottomWidth: cardBorderBottomWidth,
+      borderColor: cardBorderColor,
       backgroundColor: colors.surface,
     },
     detailsHeading: {
@@ -583,9 +597,9 @@ function createStyles(colors, isSky, isRetro, fonts) {
     detailItem: {
       padding: spacing.md,
       gap: spacing.xs,
-      borderRadius: isRetro ? 4 : isSky ? 16 : radii.lg,
-      borderWidth: isSky ? 0 : 1,
-      borderColor: colors.border,
+      borderRadius: isRetro ? 4 : isComic ? 6 : isSketch ? 10 : isLagoon ? 14 : isSky ? 16 : radii.lg,
+      borderWidth: isSky ? 0 : isComic ? 1.5 : 1,
+      borderColor: isComic || isSketch ? penColor : isInk ? edgeColor : colors.border,
       backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
     },
     detailLabel: {

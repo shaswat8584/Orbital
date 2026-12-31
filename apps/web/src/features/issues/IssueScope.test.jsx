@@ -109,3 +109,39 @@ it.each(['List', 'Board'])('prefills the clicked %s group only for that creation
   fireEvent.click(screen.getByText('New issue'));
   expect(screen.getByLabelText('Status')).toHaveValue('Triage');
 });
+
+it('does not show stale All issues while My issues is loading', async () => {
+  let resolveMyIssues;
+  api.get.mockImplementation((url) => {
+    if (url.includes('assigneeId=me')) {
+      return new Promise((resolve) => { resolveMyIssues = resolve; });
+    }
+    if (url.includes('/workspaces/w/issues')) {
+      return Promise.resolve([{ id: 'a1', title: 'All scope item', teamId: 't1', status: 'Todo', statusCategory: 'unstarted' }]);
+    }
+    return Promise.resolve([]);
+  });
+
+  function Wrapper({ scope }) {
+    return (
+      <MemoryRouter initialEntries={[scope === 'my-issues' ? '/alpha/my-issues' : '/alpha/issues']}>
+        <IssueProvider routeScope={scope}>
+          <Routes>
+            <Route path="/:workspaceSlug/issues" element={<IssuesMainView scope="all" />} />
+            <Route path="/:workspaceSlug/my-issues" element={<IssuesMainView scope="my-issues" />} />
+          </Routes>
+        </IssueProvider>
+      </MemoryRouter>
+    );
+  }
+
+  const { rerender } = render(<Wrapper scope="all" />);
+  await screen.findByText('All scope item');
+
+  rerender(<Wrapper scope="my-issues" />);
+  expect(screen.queryByText('All scope item')).toBeNull();
+  expect(screen.getByText('Loading issues')).toBeInTheDocument();
+
+  resolveMyIssues([{ id: 'm1', title: 'My scope item', teamId: 't1', status: 'Todo', statusCategory: 'unstarted' }]);
+  await screen.findByText('My scope item');
+});

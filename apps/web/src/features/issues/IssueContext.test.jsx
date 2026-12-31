@@ -1,8 +1,11 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, renderHook } from '@testing-library/react';
 import { IssueProvider, useIssues } from './IssueContext.jsx';
 import { api } from '../../lib/apiClient.js';
+
+let mockWorkspaceId = 'ws-1';
+let mockUser = { id: 'me' };
 
 vi.mock('../../lib/apiClient.js', () => ({
   api: {
@@ -14,11 +17,15 @@ vi.mock('../../lib/apiClient.js', () => ({
 }));
 
 vi.mock('../workspace/WorkspaceContext.jsx', () => ({
-  useWorkspace: () => ({ currentWorkspace: { id: 'ws-1' } }),
+  useWorkspace: () => ({ currentWorkspace: { id: mockWorkspaceId } }),
 }));
 
 vi.mock('../teams/TeamContext.jsx', () => ({
   useTeam: () => ({ currentTeam: { id: 'team-1' } }),
+}));
+
+vi.mock('../auth/AuthContext.jsx', () => ({
+  useAuth: () => ({ user: mockUser }),
 }));
 
 function Probe() {
@@ -47,7 +54,13 @@ function Probe() {
 describe('IssueContext stale request guard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockWorkspaceId = 'ws-1';
+    mockUser = { id: 'me' };
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('serializes saves per issue and continues after a rejection', async () => {
@@ -139,5 +152,238 @@ describe('IssueContext stale request guard', () => {
     expect(api.get).toHaveBeenLastCalledWith(
       '/workspaces/ws-1/issues?page=1&limit=25'
     );
+  });
+
+  it('clears stale rows immediately when switching from all to my-issues while loading', async () => {
+    let resolveMyIssues;
+    let setScope;
+    function Harness() {
+      const [scope, _setScope] = React.useState('all');
+      setScope = _setScope;
+      return (
+        <IssueProvider routeScope={scope}>
+          <ProbeState />
+        </IssueProvider>
+      );
+    }
+    function ProbeState() {
+      const ctx = useIssues();
+      return <span data-testid="probe-count">{ctx.issues.length}</span>;
+    }
+
+    api.get.mockImplementation((url) => {
+      if (url.includes('assigneeId=me')) {
+        return new Promise((resolve) => { resolveMyIssues = resolve; });
+      }
+      return Promise.resolve([{ id: 'all-1' }, { id: 'all-2' }]);
+    });
+
+    render(<Harness />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('probe-count').textContent).toBe('2');
+
+    // Switch to my-issues: must immediately show 0 stale rows while loading
+    await act(async () => {
+      setScope('my-issues');
+    });
+    expect(screen.getByTestId('probe-count').textContent).toBe('0');
+    expect(api.get).toHaveBeenLastCalledWith('/workspaces/ws-1/issues?assigneeId=me&page=1&limit=50');
+
+    await act(async () => {
+      resolveMyIssues([{ id: 'mine-1' }]);
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('probe-count').textContent).toBe('1');
+  });
+
+  it('serves cached rows within 30s without refetching', async () => {
+    vi.useFakeTimers();
+    api.get.mockImplementation((url) => {
+      if (url.includes('assigneeId=me')) {
+        return Promise.resolve([{ id: 'mine-1' }]);
+      }
+      return Promise.resolve([{ id: 'all-1' }, { id: 'all-2' }]);
+    });
+
+    let setScope;
+    function Harness() {
+      const [scope, _setScope] = React.useState('all');
+      setScope = _setScope;
+      return (
+        <IssueProvider routeScope={scope}>
+          <ProbeState />
+        </IssueProvider>
+      );
+    }
+    function ProbeState() {
+      const { issues } = useIssues();
+      return <span data-testid="cache-count">{issues.length}</span>;
+    }
+
+    render(<Harness />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('cache-count').textContent).toBe('2');
+
+    await act(async () => {
+      setScope('my-issues');
+      await Promise.resolve();
+    });
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('cache-count').textContent).toBe('1');
+
+    // Revisit 'all' after 15s -> cache hit, no refetch
+    vi.advanceTimersByTime(15_000);
+    await act(async () => {
+      setScope('all');
+      await Promise.resolve();
+    });
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('cache-count').textContent).toBe('2');
+  });
+
+  it('serves stale cached rows immediately after 30s and revalidates in background', async () => {
+    vi.useFakeTimers();
+    let resolveRevalidate;
+    api.get
+      .mockResolvedValueOnce([{ id: 'all-1' }, { id: 'all-2' }])
+      .mockResolvedValueOnce([{ id: 'mine-1' }])
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRevalidate = resolve; }));
+
+    let setScope;
+    function Harness() {
+      const [scope, _setScope] = React.useState('all');
+      setScope = _setScope;
+      return (
+        <IssueProvider routeScope={scope}>
+          <ProbeState />
+        </IssueProvider>
+      );
+    }
+    function ProbeState() {
+      const { issues, isRefreshing } = useIssues();
+      return (
+        <div>
+          <span data-testid="swr-count">{issues.length}</span>
+          <span data-testid="swr-refreshing">{String(isRefreshing)}</span>
+        </div>
+      );
+    }
+
+    render(<Harness />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('swr-count').textContent).toBe('2');
+
+    await act(async () => {
+      setScope('my-issues');
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('swr-count').textContent).toBe('1');
+
+    // Advance past 30s TTL and revisit 'all'
+    vi.advanceTimersByTime(31_000);
+    await act(async () => {
+      setScope('all');
+    });
+    // Cached rows show immediately while revalidating
+    expect(screen.getByTestId('swr-count').textContent).toBe('2');
+    expect(screen.getByTestId('swr-refreshing').textContent).toBe('true');
+    expect(api.get).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      resolveRevalidate([{ id: 'all-1' }, { id: 'all-2' }, { id: 'all-3' }]);
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('swr-count').textContent).toBe('3');
+    expect(screen.getByTestId('swr-refreshing').textContent).toBe('false');
+  });
+
+  it('invalidates the cache on createIssue, updateIssue, and deleteIssue', async () => {
+    api.get.mockResolvedValue([{ id: 'a' }]);
+    api.post.mockResolvedValue({ id: 'b' });
+    api.patch.mockResolvedValue({ id: 'a', title: 'Updated' });
+    api.delete.mockResolvedValue({});
+
+    let ctx;
+    let setScope;
+    function Harness() {
+      const [scope, _setScope] = React.useState('all');
+      setScope = _setScope;
+      return (
+        <IssueProvider routeScope={scope}>
+          <Capture />
+        </IssueProvider>
+      );
+    }
+    function Capture() {
+      ctx = useIssues();
+      return null;
+    }
+
+    render(<Harness />);
+    await act(async () => { await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(1);
+
+    // Create invalidates cache
+    await act(async () => { await ctx.createIssue({ title: 'New' }); });
+    await act(async () => { setScope('my-issues'); await Promise.resolve(); });
+    await act(async () => { setScope('all'); await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(3);
+
+    // Update invalidates cache
+    await act(async () => { await ctx.updateIssue('a', { title: 'Updated' }); });
+    await act(async () => { setScope('my-issues'); await Promise.resolve(); });
+    await act(async () => { setScope('all'); await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(5);
+
+    // Delete invalidates cache
+    await act(async () => { await ctx.deleteIssue('a'); });
+    await act(async () => { setScope('my-issues'); await Promise.resolve(); });
+    await act(async () => { setScope('all'); await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(7);
+  });
+
+  it('clears the cache when switching workspaces', async () => {
+    api.get.mockResolvedValue([{ id: 'ws1-issue' }]);
+
+    function ProbeWs() {
+      const { issues } = useIssues();
+      return <span data-testid="ws-count">{issues.length}</span>;
+    }
+
+    const { rerender } = render(
+      <IssueProvider>
+        <ProbeWs />
+      </IssueProvider>
+    );
+    await act(async () => { await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(1);
+
+    mockWorkspaceId = 'ws-2';
+    api.get.mockResolvedValue([{ id: 'ws2-issue' }]);
+    rerender(
+      <IssueProvider>
+        <ProbeWs />
+      </IssueProvider>
+    );
+    await act(async () => { await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(2);
+
+    // Returning to ws-1 must refetch because cache was cleared
+    mockWorkspaceId = 'ws-1';
+    api.get.mockResolvedValue([{ id: 'ws1-fresh' }]);
+    rerender(
+      <IssueProvider>
+        <ProbeWs />
+      </IssueProvider>
+    );
+    await act(async () => { await Promise.resolve(); });
+    expect(api.get).toHaveBeenCalledTimes(3);
   });
 });

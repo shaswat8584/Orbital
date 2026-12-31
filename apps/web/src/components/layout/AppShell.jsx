@@ -127,7 +127,7 @@ export function AppShell({
 
       {/* Navigation Sidebar (Desktop + Mobile Drawer) */}
       <aside
-        className={`app-sidebar bg-surface border-r border-border flex flex-col justify-between transition-[width] duration-200 select-none ${
+        className={`app-sidebar bg-surface border-r border-border flex flex-col justify-between transition-[width] duration-200 select-none md:sticky md:top-0 md:h-dvh md:overflow-hidden ${
           sidebarCollapsed ? 'md:w-16' : 'md:w-60'
         } ${
           mobileOpen
@@ -136,7 +136,7 @@ export function AppShell({
         } shrink-0`}
       >
         {/* Top: Brand & Workspace Selector */}
-        <div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div
             className={`h-14 border-b border-border px-3 flex items-center ${
               sidebarCollapsed && !mobileOpen ? 'justify-center' : 'justify-between'
