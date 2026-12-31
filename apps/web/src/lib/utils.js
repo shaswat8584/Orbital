@@ -9,7 +9,7 @@ export function cn(...inputs) {
 export function applyTheme(theme, origin) {
   const root = document.documentElement;
   const resolved = theme === 'system' ? 'dark' : theme;
-  const animated = /^(sky|ink|retro)/;
+  const animated = /^(sky|ink|sketch|lagoon|comic|retro)/;
   const changes = resolved !== root.dataset.theme &&
     (animated.test(resolved) || animated.test(root.dataset.theme || ''));
   if (!origin || !changes || !document.startViewTransition ||

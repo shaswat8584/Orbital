@@ -125,7 +125,7 @@ describe('Reusable invite links', () => {
 
   it('saves the optional themes and rejects unknown ones', async () => {
     const patch = (theme) => people.owner.agent.patch('/api/v1/auth/me').send({ preferences: { theme } });
-    for (const theme of ['sky-light', 'sky-dark', 'ink-light', 'ink-dark', 'retro']) {
+    for (const theme of ['sky-light', 'sky-dark', 'ink-light', 'ink-dark', 'sketch-lime', 'sketch-citrus', 'lagoon-dark', 'comic', 'retro']) {
       expect(data(await patch(theme)).user.preferences.theme).toBe(theme);
     }
     await patch('unknown').expect(400);

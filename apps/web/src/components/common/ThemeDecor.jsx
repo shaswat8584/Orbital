@@ -1,6 +1,6 @@
 import React from 'react';
 
-// Decoration for the Sky, Ink and Retro themes. styles/themes.css hides it in every other theme.
+// Decoration for the optional themes. styles/themes.css hides it in every other theme.
 
 const PALETTE = {
   k: '#3B2622', w: '#FFF8EE', r: '#D9695F', o: '#E79A66', l: '#F6BE96', y: '#F3CF8B',
@@ -133,10 +133,10 @@ export function PeekingCat({ sheet, className = '' }) {
   );
 }
 
-// For empty lists. The Ink themes show it in place of the icon that follows it.
-export function SleepingCat() {
+// For empty lists in Ink. EmptyArt shows it.
+function SleepingCat() {
   return (
-    <svg aria-hidden="true" className="ink-only ink-sleep" viewBox="0 0 200 110" fill="none">
+    <svg className="ink-only ink-sleep" viewBox="0 0 200 110" fill="none">
       <path className="ink-fill ink-breathe" d="M40 100c-6-44 34-66 74-62 42 4 64 30 60 62z" />
       <g transform="translate(-8 22) scale(0.78)">
         <path className="ink-fill ink-outlined" d={CAT_HEAD} />
@@ -195,6 +195,235 @@ export function BannerDecor() {
         <rect x="84" y="54" width="150" height="100" rx="14" pathLength="1" transform="rotate(28 159 104)" />
       </svg>
       <InkScene />
+      <LimeGauge />
+      <CitrusWave />
+      <LagoonScene />
+      <ComicBurst />
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Sketch, Lagoon and Comic
+
+// Filters that make lines and boxes look drawn by hand. Rendered once for the whole app.
+export function ThemeFilters() {
+  return (
+    <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute' }}>
+      <filter id="doodle-jitter" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.5" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="hand-drawn-noise">
+        <feTurbulence type="fractalNoise" baseFrequency="0.1" numOctaves="8" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+  );
+}
+
+// A dial of pen ticks. The first ones are crossed off, like glasses of water.
+function LimeGauge() {
+  const ticks = Array.from({ length: 25 }, (_, i) => {
+    const angle = (Math.PI * (200 - i * 9.2)) / 180;
+    const x = (r) => (70 + r * Math.cos(angle)).toFixed(1);
+    const y = (r) => (74 - r * Math.sin(angle)).toFixed(1);
+    return { i, line: `M${x(52)} ${y(52)}L${x(62)} ${y(62)}`, cx: Number(x(57)), cy: Number(y(57)) };
+  });
+  return (
+    <svg aria-hidden="true" className="lime-only sketch-scene" viewBox="0 0 140 110" fill="none">
+      {ticks.map(({ i, line, cx, cy }) => (i < 8
+        ? <path key={i} className="sketch-cross" style={{ animationDelay: `${i * 70}ms` }} d={`M${cx - 4} ${cy - 4}l8 8m0-8l-8 8`} />
+        : <path key={i} className="sketch-line" d={line} />))}
+      <path className="sketch-line" d="M70 50v30" />
+      <path className="sketch-drop" d="M70 18c6 9 9 13 9 18a9 9 0 0 1-18 0c0-5 3-9 9-18z" />
+    </svg>
+  );
+}
+
+// A play button and a sound wave, as on a music player.
+const WAVE = [10, 18, 26, 14, 32, 22, 38, 16, 28, 12, 24, 34, 18, 10, 20];
+
+function CitrusWave() {
+  return (
+    <svg aria-hidden="true" className="citrus-only sketch-scene" viewBox="0 0 220 90" fill="none">
+      <rect className="sketch-pop" x="8" y="21" width="48" height="48" rx="16" />
+      <path className="sketch-ink" d="M27 35v20l16-10z" />
+      {WAVE.map((h, i) => (
+        <rect key={i} className="sketch-bar" style={{ animationDelay: `${-i * 110}ms` }} x={72 + i * 8} y={45 - h / 2} width="4" height={h} rx="2" />
+      ))}
+      <path className="sketch-line" d="M200 14v22a6 6 0 1 1-4-5.6V18l14-4" />
+    </svg>
+  );
+}
+
+// A bank card and a receipt in thin light lines.
+function LagoonScene() {
+  return (
+    <svg aria-hidden="true" className="lagoon-only lagoon-scene" viewBox="0 0 200 110" fill="none">
+      <path className="lagoon-line" d="M112 10h52v78l-6-5-7 5-6-5-7 5-6-5-7 5-6-5-7 5z" />
+      <path className="lagoon-line" d="M122 26h32M122 38h24M122 50h28M122 66h14M144 66h10" />
+      <g className="lagoon-float" transform="rotate(-10 76 61)">
+        <rect className="lagoon-line lagoon-solid" x="34" y="34" width="84" height="54" rx="10" />
+        <path className="lagoon-line" d="M48 50h16v10H48zM46 76h40" />
+      </g>
+      <path className="lagoon-line lagoon-spark" d="M180 22v12M174 28h12M24 20v8M20 24h8" />
+    </svg>
+  );
+}
+
+// A comic burst with a sound word in it.
+function ComicBurst() {
+  return (
+    <svg aria-hidden="true" className="comic-only comic-burst" viewBox="0 0 160 120">
+      <path className="comic-burst-shape" d="M80 4l12 22 24-12-4 26 28-2-18 20 22 16-28 4 8 26-24-14-14 22-10-24-26 12 6-26-28-2 22-16-16-22 28 4-2-26 24 14z" />
+      <text x="80" y="70" textAnchor="middle" className="comic-burst-word">Pow</text>
+    </svg>
+  );
+}
+
+// Line drawings for the home cards in Lagoon.
+const LAGOON_ART = {
+  issues: 'M10 44l60-30-18 52-12-18zM40 48l30-34M10 70c10 0 14-6 22-6s10 6 20 6',
+  projects: 'M18 12h44v56l-5-4-6 4-5-4-6 4-5-4-6 4-5-4-6 4zM28 52V42M37 52V32M46 52V38M54 52V26',
+  people: 'M12 20a12 14 0 1 0 24 0a12 14 0 1 0-24 0M24 34c0 10-6 14-4 40M44 16a12 14 0 1 0 24 0a12 14 0 1 0-24 0M56 30c0 10 6 16 2 44M40 52c-3-4-9-1-7 3l7 7 7-7c2-4-4-7-7-3z',
+};
+
+export function CardArt({ kind }) {
+  return (
+    <svg aria-hidden="true" className="lagoon-only lagoon-card-art" viewBox="0 0 80 80" fill="none">
+      <path className="lagoon-line" d={LAGOON_ART[kind]} />
+    </svg>
+  );
+}
+
+// A folder with two papers that smiles. The Sketch themes show it when a list is empty.
+function DoodleFolder() {
+  return (
+    <div className="sketch-only doodle-folder">
+      <div className="folder-back"><div className="folder-tab" /></div>
+      <div className="doodle-papers">
+        <div className="paper file-1">
+          <div className="scribble-line" />
+          <div className="scribble-line short" />
+          <div className="scribble-line" />
+        </div>
+        <div className="paper file-2">
+          <svg viewBox="0 0 24 24" className="doodle-image-icon" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" strokeWidth="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+            <path d="M21 15l-5-5L5 21" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          </svg>
+        </div>
+      </div>
+      <div className="folder-front">
+        <svg className="folder-smile" viewBox="0 0 24 24" fill="none">
+          <path d="M7 14q5 5 10 0" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      </div>
+      <svg className="doodle-paperclip" viewBox="0 0 24 24" fill="none">
+        <path d="M12 4v14c0 2-3 2-3 0V6c0-3 6-3 6 0v10c0 2-2 2-2 0V8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <svg className="doodle-decor sparkle-1" viewBox="0 0 24 24">
+        <path d="M12 0c0 6.6 5.4 12 12 12-6.6 0-12 5.4-12 12 0-6.6-5.4-12-12-12C6.6 12 12 6.6 12 0z" />
+      </svg>
+      <svg className="doodle-decor star-1" viewBox="0 0 24 24">
+        <path d="M12 2l3 7 7 1-5 5 1.5 7-6.5-3.5L5.5 22 7 15l-5-5 7-1z" />
+      </svg>
+    </div>
+  );
+}
+
+// A cloud with a face over a sprout, in Lagoon.
+function LagoonCloud() {
+  return (
+    <svg className="lagoon-only lagoon-empty" viewBox="0 0 160 110" fill="none">
+      <path className="lagoon-line lagoon-float" d="M40 70a20 20 0 0 1 6-39 26 26 0 0 1 50-4 22 22 0 0 1 22 43z" />
+      <path className="lagoon-line" d="M64 50v4M88 50v4M70 60c4 4 10 4 14 0" />
+      <path className="lagoon-line" d="M77 106V84M77 94c-8 0-12-6-12-12 8 0 12 6 12 12zM77 90c6 0 10-5 10-10-6 0-10 5-10 10z" />
+      <path className="lagoon-line lagoon-spark" d="M130 20v10M125 25h10M22 36v8M18 40h8" />
+    </svg>
+  );
+}
+
+// A speech bubble with dots in it, in Comic.
+function ComicBubble() {
+  return (
+    <svg className="comic-only comic-empty" viewBox="0 0 120 90">
+      <path className="comic-bubble" d="M14 10h92a8 8 0 0 1 8 8v38a8 8 0 0 1-8 8H48L28 82l4-18H14a8 8 0 0 1-8-8V18a8 8 0 0 1 8-8z" />
+      <circle className="comic-dot" cx="40" cy="37" r="5" />
+      <circle className="comic-dot" cx="60" cy="37" r="5" />
+      <circle className="comic-dot" cx="80" cy="37" r="5" />
+    </svg>
+  );
+}
+
+// A dog that pants, looks up and tilts its head, in Sky.
+function WaitingDog() {
+  const leg = (side) => (
+    <div className={`dog__${side}-leg leg`}>
+      <div className={`dog__${side}-paw paw`} />
+      <div className={`dog__${side}-top top`} />
+    </div>
+  );
+  return (
+    <div className="sky-only dog-scene">
+      <div className="dog">
+        <div className="dog__paws">{leg('bl')}{leg('fl')}{leg('fr')}</div>
+        <div className="dog__body"><div className="dog__tail" /></div>
+        <div className="dog__head">
+          <div className="dog__snout">
+            <div className="dog__eyes"><div className="dog__eye-l" /><div className="dog__eye-r" /></div>
+          </div>
+        </div>
+        <div className="dog__head-c"><div className="dog__ear-r" /><div className="dog__ear-l" /></div>
+      </div>
+    </div>
+  );
+}
+
+// A hamster running in its wheel, in Retro.
+function HamsterWheel() {
+  return (
+    <div className="retro-only wheel-and-hamster">
+      <div className="wheel" />
+      <div className="hamster">
+        <div className="hamster__body">
+          <div className="hamster__head">
+            <div className="hamster__ear" />
+            <div className="hamster__eye" />
+            <div className="hamster__nose" />
+          </div>
+          <div className="hamster__limb hamster__limb--fr" />
+          <div className="hamster__limb hamster__limb--fl" />
+          <div className="hamster__limb hamster__limb--br" />
+          <div className="hamster__limb hamster__limb--bl" />
+          <div className="hamster__tail" />
+        </div>
+      </div>
+      <div className="spoke" />
+    </div>
+  );
+}
+
+// For empty lists. A theme with its own picture shows it in place of the icon that follows.
+export function EmptyArt() {
+  return (
+    <div aria-hidden="true" className="theme-empty">
+      <WaitingDog />
+      <HamsterWheel />
+      <SleepingCat />
+      <DoodleFolder />
+      <LagoonCloud />
+      <ComicBubble />
+    </div>
+  );
+}
+
+// Eight dots that fly off into the distance one after another. The optional themes show it while a page loads.
+export function DotLoader() {
+  return (
+    <div aria-hidden="true" className="dot-loader">
+      {Array.from({ length: 8 }, (_, i) => <div key={i} className="dot" />)}
+    </div>
   );
 }

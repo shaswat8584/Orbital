@@ -25,7 +25,8 @@ const AcceptInviteView = lazy(() => import('../features/workspace/AcceptInviteVi
 function RouteLoadingSpinner() {
   return (
     <div className="flex-1 flex items-center justify-center min-h-[40vh] p-8">
-      <div className="flex items-center gap-2.5 text-xs text-text-muted">
+      <DotLoader />
+      <div className="route-spinner flex items-center gap-2.5 text-xs text-text-muted">
         <Loader2 className="w-4 h-4 animate-spin text-accent" />
         <span>Loading...</span>
       </div>
@@ -33,6 +34,7 @@ function RouteLoadingSpinner() {
   );
 }
 import { api } from '../lib/apiClient.js';
+import { DotLoader } from '../components/common/ThemeDecor.jsx';
 
 function LegacyTeamRedirect() {
   const { teamId, tab } = useParams();

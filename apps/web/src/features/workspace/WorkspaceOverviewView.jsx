@@ -26,7 +26,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../../lib/apiClient.js';
 import { WorkspaceCreateModal } from './WorkspaceCreateModal.jsx';
 import { extractInviteToken } from '../../lib/inviteUtils.js';
-import { BannerDecor, PeekingCat, PixelSprite } from '../../components/common/ThemeDecor.jsx';
+import { BannerDecor, CardArt, PeekingCat, PixelSprite } from '../../components/common/ThemeDecor.jsx';
 
 export function WorkspaceOverviewView({ onNavigate }) {
   const { currentWorkspace, fetchWorkspaces } = useWorkspace();
@@ -264,6 +264,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
         >
           <PixelSprite name="parcel" className="folder-art" />
           <PeekingCat sheet="checklist" />
+          <CardArt kind="issues" />
           <div>
             <div className="w-8 h-8 rounded-md bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-3">
               <ListTodo className="w-4 h-4" />
@@ -289,6 +290,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
         >
           <PixelSprite name="rocket" className="folder-art" />
           <PeekingCat sheet="chart" />
+          <CardArt kind="projects" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <FolderKanban className="w-4 h-4" />
@@ -314,6 +316,7 @@ export function WorkspaceOverviewView({ onNavigate }) {
         >
           <PixelSprite name="letter" className="folder-art" />
           <PeekingCat sheet="letter" />
+          <CardArt kind="people" />
           <div>
             <div className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-text-secondary mb-3">
               <Shield className="w-4 h-4" />
