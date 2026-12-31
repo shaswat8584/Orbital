@@ -3,6 +3,7 @@ import { Orbit, Users, Check, AlertCircle, Loader2, ArrowRight, Building, Shield
 import { Pill } from '../../components/kibo-ui/index.js';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { InviteSigns } from './InviteSigns.jsx';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 export function AcceptInviteView({ token, onComplete, onDecline }) {
@@ -179,12 +180,27 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                     </div>
                   )}
 
+                  {preview && !isEmailMismatch && (
+                    <InviteSigns
+                      question={pendingAction === 'accept'
+                        ? 'Accepting invitation...'
+                        : pendingAction === 'decline'
+                          ? 'Declining invitation...'
+                          : `Join ${preview.project?.name || preview.workspace?.name || 'this workspace'}?`}
+                      canDecline={preview.kind !== 'link'}
+                      picked={pendingAction}
+                      disabled={Boolean(pendingAction)}
+                      onAccept={handleAccept}
+                      onDecline={handleDecline}
+                    />
+                  )}
+
                   <div className="space-y-2 pt-2">
                     <button
                       type="button"
                       onClick={handleAccept}
                       disabled={Boolean(pendingAction) || !preview || isEmailMismatch}
-                      className="w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
+                      className="invite-choice w-full h-9 rounded-md bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
                     >
                       {pendingAction === 'accept' ? (
                         <>
@@ -204,7 +220,7 @@ export function AcceptInviteView({ token, onComplete, onDecline }) {
                         type="button"
                         onClick={handleDecline}
                         disabled={Boolean(pendingAction)}
-                        className="w-full h-8 rounded-md text-text-secondary hover:bg-surface-hover text-xs transition-colors disabled:opacity-50"
+                        className="invite-choice w-full h-8 rounded-md text-text-secondary hover:bg-surface-hover text-xs transition-colors disabled:opacity-50"
                       >
                         {pendingAction === 'decline' ? 'Declining invitation…' : 'Decline invitation'}
                       </button>

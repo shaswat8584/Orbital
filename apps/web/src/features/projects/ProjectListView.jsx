@@ -6,7 +6,7 @@ import {
   Calendar,
   ArrowRight,
 } from 'lucide-react';
-import { SleepingCat } from '../../components/common/ThemeDecor.jsx';
+import { EmptyArt } from '../../components/common/ThemeDecor.jsx';
 import {
   Table,
   TableHeader,
@@ -161,7 +161,7 @@ export function ProjectListView({
           ) : filteredProjects.length === 0 ? (
             <TableEmpty colSpan={7}>
               <div className="flex flex-col items-center">
-                <SleepingCat />
+                <EmptyArt />
                 <div className="w-10 h-10 rounded-lg bg-surface border border-border flex items-center justify-center text-accent mb-3">
                   <FolderKanban className="w-5 h-5" />
                 </div>
