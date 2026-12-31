@@ -19,6 +19,11 @@ export function AuthProvider({ children }) {
   const [profileUnauthorized, setProfileUnauthorized] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
+  const [oauthError, setOauthError] = useState(null);
+
+  const clearOAuthError = useCallback(() => {
+    setOauthError(null);
+  }, []);
 
   const sequenceRef = useRef(null);
   if (!sequenceRef.current) {
@@ -282,6 +287,7 @@ export function AuthProvider({ children }) {
         return { error: signOutError || 'Sign out must complete before signing in again.' };
       }
       setSignOutError(null);
+      setOauthError(null);
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
@@ -314,6 +320,7 @@ export function AuthProvider({ children }) {
           requiresEmailConfirmation: false,
         };
       }
+      setOauthError(null);
       const { data, error } = await supabase.auth.signUp({
         email: email.trim().toLowerCase(),
         password,
@@ -355,27 +362,58 @@ export function AuthProvider({ children }) {
 
   const handleOAuthUrl = useCallback(async (url) => {
     if (!supabase || !url || signingOutRef.current) return;
+    let parsed;
     try {
-      const parsed = new URL(url);
-      const code = parsed.searchParams.get('code');
-      if (code) {
-        await supabase.auth.exchangeCodeForSession(code);
-        return;
+      parsed = new URL(url);
+    } catch {
+      // Ignore unrelated deep links.
+      return;
+    }
+
+    const hash = parsed.hash ? parsed.hash.slice(1) : '';
+    const hashParams = hash ? new URLSearchParams(hash) : null;
+
+    const urlError = parsed.searchParams.get('error') || hashParams?.get('error');
+    const urlErrorDescription =
+      parsed.searchParams.get('error_description') || hashParams?.get('error_description');
+    if (urlError || urlErrorDescription) {
+      const rawMessage = urlErrorDescription || urlError;
+      const cleaned = String(rawMessage).replace(/\+/g, ' ').trim();
+      setOauthError(cleaned || 'Sign in was cancelled or failed. Try again.');
+      return;
+    }
+
+    const code = parsed.searchParams.get('code');
+    if (code) {
+      setOauthError(null);
+      try {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) {
+          setOauthError(error.message || 'Unable to complete sign in. Try again.');
+        }
+      } catch (err) {
+        setOauthError(err?.message || 'Unable to complete sign in. Try again.');
       }
-      const hash = parsed.hash ? parsed.hash.slice(1) : '';
-      if (hash) {
-        const hashParams = new URLSearchParams(hash);
-        const accessToken = hashParams.get('access_token');
-        const refreshToken = hashParams.get('refresh_token');
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
+      return;
+    }
+
+    if (hashParams) {
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      if (accessToken && refreshToken) {
+        setOauthError(null);
+        try {
+          const { error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           });
+          if (error) {
+            setOauthError(error.message || 'Unable to complete sign in. Try again.');
+          }
+        } catch (err) {
+          setOauthError(err?.message || 'Unable to complete sign in. Try again.');
         }
       }
-    } catch {
-      // Ignore unrelated deep links.
     }
   }, []);
 
@@ -396,6 +434,7 @@ export function AuthProvider({ children }) {
       if (signOutError) {
         return { error: 'Finish signing out before starting a new session.' };
       }
+      setOauthError(null);
       const redirectTo = Linking.createURL('login');
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -410,7 +449,13 @@ export function AuthProvider({ children }) {
       if (!data?.url) {
         return { error: `Unable to start ${provider} sign in.` };
       }
-      await Linking.openURL(data.url);
+      try {
+        await Linking.openURL(data.url);
+      } catch {
+        return {
+          error: `Unable to open browser for ${provider} sign in. Check that a browser is installed and try again.`,
+        };
+      }
       return { error: null };
     },
     [configError, signOutError]
@@ -516,6 +561,8 @@ export function AuthProvider({ children }) {
       profileUnauthorized,
       signingOut,
       signOutError,
+      oauthError,
+      clearOAuthError,
       configError,
       apiClient,
       signIn,
@@ -536,6 +583,8 @@ export function AuthProvider({ children }) {
       profileUnauthorized,
       signingOut,
       signOutError,
+      oauthError,
+      clearOAuthError,
       configError,
       apiClient,
       signIn,
