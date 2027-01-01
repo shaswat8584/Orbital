@@ -1,6 +1,6 @@
 # Publishing Orbital on Google Play
 
-Everything needed for the Play Store listing of the Android app (`apps/mobile`, package `com.orbital.app`).
+Everything needed for the Play Store listing of the Android app (`apps/mobile`, package `com.orbital.skulk`).
 
 | File | What it is |
 |---|---|
@@ -71,7 +71,7 @@ Google Cloud → create a service account → give it access in Play Console (Us
 
 ## Notes
 
-- `com.orbital.app` had no public Play page on 2027-01-02, but the name is only reserved once you upload.
+- The package name `com.orbital.skulk` is reserved on Play only once the first bundle is uploaded.
   If Play says it's taken, change `android.package` in `app.json` (and the Firebase config) before the
   first upload. It can never change after that.
 - Push notifications need the FCM v1 key in EAS (see `apps/mobile/README.md`).

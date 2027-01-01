@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "com.orbital.app",
+      "package": "com.orbital.skulk",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#101113"

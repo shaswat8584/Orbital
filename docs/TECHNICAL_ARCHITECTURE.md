@@ -236,7 +236,7 @@ RBAC single source of truth (`teamAccess.js`):
 
 ### 6.1 Runtime, Native Modules & EAS Config (`app.json`, `eas.json`)
 
-- **Versions:** Expo `~52.0.49`, React Native `0.76.9`, React `18.3.1`, Expo Router `~4.0.22`, `scheme: "orbital"`, `com.orbital.app`.
+- **Versions:** Expo `~52.0.49`, React Native `0.76.9`, React `18.3.1`, Expo Router `~4.0.22`, `scheme: "orbital"`, Android package `com.orbital.skulk` (iOS bundle ID `com.orbital.app`).
 - **EAS / OTA:** `runtimeVersion: "1.0.0"` (literal string for bare/prebuild compatibility), `updates.url` on Expo project `5e917fbb-512f-4022-9325-64f789d4308a`, profiles `development` (`developmentClient`), `preview` (internal Android APK, channel `preview`), `production` (store AAB, `autoIncrement: true`).
 - **Plugins:** `expo-router`, `expo-secure-store`, `expo-splash-screen`, `expo-asset`, `expo-notifications`, `expo-font`.
 - **Key native deps:** `@react-native-async-storage/async-storage@1.23.1`, `expo-secure-store`, `expo-notifications`, `expo-updates`, `expo-font`, `react-native-svg`, `react-native-screens`, `react-native-safe-area-context`.
