@@ -74,7 +74,7 @@ Open the installed preview APK online so the update downloads, then force-close 
 
 1. Apply database migration `20261230113000_push_tokens` against the deployment Postgres DB (`npm run db:migrate -w apps/api` / `prisma migrate deploy`) and regenerate the client (`prisma generate`).
 2. Deploy the matching `apps/api` build.
-3. For Android remote push, configure the Firebase Android client for `com.orbital.app` and upload FCM v1 sending credentials in EAS before building the QA APK (the EAS project ID alone is not sufficient).
+3. For Android remote push, configure the Firebase Android client for `com.orbital.skulk` and upload FCM v1 sending credentials in EAS before building the QA APK (the EAS project ID alone is not sufficient).
 
 ## Real-Device QA Checklist (Android Preview APK)
 
