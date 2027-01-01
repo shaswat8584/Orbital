@@ -702,6 +702,8 @@ export default function NewIssueScreen() {
         value={assigneeId}
         allowClear
         clearLabel="Unassigned"
+        searchable
+        searchPlaceholder="Search members"
         onCommit={(nextAssigneeId) => {
           setActivePicker(null);
           setAssigneeId(nextAssigneeId || null);
