@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,8 +27,10 @@ import {
   Mail,
   Plus,
   RefreshCw,
+  Shield,
   SlidersHorizontal,
   Tag,
+  Trash2,
   Users,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -35,6 +38,7 @@ import { useWorkspace } from '../../context/WorkspaceContext.jsx';
 import { usePushStatus } from '../../lib/pushNotifications.js';
 import { RetroDots } from '../../components/RetroDots.jsx';
 import { idOf } from '../../lib/issues.js';
+import { privacyPolicyUrl } from '../../lib/legal.js';
 import {
   THEME_OPTIONS,
   minTouchTarget,
@@ -824,6 +828,25 @@ export default function SettingsScreen() {
               <LogOut size={16} color={colors.danger} strokeWidth={1.75} />
             )}
             <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Privacy policy"
+            onPress={() => Linking.openURL(privacyPolicyUrl())}
+            style={({ pressed }) => [styles.navRow, styles.rowDividerTop, pressed && styles.rowPressed]}
+          >
+            <Shield size={16} color={colors.textSecondary} strokeWidth={1.75} />
+            <Text style={styles.navRowLabel}>Privacy policy</Text>
+            <ChevronRight size={16} color={colors.textMuted} strokeWidth={1.75} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Delete account"
+            onPress={() => router.push('/account/delete')}
+            style={({ pressed }) => [styles.signOutRow, styles.rowDividerTop, pressed && styles.rowPressed]}
+          >
+            <Trash2 size={16} color={colors.danger} strokeWidth={1.75} />
+            <Text style={styles.signOutText}>Delete account</Text>
           </Pressable>
         </View>
       </View>

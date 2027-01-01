@@ -1,6 +1,7 @@
 import prisma from '../../database/prisma.js';
 import { supabaseAdmin } from '../../database/supabase.js';
 import { serialize } from '../../database/utils.js';
+import { isDeletedUser } from './accountDeletion.service.js';
 
 export async function registerUser({ name, email, password }) {
   const existingUser = await prisma.user.findUnique({
@@ -74,6 +75,14 @@ export async function loginUser({ email, password }) {
       const err = new Error(error?.message || 'Invalid email or password');
       err.statusCode = 401;
       err.code = 'INVALID_CREDENTIALS';
+      throw err;
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: data.user.id } });
+    if (isDeletedUser(existing)) {
+      const err = new Error('This account has been deleted.');
+      err.statusCode = 401;
+      err.code = 'ACCOUNT_DELETED';
       throw err;
     }
 

@@ -48,3 +48,6 @@ Thumbs.db
 apps/mobile/android/
 mobile_memory.md
 
+
+# Google Play upload key for EAS submit (secret)
+apps/mobile/play-store/google-service-account.json

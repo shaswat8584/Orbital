@@ -1,5 +1,6 @@
-import { registerSchema, loginSchema, updateProfileSchema } from './auth.validation.js';
+import { registerSchema, loginSchema, updateProfileSchema, deleteAccountSchema } from './auth.validation.js';
 import * as authService from './auth.service.js';
+import { deleteAccount } from './accountDeletion.service.js';
 import { env } from '../../config/env.js';
 
 export async function register(req, res, next) {
@@ -128,6 +129,36 @@ export async function updateMe(req, res, next) {
     res.json({
       data: { user },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteMe(req, res, next) {
+  try {
+    const parseResult = deleteAccountSchema.safeParse(req.body || {});
+    if (!parseResult.success) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Type the email address of this account to confirm.',
+          details: parseResult.error.issues,
+        },
+      });
+    }
+
+    await deleteAccount({ userId: req.user.id, email: parseResult.data.email });
+
+    const done = () => res.json({ data: { deleted: true } });
+    if (req.session && req.session.destroy) {
+      const { cookie } = req.session;
+      return req.session.destroy(() => {
+        const { path, httpOnly, secure, sameSite } = cookie || {};
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path, httpOnly, secure, sameSite });
+        done();
+      });
+    }
+    done();
   } catch (err) {
     next(err);
   }

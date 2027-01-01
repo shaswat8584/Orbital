@@ -28,3 +28,7 @@ export const updateProfileSchema = z.object({
     })
     .optional(),
 });
+
+export const deleteAccountSchema = z.object({
+  email: z.string().trim().min(1, 'Type the email address of this account to confirm.'),
+});

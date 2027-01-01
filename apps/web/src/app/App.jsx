@@ -21,6 +21,15 @@ const TeamDetailView = lazy(() => import('../features/teams/TeamDetailView.jsx')
 const IssuesMainView = lazy(() => import('../features/issues/IssuesMainView.jsx'));
 const ProjectsMainView = lazy(() => import('../features/projects/ProjectsMainView.jsx'));
 const AcceptInviteView = lazy(() => import('../features/workspace/AcceptInviteView.jsx'));
+const PrivacyPolicyView = lazy(() => import('../features/legal/PrivacyPolicyView.jsx'));
+const DeleteAccountInfoView = lazy(() => import('../features/legal/DeleteAccountInfoView.jsx'));
+
+// Public pages open the same way for everyone, signed in or not, without waiting for sign-in.
+const PUBLIC_PAGES = {
+  '/privacy-policy': PrivacyPolicyView,
+  '/privacy': PrivacyPolicyView,
+  '/delete-account': DeleteAccountInfoView,
+};
 
 function RouteLoadingSpinner() {
   return (
@@ -239,6 +248,15 @@ function MainApp() {
       </button>
     </div>
   );
+
+  const PublicPage = PUBLIC_PAGES[location.pathname.replace(/\/+$/, '')];
+  if (PublicPage) {
+    return (
+      <Suspense fallback={<RouteLoadingSpinner />}>
+        <PublicPage />
+      </Suspense>
+    );
+  }
 
   if (authLoading || (user && wsLoading && workspaces.length === 0)) {
     return (
