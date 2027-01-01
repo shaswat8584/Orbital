@@ -238,6 +238,11 @@ export function LoginView({ onSwitchToRegister, invitePreview }) {
             Create account
           </button>
         </div>
+        <p className="mt-4 text-center text-xs text-text-muted">
+          <a href="/privacy-policy" className="underline underline-offset-4 transition-colors hover:text-text-primary">
+            Privacy policy
+          </a>
+        </p>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { api } from '../../lib/apiClient.js';
 import supabase from '../../lib/supabaseClient.js';
 import { applyTheme } from '../../lib/utils.js';
 import { THEME_OPTIONS } from '../../lib/themes.js';
+import { DeleteAccountSection } from './DeleteAccountSection.jsx';
 import { Pill, Status, StatusIndicator, StatusLabel } from '../../components/kibo-ui/index.js';
 
 const THEME_ICONS = { dark: Moon, light: Sun, system: Monitor };
@@ -426,6 +427,8 @@ export function UserProfileSettingsView() {
           )}
         </div>
       </div>
+
+      <DeleteAccountSection />
     </div>
   );
 }

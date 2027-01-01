@@ -233,6 +233,12 @@ export function RegisterView({ onSwitchToLogin, invitePreview }) {
             Sign in
           </button>
         </div>
+        <p className="mt-4 text-center text-xs text-text-muted">
+          How we handle your information: our{" "}
+          <a href="/privacy-policy" className="underline underline-offset-4 transition-colors hover:text-text-primary">
+            privacy policy
+          </a>
+        </p>
       </div>
     </div>
   );

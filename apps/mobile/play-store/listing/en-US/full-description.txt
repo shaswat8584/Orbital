@@ -1,0 +1,29 @@
+Orbital is a fast, quiet issue tracker for software teams. The Android app is the companion to the Orbital website, so everything you do on your phone is there on your laptop too.
+
+Keep work moving
+• See every issue in your workspace, or only the ones assigned to you
+• Create issues with a priority, status, assignee, project, labels and an acceptance checklist
+• Tick off checklist items and change status in one tap
+• Find any issue by its identifier or title
+
+Projects and teams
+• Follow projects and the issues in them
+• Browse teams and their members
+• Manage labels for your workspace
+
+Stay in the loop
+• An inbox for comments, assignments and updates on your issues
+• Push notifications that open the exact issue
+• Accept workspace invitations from your phone
+
+Works with GitHub
+• Link your GitHub profile
+• Publish issues to GitHub when your workspace allows it
+
+Make it yours
+• Dark and light, or follow your phone's setting, plus Sky, Ink, Sketch, Lagoon, Comic and Retro themes
+
+Privacy
+Orbital has no ads and no tracking. You can delete your account at any time from Settings.
+
+You need an Orbital account to use the app. Create one for free in the app or on the website.
