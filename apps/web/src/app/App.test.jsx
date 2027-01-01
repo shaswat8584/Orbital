@@ -106,6 +106,14 @@ describe('App & Authentication Routing', () => {
     expect(fetch.mock.calls.filter(([url]) => url.endsWith('/auth/login'))).toHaveLength(1);
   });
 
+  it.each(['/privacy-policy', '/delete-account'])('opens %s without signing in', async (path) => {
+    window.history.replaceState({}, '', path);
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/Privacy policy|Delete your/);
+    expect(window.location.pathname).toBe(path);
+    expect(screen.queryByText('Sign in to Orbital')).not.toBeInTheDocument();
+  });
+
   it('renders login view by default when unauthenticated', async () => {
     render(<App />);
 

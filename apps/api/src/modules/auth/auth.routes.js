@@ -27,5 +27,6 @@ router.post('/login', authLimiter, authController.login);
 router.post('/logout', authController.logout);
 router.get('/me', requireAuth, authController.getMe);
 router.patch('/me', requireAuth, authController.updateMe);
+router.delete('/me', authLimiter, requireAuth, authController.deleteMe);
 
 export default router;

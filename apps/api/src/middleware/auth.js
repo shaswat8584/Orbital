@@ -3,6 +3,13 @@ import { supabaseAdmin } from '../database/supabase.js';
 import { validateApiKey } from '../modules/apiKeys/apiKey.service.js';
 import { isValidUUID, serialize } from '../database/utils.js';
 import { canManageTeam, isWorkspaceAdminRole, resolveTeamAccess } from '../access/teamAccess.js';
+import { isDeletedUser } from '../modules/auth/accountDeletion.service.js';
+
+const DELETED_ACCOUNT_ERROR = {
+  code: 'ACCOUNT_DELETED',
+  message: 'This account has been deleted.',
+  details: [],
+};
 
 export async function requireAuth(req, res, next) {
   // 1. Check Bearer Token (Personal API Key or Supabase JWT)
@@ -81,6 +88,10 @@ export async function requireAuth(req, res, next) {
             }
           }
 
+          if (isDeletedUser(user)) {
+            return res.status(401).json({ error: DELETED_ACCOUNT_ERROR });
+          }
+
           req.supabaseUser = supabaseUser;
           req.user = serialize(user);
           return next();
@@ -112,7 +123,7 @@ export async function requireAuth(req, res, next) {
         where: { id: req.session.userId },
       });
 
-      if (!user) {
+      if (!user || isDeletedUser(user)) {
         req.session.destroy();
         return res.status(401).json({
           error: {

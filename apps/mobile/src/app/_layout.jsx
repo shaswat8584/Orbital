@@ -103,6 +103,7 @@ function AppStack() {
       <Stack.Screen name="labels/index" />
       <Stack.Screen name="integrations/github" />
       <Stack.Screen name="integrations/api-keys" />
+      <Stack.Screen name="account/delete" />
     </Stack>
   );
 }
