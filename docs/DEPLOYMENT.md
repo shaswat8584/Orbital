@@ -1,163 +1,154 @@
-# Orbital Production Deployment & Operations Guide
+# Orbital — Production Deployment & Operations Guide
 
-This document details the production architecture, environment configuration, database management, cloud deployment (Supabase + Render + Vercel), and rollback procedures for the Orbital project management platform.
+This guide covers Orbital's production architecture, environment variables, database migrations, cloud deployment (**Supabase + Render + Vercel**), mobile releases (**EAS Build + EAS Update**), MCP setup, and post-deploy verification.
 
 ---
 
 ## 1. Production Architecture Overview
 
-  Orbital is architected as a modern cloud-native monorepo:
+Orbital runs as a modular-monolith monorepo (`apps/*`):
 
-- **Frontend (`apps/web`)**: React SPA built with Vite and Tailwind CSS. Authenticates via Supabase Auth and consumes the Express API with bearer JWT tokens. Compiled into static assets deployed to an edge CDN (Vercel, Cloudflare Pages, Netlify, or AWS S3/CloudFront).
-- **Backend API (`apps/api`)**: Node.js 20+ Express REST API running Prisma ORM v6. Handles business logic, rate limiting, and dual authentication (Supabase JWTs for users, high-entropy `orb_` Bearer tokens for API keys and MCP).
-- **Database & Auth (Supabase)**: Managed PostgreSQL 15+ hosted on Supabase (AWS Tokyo `ap-northeast-1`) utilizing transaction/session connection pooling (`aws-0-ap-northeast-1.pooler.supabase.com:5432`), automated backups, and built-in OAuth / Email authentication.
-- **AI Agent Protocol (`apps/mcp`)**: Integrated Model Context Protocol (MCP) server supporting local `stdio` processes for desktop AI assistants and HTTP Server-Sent Events (SSE) endpoints directly on the Express API for cloud AI agents.
+- **Database & Auth (Supabase):** Managed PostgreSQL 15+ (`ap-northeast-1` / pooled connections via Prisma v6) and Supabase Auth (Email/Password + Google & GitHub OAuth).
+- **Backend API (`apps/api`):** Node.js 20+ Express REST API (`/api/v1`) on Render. Handles RBAC, workspace isolation, GitHub App webhooks/sync, Expo push notifications, cookie sessions, and MCP SSE endpoints.
+- **Web Frontend (`apps/web`):** React 18 + Vite SPA deployed to Vercel. Authenticates via Supabase Auth and calls the API with Bearer JWTs (or cookie session fallback).
+- **Mobile App (`apps/mobile`):** Expo SDK 52 (React Native 0.76) app built via EAS Build and updated over the air via EAS Update. Uses `SecureStore` (chunked >1800 chars), React Query + `AsyncStorage` (`1.23.1`) persistence, and `orbital://` OAuth deep links.
+- **MCP Server (`apps/mcp`):** Model Context Protocol server (`orbital-mcp`) supporting local `stdio` and hosted HTTP SSE via `orb_` API keys.
 
-```
-┌─────────────────────────────────┐
-│     Supabase Cloud              │ ◄── Managed Database & Auth
-│  - PostgreSQL 15+ (Prisma)      │     (AWS Tokyo ap-northeast-1)
-│  - Supabase Auth (GoTrue)       │
-└──────────────┬──────────────────┘
-               │
-       ┌───────┴───────────────────────┐
-       ▼                               ▼
-┌─────────────────────────────┐ ┌─────────────────────────────┐
-│  Render / Railway (API)     │ │   Vercel (React Frontend)   │
-│  - Node.js Express          │ │   - Vite Static Build       │
-│  - Prisma ORM v6 Client     │ │   - Supabase Auth JS Client │
-│  - MCP SSE Server           │ │   - SPA Client Routing      │
-│  https://api.orbital.app    │ │   https://orbital.app       │
-└─────────────────────────────┘ └─────────────────────────────┘
+```mermaid
+flowchart TB
+  Supabase["Supabase Cloud (PostgreSQL 15+ & GoTrue Auth)"]
+  API["Render — apps/api (Express + Prisma + MCP SSE)"]
+  Web["Vercel — apps/web (Vite Static SPA)"]
+  Mobile["EAS — apps/mobile (Android APK/AAB, iOS, OTA Updates)"]
+  GH["GitHub App & Webhooks"]
+  ExpoPush["Expo Push Service"]
+
+  Web -->|"HTTPS / JSON"| API
+  Mobile -->|"HTTPS / JSON"| API
+  Web -->|"Auth / OAuth"| Supabase
+  Mobile -->|"Auth / OAuth (orbital://)"| Supabase
+  API -->|"Prisma (owner role, RLS enabled)"| Supabase
+  API <-->|"REST & Webhooks"| GH
+  API -->|"Push"| ExpoPush
 ```
 
 ---
 
 ## 2. Environment Configuration
 
-All production deployments require the following environment variables:
+Use `.env.example` (root) and `apps/mobile/.env.example` as templates. Never commit real `.env` files or secrets.
 
 ### Backend API (`apps/api`)
 
-| Variable                    | Description                                          | Production Example                                                                                               |
-| :-------------------------- | :--------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                  | Environment identifier                               | `production`                                                                                                     |
-| `PORT`                      | API listening port                                   | `5000` (or dynamic port assigned by host)                                                                        |
-| `WEB_ORIGIN`                | Allowed CORS origin (exact frontend URL)             | `https://orbital-web.vercel.app`                                                                                 |
-| `API_PUBLIC_URL`            | Public address of this API, for the GitHub callback. Not needed on Render without a custom domain | `https://api.orbital.app` |
-| `DATABASE_URL`              | Supabase pooled connection string (port 5432/6543)   | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
-| `DIRECT_URL`                | Supabase direct connection string for migrations     | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
-| `SUPABASE_URL`              | Supabase project API URL                             | `https://vwlkirdlezhanvvlwisq.supabase.co`                                                                       |
-| `SUPABASE_ANON_KEY`         | Public anonymous API key                             | `sb_secret_...`                                                                                                  |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key for backend admin operations        | `sb_secret_...`                                                                                                  |
-| `SESSION_SECRET`            | High-entropy cryptographic secret (>= 32 chars)      | `openssl rand -hex 32`                                                                                           |
-| `SESSION_COOKIE_NAME`       | Cookie name for session fallback                     | `orbital.sid`                                                                                                    |
+| Variable | Description | Production Example |
+| --- | --- | --- |
+| `NODE_ENV` | Environment mode | `production` |
+| `PORT` | Listening port | `5000` (or host-assigned) |
+| `WEB_ORIGIN` | Allowed CORS origin (exact web URL) | `https://<your-app>.vercel.app` |
+| `API_PUBLIC_URL` | Public API URL for GitHub callbacks (auto-set on Render if no custom domain) | `https://api.orbital.app` |
+| `DATABASE_URL` | Supabase pooled connection string | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
+| `DIRECT_URL` | Supabase direct connection string for migrations | `postgresql://postgres.xxx:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?connect_timeout=15` |
+| `SUPABASE_URL` | Supabase project URL | `https://<project-ref>.supabase.co` |
+| `SUPABASE_ANON_KEY` | Supabase **publishable/anon** key | `sb_publishable_...` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server-only) | `sb_secret_...` |
+| `SESSION_SECRET` | Random secret (>= 32 chars) | `openssl rand -hex 32` |
+| `SESSION_COOKIE_NAME` | Session cookie name | `orbital.sid` |
+| `COOKIE_SAME_SITE` | Optional cookie policy (`lax` \| `strict` \| `none`) | `none` (cross-origin) |
+
+#### Optional GitHub App Integration (`apps/api`)
+
+| Variable | Description |
+| --- | --- |
+| `GITHUB_APP_ID` | GitHub App ID |
+| `GITHUB_APP_SLUG` | Required when `GITHUB_APP_ID` is set (last segment of `https://github.com/apps/<slug>`) |
+| `GITHUB_CLIENT_ID` | GitHub App OAuth client ID |
+| `GITHUB_CLIENT_SECRET` | GitHub App OAuth client secret |
+| `GITHUB_WEBHOOK_SECRET` | Webhook signature verification secret |
+| `GITHUB_PRIVATE_KEY` | App private key PEM |
 
 ### Frontend Web (`apps/web`)
 
-| Variable                 | Description                               | Production Example                         |
-| :----------------------- | :---------------------------------------- | :----------------------------------------- |
-| `VITE_SUPABASE_URL`      | Supabase project API URL                  | `https://vwlkirdlezhanvvlwisq.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Supabase publishable anonymous key        | `sb_publishable_...`                       |
-| `VITE_API_URL`           | Full base API endpoint for the web client | `https://orbital-api.onrender.com/api/v1`  |
+| Variable | Description | Production Example |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Supabase project URL | `https://<project-ref>.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anon key | `sb_publishable_...` |
+| `VITE_API_URL` | Base API endpoint | `https://<your-api>.onrender.com/api/v1` |
+
+> Never put secrets in `VITE_*` variables — Vite embeds them in the client bundle.
+
+### Mobile App (`apps/mobile`)
+
+Configured in EAS environments (`development`, `preview`, `production`) and locally via `apps/mobile/.env`:
+
+| Variable | Description | Example |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | Base API endpoint | `https://<your-api>.onrender.com/api/v1` |
+| `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL | `https://<project-ref>.supabase.co` |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key | `sb_publishable_...` |
+| `EXPO_PUBLIC_PASSWORD_RESET_URL` | Web password-reset redirect URL | `https://<your-app>.vercel.app/reset-password` |
 
 ---
 
+## 3. Database Migrations, RLS & Backups
 
-## 3. Database Schema, Migrations & Maintenance
+The schema lives in [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) and migrations live in [`apps/api/prisma/migrations/`](../apps/api/prisma/migrations/):
 
-The PostgreSQL schema is defined declaratively in [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma).
+- `20261226000000_baseline`
+- `20261227000000_review_fixes`
+- `20261228000000_invite_links`
+- `20261230113000_push_tokens`
 
-
-### Migrations
-
-Every database change is a migration in [`apps/api/prisma/migrations`](./apps/api/prisma/migrations). Apply new ones before deploying the API:
+### Apply migrations before deploying the API
 
 ```bash
 npm run db:migrate --workspace=apps/api
 ```
 
-A database that was created with `prisma db push` needs a one-time baseline first. Follow step 6 of [FIX-GUIDE.md](FIX-GUIDE.md#step-6-update-the-live-database). Do not use `prisma db push` on a production database: it skips the indexes and row level security that only the migrations contain.
+- Do **not** use `prisma db push` in production — it skips partial unique indexes, enum sort ordering, and RLS statements defined in migrations.
+- For an older database created via `db push`, baseline once with `npm run db:baseline --workspace=apps/api` (see [FIX-GUIDE.md](FIX-GUIDE.md#step-6-update-the-live-database)).
 
-### Row level security
+### Row-level security (RLS)
 
-Every table has row level security enabled and no policies. The API must connect as the role that owns the tables (`postgres` on Supabase). A new table needs `ENABLE ROW LEVEL SECURITY` in its migration.
+Every table has `ROW LEVEL SECURITY` enabled with **no policies**. `apps/api` must connect as the table owner (`postgres` on Supabase). Every new table must include `ALTER TABLE "..." ENABLE ROW LEVEL SECURITY;` in its migration.
 
-### GitHub App
+### Backups & Restore
 
-- Permissions: repository **Issues** (read and write), organization **Members** (read-only).
-- Events: **Issues**, **Issue comment**, **Repository**.
-- Callback URL: `<API_PUBLIC_URL>/api/v1/integrations/github/callback`.
-- `GITHUB_APP_SLUG` is required whenever `GITHUB_APP_ID` is set.
-
-See the [connection flow](GITHUB-CONNECTION-FLOW.md) for how connections are verified.
-
-### Relational Integrity & Cascades
-
-- Foreign key relations utilize `onDelete: Cascade` to ensure complete cleanup (e.g., deleting a Workspace automatically cascades to Teams, Memberships, Issues, Labels, Views, and API Keys).
-- Project deletions safely set `projectId = NULL` on linked issues (`onDelete: SetNull`).
-
-
-### Supabase Automated Backups & PITR
-
-Supabase automatically takes daily backups of the database:
-
-- **Daily Backups:** Available in **Supabase Dashboard > Settings > Database > Backups**.
-- **Point-in-Time Recovery (PITR):** Can be enabled in Supabase Pro for continuous rollbacks to any second within the retention window.
-
-### Manual Backup (`pg_dump`)
+- **Automated:** Supabase Dashboard → **Project Settings → Database → Backups** (enable PITR on Pro for second-level recovery).
+- **Manual backup / restore:**
 
 ```bash
-# Backup database snapshot
+# Backup
 pg_dump "$DIRECT_URL" -F c -b -v -f "orbital_backup_$(date +%Y%m%d_%H%M%S).dump"
-```
 
-
-
-### Manual Restoration (`pg_restore`)
-
-```bash
-# Restore database snapshot
+# Restore
 pg_restore -d "$DIRECT_URL" -v --clean --no-owner "orbital_backup_YYYYMMDD_HHMMSS.dump"
 ```
 
 ---
 
+## 4. Cloud Deployment (Supabase + Render + Vercel)
 
-## 4. Step-by-Step Cloud Deployment (Vercel + Render + Supabase)
+### Step 1: Supabase setup
 
-This setup uses zero-cost / low-cost production hosting with continuous delivery from GitHub:
-
-- **Database & Auth:** Supabase (Cloud PostgreSQL & GoTrue)
-- **Backend API:** Render (Node.js Web Service)
-- **Frontend Web:** Vercel (Edge CDN Static Hosting)
-
----
-
-
-### Step 1: Verify Supabase Settings
-
-
-1. Open the [Supabase Dashboard](https://supabase.com/dashboard/project/vwlkirdlezhanvvlwisq).
-2. Go to **Project Settings > Database**:
-   - Confirm your **Connection string** (URI mode, Port `5432` with connection pooling).
-3. Ensure schema is in sync:
+1. Open your Supabase project dashboard and confirm pooled/direct DB connection strings.
+2. Run migrations:
    ```bash
    npm run db:migrate --workspace=apps/api
    ```
+3. Under **Authentication → URL Configuration**:
+   - **Site URL:** `https://<your-app>.vercel.app`
+   - **Redirect URLs:**
+     - `https://<your-app>.vercel.app/**`
+     - `http://localhost:5173/**` (local web dev)
+     - `orbital://**` (mobile OAuth deep-link callback)
+4. Under **Authentication → Providers → Email**, keep **Confirm email** enabled (invitations match by email).
 
----
+### Step 2: Deploy API on Render
 
-### Step 2: Deploy Backend API on Render
-
-3. Sign up or log in at [render.com](https://render.com).
-4. Click **New +** &rarr; **Web Service**.
-5. Connect your GitHub repository (`Orbital`).
-6. Configure the service settings:
-   - **Name:** `orbital-api`
-   - **Region:** `Tokyo (Japan)` or closest to your Supabase region (`ap-northeast-1`).
-   - **Branch:** `main` (or your active release branch).
-   - **Root Directory:** Leave empty (uses workspace root).
+1. Create a **Web Service** connected to the `Orbital` repository.
+2. Configure:
+   - **Region:** closest to your Supabase region (e.g. `Tokyo` for `ap-northeast-1`).
+   - **Root Directory:** leave empty (monorepo root).
    - **Runtime:** `Node`
    - **Build Command:**
      ```bash
@@ -167,178 +158,113 @@ This setup uses zero-cost / low-cost production hosting with continuous delivery
      ```bash
      node apps/api/src/server.js
      ```
-   - **Instance Type:** `Free` or `Starter`
-7. Under **Environment Variables**, add:
-   - `NODE_ENV`: `production`
-   - `PORT`: `5000`
-   - `DATABASE_URL`: _(your Supabase pooled connection string)_
-   - `DIRECT_URL`: _(your Supabase direct connection string)_
-   - `SUPABASE_URL`: `https://vwlkirdlezhanvvlwisq.supabase.co`
-   - `SUPABASE_ANON_KEY`: _(your Supabase anon key)_
-   - `SUPABASE_SERVICE_ROLE_KEY`: _(your Supabase service role key)_
-   - `SESSION_SECRET`: _(32+ random characters)_
-   - `WEB_ORIGIN`: `https://orbital-web.vercel.app` _(update with your Vercel URL after Step 3)_
-8. In **Advanced Settings**, set **Health Check Path** to:
-   ```text
-   /health
-   ```
-9. Click **Create Web Service**.
-10. Note your public backend URL once deployed:
-    `https://orbital-api-xxxx.onrender.com`
+   - **Health Check Path:** `/health`
+3. Add all backend environment variables from Section 2 (plus GitHub App variables if enabled).
+4. Record your API URL (e.g. `https://<your-api>.onrender.com`).
 
----
+### Step 3: Deploy Web on Vercel
 
-### Step 3: Deploy Frontend on Vercel
-
-1. Log in to [vercel.com](https://vercel.com) and click **Add New** &rarr; **Project**.
-1. Select your `Orbital` GitHub repository.
-1. Configure the build settings:
+1. Import the `Orbital` repository in Vercel.
+2. Configure:
    - **Framework Preset:** `Vite`
-   - **Root Directory:** Click _Edit_ and select **`apps/web`**
+   - **Root Directory:** `apps/web`
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-1. Under **Environment Variables**, add:
+3. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (`https://<your-api>.onrender.com/api/v1`).
+4. Deploy. SPA routing rewrites are configured in [`apps/web/vercel.json`](../apps/web/vercel.json) (and root [`vercel.json`](../vercel.json)).
 
-     | Variable | Value |
-     | :--- | :--- |
-     | `VITE_SUPABASE_URL` | `https://vwlkirdlezhanvvlwisq.supabase.co` |
-     | `VITE_SUPABASE_ANON_KEY` | _(your publishable anon key)_ |
-     | `VITE_API_URL` | `https://orbital-api-xxxx.onrender.com/api/v1` _(Render API URL from Step 2)_ |
+### Step 4: Finalize CORS & GitHub App callback
 
-1. Click **Deploy**.
-
-   > **Note on Client-Side Routing:** The repository includes [`apps/web/vercel.json`](./apps/web/vercel.json) and [`apps/web/public/_redirects`](./apps/web/public/_redirects), routing all incoming paths (`/issues`, `/teams`, `/settings`) to `index.html` so React Router avoids 404s on browser refresh.
-
----
-
-   ```
-
-### Step 4: Configure Supabase Auth Redirect URLs
-
-1. Return to the [Supabase Dashboard](https://supabase.com/dashboard/project/vwlkirdlezhanvvlwisq).
-2. Navigate to **Authentication** &rarr; **URL Configuration**.
-3. Set **Site URL** to:
-   ```text
-   https://<your-vercel-domain>.vercel.app
-   ```
-4. In **Redirect URLs**, add:
-   ```text
-   https://<your-vercel-domain>.vercel.app/**
-   ```
-5. Go to the **Email** sign-in provider and turn on **Confirm email**. Invitations are matched by email address, so an unconfirmed address must never be able to sign in.
-6. Click **Save**. This ensures magic links, email confirmations, and OAuth providers (GitHub/Google) redirect back to your live frontend.
+1. On Render, confirm `WEB_ORIGIN` matches your exact Vercel URL (`https://<your-app>.vercel.app`).
+2. If using the GitHub App:
+   - Permissions: **Issues** (read/write), organization **Members** (read-only).
+   - Events: **Issues**, **Issue comment**, **Repository**.
+   - Callback URL: `<API_PUBLIC_URL>/api/v1/integrations/github/callback`.
+   - See [GITHUB-CONNECTION-FLOW.md](GITHUB-CONNECTION-FLOW.md) for verification details.
 
 ---
 
+## 5. Mobile Deployment (`apps/mobile` via EAS)
 
-### Step 5: Update CORS Origin on Render
+`apps/mobile` uses EAS Build (`apps/mobile/eas.json`) and EAS Update (`runtimeVersion: "1.0.0"` literal in [`apps/mobile/app.json`](../apps/mobile/app.json)).
 
-3. Go to your Render dashboard for `orbital-api`.
-4. In the **Environment** tab, set `WEB_ORIGIN` to your exact Vercel frontend URL:
-   ```env
-   WEB_ORIGIN=https://<your-vercel-domain>.vercel.app
-   ```
-5. Save changes. Render will automatically redeploy with the updated CORS allowlist.
+> **Monorepo requirement:** Always set `NODE_PATH` to `apps/mobile/node_modules` when running `eas update` locally (EAS Build already sets this in `eas.json`).
+
+### Pre-flight check
+
+```bash
+npm run lint --workspace=apps/mobile
+npm test -w apps/mobile
+npm run build -w apps/mobile
+```
+
+### Build a new APK / AAB (required for native module changes)
+
+Any change that adds or updates a native package (e.g. `@react-native-async-storage/async-storage`, `expo-font`, `expo-notifications`, `expo-web-browser`) requires a fresh native build:
+
+```powershell
+# Android preview APK (internal testing)
+Set-Location "d:\Orbital\apps\mobile"
+$env:NODE_PATH = "D:\Orbital\apps\mobile\node_modules"
+eas build --profile preview --platform android
+
+# Android production AAB (Google Play, autoIncrement: true)
+eas build --profile production --platform android
+```
+
+> iOS Ad Hoc / TestFlight builds (`eas build --profile preview|production --platform ios`) require an Apple Developer account (`$99/year`).
+
+### Push a JS-only OTA update (no APK rebuild needed)
+
+```powershell
+Set-Location "d:\Orbital\apps\mobile"
+$env:NODE_PATH = "D:\Orbital\apps\mobile\node_modules"
+eas update --channel preview --platform android --message "Describe your change"
+```
+
+Users can pull and apply the latest compatible update from **Settings → Check for updates**.
+
+> Do **not** push an OTA update that imports a new native module to older APKs — bump `runtimeVersion` in `app.json` and distribute a new native build first.
 
 ---
 
-
-## 5. Health Checks & Monitoring
-
-   Orbital provides built-in health probes suitable for uptime monitors, load balancers, and container orchestration:
+## 6. Health Checks & Monitoring
 
 - **Endpoint:** `GET /health` or `GET /api/v1/health`
-- **Response Format:**
-  ```json
-  {
-    "status": "ok",
-    "service": "orbital-api",
-    "version": "1.0.0",
-    "timestamp": "2026-10-29T16:12:10.867Z",
-    "uptime": 12450,
-    "database": {
-      "status": "connected"
-    }
-  }
-  ```
-- **HTTP Status Codes:**
-  - `200 OK`: PostgreSQL connected via Prisma, API operational.
-  - `503 Service Unavailable`: PostgreSQL connection dropped or unreachable.
+- **200 OK:** `{ "status": "ok", "database": { "status": "connected" }, ... }`
+- **503 Service Unavailable:** PostgreSQL unreachable or disconnected.
 
 ---
 
-## 6. Connecting Model Context Protocol (MCP)
+## 7. Connecting Model Context Protocol (MCP)
 
-Orbital includes a full Model Context Protocol implementation for AI agents.
-
-### A. Desktop AI Assistants (Cursor IDE, Claude Desktop, Antigravity)
-
-Desktop AI tools run the MCP server as a **local process** via `stdio` communicating over HTTPS with your live deployed backend:
-
-1. In your deployed Orbital web app, go to **Settings > API Keys & MCP**.
-2. Click **Create new key** and copy your `orb_...` token.
-4. Configure your assistant:
-
-**Cursor IDE** (`.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "orbital": {
-      "command": "node",
-      "args": ["<PATH_TO_ORBITAL>/apps/mcp/bin/orbital-mcp.js"],
-      "env": {
-        "ORBITAL_API_KEY": "orb_your_generated_token_here",
-        "ORBITAL_API_URL": "https://orbital-api-xxxx.onrender.com/api/v1"
-      }
-    }
-  }
-}
-```
-
-**Claude Desktop** (`claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "orbital": {
-      "command": "node",
-      "args": ["<PATH_TO_ORBITAL>/apps/mcp/bin/orbital-mcp.js"],
-      "env": {
-        "ORBITAL_API_KEY": "orb_your_generated_token_here",
-        "ORBITAL_API_URL": "https://orbital-api-xxxx.onrender.com/api/v1"
-      }
-    }
-  }
-}
-```
-
-### B. Hosted AI Agents (Server-Sent Events)
-
-For remote agent frameworks, the Express API natively serves MCP over HTTP SSE:
-
-- **SSE Stream URL:** `https://orbital-api-xxxx.onrender.com/api/v1/mcp/sse`
-- **Messages Endpoint:** `https://orbital-api-xxxx.onrender.com/api/v1/mcp/messages`
-- **Authentication:** `Authorization: Bearer orb_your_generated_token_here`
-
----
-
-## 7. Production Verification & Smoke Test Checklist
-
-Once deployed, verify the live deployment with this checklist:
-
-1. **Health Probe:**
-   ```bash
-   curl -s https://orbital-api-xxxx.onrender.com/health | jq .
-   # Expected: {"status":"ok","database":{"status":"connected"}}
+1. In Orbital (**Settings → API keys**), generate a key (`orb_...`).
+2. **Local `stdio` (Cursor / Claude Desktop):**
+   ```json
+   {
+     "mcpServers": {
+       "orbital": {
+         "command": "node",
+         "args": ["<PATH_TO_ORBITAL>/apps/mcp/bin/orbital-mcp.js"],
+         "env": {
+           "ORBITAL_API_KEY": "orb_your_generated_token_here",
+           "ORBITAL_API_URL": "https://<your-api>.onrender.com/api/v1"
+         }
+       }
+     }
+   }
    ```
-2. **Frontend Load:** Open `https://<your-app>.vercel.app` in an incognito window.
-3. **Authentication:**
-   - Register a new account or log in with Supabase Auth.
-   - Verify that the Supabase access token is received and attached to subsequent API calls.
-4. **Data Operations:**
-   - Create a workspace and verify that a default team is automatically provisioned.
-   - Create an issue, assign a priority, and move it across columns.
-   - Add a comment and a label to verify relational writes in PostgreSQL.
-5. **SPA Refresh:**
-   - Navigate directly to `https://<your-app>.vercel.app/issues` and refresh the page to confirm that the rewrite rule resolves without 404s.
+3. **Hosted HTTP SSE:**
+   - Stream: `https://<your-api>.onrender.com/api/v1/mcp/sse`
+   - Messages: `https://<your-api>.onrender.com/api/v1/mcp/messages`
+   - Auth header: `Authorization: Bearer orb_your_generated_token_here`
+
+---
+
+## 8. Post-Deploy Smoke Test Checklist
+
+1. **API health:** `curl -s https://<your-api>.onrender.com/health` returns `status: "ok"` and `database.status: "connected"`.
+2. **Web auth & SPA routing:** Load `https://<your-app>.vercel.app`, sign in, navigate to `/<workspace>/issues` and refresh (no 404).
+3. **Web caching:** Switch between **All Issues** and **My Issues** and confirm no stale rows flash from the previous scope.
+4. **Core writes:** Create a workspace/issue, move status, add comment/label, and confirm persistence across refresh.
+5. **Mobile:** Install latest APK, verify Google/GitHub OAuth returns via `orbital://login`, verify offline/cold-launch cached data, test theme persistence across logout, and check **Settings → Check for updates**.

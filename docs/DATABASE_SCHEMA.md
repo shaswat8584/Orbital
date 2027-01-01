@@ -1,584 +1,221 @@
 # Orbital — Database Schema
 
-> **Status notice:** Orbital has migrated from MongoDB/Mongoose to **PostgreSQL + Prisma** (hosted on Supabase). Treat this document as historical design reference; the live source of truth is [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma).
+**Version:** 2.1 (detailed, migration- & service-verified)  
+**Database:** PostgreSQL 15+ (hosted on Supabase)  
+**ORM:** Prisma (`@prisma/client` `^6.19.3`)  
+**Source of truth:** [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) & [`apps/api/prisma/migrations/`](../apps/api/prisma/migrations/)  
+**Related docs:** [TECHNICAL_ARCHITECTURE.md](./TECHNICAL_ARCHITECTURE.md) · [DEPLOYMENT.md](./DEPLOYMENT.md)
 
-**Version:** 1.0  
-**Database:** MongoDB  
-**ODM:** Mongoose  
-**Language:** JavaScript only  
-**Status:** Initial schema specification
+---
 
-## 1. Purpose
+## 1. Overview & Modeling Principles
 
-This document defines Orbital's initial MongoDB data model, collection responsibilities, relationships, indexes, validation rules, and data-integrity requirements.
+Orbital uses **23 PostgreSQL tables** (22 Prisma models plus the implicit `_IssueLabels` join table) and **6 PostgreSQL enums**.
 
-The schema supports workspaces, teams, issues, projects, comments, labels, activity history, notifications, and saved views.
+1. **Multi-tenant workspace isolation:** Every workspace-owned record carries `workspace_id` (or belongs to a parent with `workspace_id`). Cross-workspace references are rejected in backend services.
+2. **Row-level security (RLS) on all 23 tables:** Every table has `ENABLE ROW LEVEL SECURITY` with **zero policies**. Clients never query PostgreSQL directly; only `apps/api` connects as the table owner (`postgres` on Supabase).
+3. **UUID primary keys:** Models use `gen_random_uuid()` (`UUID`) except `sessions.sid` (`TEXT`), `github_comment_receipts` (composite PK), `github_outbound_writes` (composite PK), and `_IssueLabels` (composite PK).
+4. **Naming conventions:** Prisma `camelCase` fields map to PostgreSQL `snake_case` columns via `@map` / `@@map`. Prisma-managed `@updatedAt` columns are `TIMESTAMP(3) NOT NULL` with no DB-level `DEFAULT`.
+5. **Immutable issue numbering:** Teams maintain an atomic `issue_counter`; issues store unique `(team_id, sequence_number)` and `(workspace_id, identifier)`.
+6. **Zero schema-vs-migration drift:** Final migrated SQL matches `schema.prisma` for all columns, types, defaults, nullability, and FK actions.
 
-### Explicit exclusions
+---
 
-Do not add collections or fields for:
+## 2. Enums
 
-- Cycles or sprint planning
-- AI functionality
-- GitHub integrations or pull requests
+| Enum | Ordered Values | Notes |
+| --- | --- | --- |
+| `WorkspaceRole` | `owner`, `admin`, `member` | Workspace RBAC |
+| `TeamRole` | `admin`, `lead`, `member` | Team-level role |
+| `StatusCategory` | `backlog`, `unstarted`, `started`, `completed`, `canceled` | Workflow grouping for `team_statuses` |
+| `IssuePriority` | `none`, `low`, `medium`, `high`, `urgent` | Reordered in `review_fixes` so PostgreSQL sorts least → most urgent |
+| `ProjectStatus` | `planned`, `in_progress`, `completed`, `canceled` | Project lifecycle |
+| `InvitationStatus` | `pending`, `accepted`, `declined` | Email invitation lifecycle |
 
-## 2. Data-modeling principles
+---
 
-1. Every workspace-owned resource must be associated with a workspace, directly or through a validated parent relationship.
-2. The backend is responsible for authorization and relationship validation.
-3. Use MongoDB ObjectIds for internal references.
-4. Use stable, human-readable identifiers for issues.
-5. Embed small, bounded data that is usually read and updated with its parent; reference independently managed or potentially large data.
-6. Add indexes for demonstrated query patterns and uniqueness constraints.
-7. Avoid unbounded arrays, especially for comments, activities, and notifications.
-8. Use timestamps consistently.
-9. Do not treat Mongoose validation as a substitute for authorization or cross-document integrity checks.
+## 3. Entity-Relationship Diagram
 
-## 3. Collections overview
-
-| Collection        | Purpose                                                           |
-| ----------------- | ----------------------------------------------------------------- |
-| `users`           | User profiles and password hashes                                 |
-| `sessions`        | Server-side authentication sessions, managed by the session store |
-| `workspaces`      | Tenant/workspace records                                          |
-| `memberships`     | User membership and role within a workspace                       |
-| `teams`           | Teams and their issue-number counters/status configuration        |
-| `teamMemberships` | Team-level membership                                             |
-| `issues`          | Issues and their current state                                    |
-| `projects`        | Project metadata and lifecycle                                    |
-| `comments`        | Issue discussion                                                  |
-| `labels`          | Workspace- or team-scoped labels                                  |
-| `activities`      | Issue activity history                                            |
-| `notifications`   | In-app notifications                                              |
-| `savedViews`      | Saved filters and sorting configurations                          |
-
-Use the configured session store for session persistence. Do not create a custom `sessions` model unless the selected session-store implementation specifically requires it.
-
-## 4. Relationship overview
-
-```text
-User ──< Membership >── Workspace
-Workspace ──< Team
-Team ──< TeamMembership >── User
-Team ──< Issue
-Team ──< Project
-Project ──< Issue (optional association)
-Issue ──< Comment
-Issue ──< Activity
-Issue >──< Label
-User ──< Notification
-User ──< SavedView
+```mermaid
+erDiagram
+  User ||--o{ WorkspaceMembership : has
+  Workspace ||--o{ WorkspaceMembership : has
+  Workspace ||--o{ WorkspaceInvitation : sends
+  Workspace ||--o{ InviteLink : exposes
+  Project ||--o| InviteLink : scopes
+  Workspace ||--o{ Team : contains
+  Team ||--o{ TeamMembership : has
+  User ||--o{ TeamMembership : joins
+  Team ||--o{ TeamStatus : defines
+  Workspace ||--o{ Project : contains
+  Team ||--o{ Project : owns
+  Workspace ||--o{ Issue : contains
+  Team ||--o{ Issue : numbers
+  TeamStatus ||--o{ Issue : categorizes
+  Project ||--o{ Issue : groups
+  Issue ||--o{ Comment : has
+  Issue ||--o{ Activity : records
+  Issue }o--o{ Label : tagged_via__IssueLabels
+  Workspace ||--o{ Notification : scopes
+  User ||--o{ Notification : receives
+  User ||--o{ PushToken : registers
+  User ||--o{ ApiKey : owns
+  Workspace ||--o{ SavedView : stores
+  Workspace ||--o{ GithubInstallation : connects
+  Issue ||--o{ IssueLink : links
+  IssueLink ||--o{ GithubCommentReceipt : tracks
+  Comment ||--o{ GithubCommentReceipt : mirrors
+  IssueLink ||--o{ GithubOutboundWrite : fingerprints
 ```
 
-A project belongs to one team in the initial version. An issue belongs to one team and may optionally belong to one project. If multi-team projects become a real requirement, revise this relationship deliberately.
-
-## 5. Collection specifications
-
-### 5.1 `users`
-
-```js
-{
-  _id: ObjectId,
-  name: String,
-  email: String,
-  passwordHash: String,
-  avatarUrl: String, // optional
-  preferences: {
-    theme: String // "dark" | "light" | "system"
-  },
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Normalize email before storing.
-- Enforce unique email addresses.
-- Hash passwords using Argon2id or bcrypt with an appropriate work factor.
-- Never return `passwordHash` in API responses.
-- Validate `name` and `email` length and format.
-- Do not store authentication secrets in profile fields.
-
-**Indexes**
-
-- Unique index on `{ email: 1 }`.
-
-### 5.2 `workspaces`
-
-```js
-{
-  _id: ObjectId,
-  name: String,
-  slug: String,
-  createdBy: ObjectId, // ref: User
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- `createdBy` references an existing user.
-- Slug format must be validated and normalized.
-- Decide whether slugs are globally unique or unique per owner; use the corresponding index and keep the policy consistent.
-- Workspace creation should also create the initial owner membership.
-
-**Indexes**
-
-- Unique index on `{ slug: 1 }` if globally unique.
-- Otherwise, use a documented scoped uniqueness rule.
-
-### 5.3 `memberships`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId, // ref: Workspace
-  userId: ObjectId,      // ref: User
-  role: String,          // "owner" | "admin" | "member"
-  status: String,        // "invited" | "active" | "suspended"
-  invitedBy: ObjectId,   // optional ref: User
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- A user may have only one membership record per workspace.
-- Only authorized roles may invite, suspend, or remove members.
-- Invitations must use random, expiring tokens. Store a token hash rather than a reusable plaintext token.
-- Protect against removing or demoting the final workspace owner.
-- Validate membership state before granting access.
-
-**Indexes**
-
-- Unique compound index `{ workspaceId: 1, userId: 1 }`.
-- `{ userId: 1, status: 1 }` for listing a user's active workspaces.
-
-### 5.4 `teams`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId, // ref: Workspace
-  name: String,
-  key: String,           // e.g. "ENG"
-  description: String,
-  issueCounter: Number,
-  statuses: [
-    {
-      _id: ObjectId,
-      name: String,
-      category: String,  // "backlog" | "unstarted" | "started" |
-                         // "completed" | "canceled"
-      position: Number
-    }
-  ],
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Team keys must be unique within a workspace.
-- Team keys must match a documented format, for example uppercase letters and digits.
-- `issueCounter` starts at zero and is incremented atomically.
-- Each status must have a valid category and unique ordering position within the team.
-- Do not allow a team to lose all usable statuses.
-- Validate status changes against the team's configured statuses.
-
-**Indexes**
-
-- Unique compound index `{ workspaceId: 1, key: 1 }`.
-
-**Issue numbering**
-
-1. Atomically increment the team's `issueCounter`.
-2. Use the returned sequence to create the issue identifier, such as `ENG-123`.
-3. Persist the issue with the allocated sequence.
-4. Use a transaction when the counter update and issue creation must be atomic together.
-5. Sequence gaps are acceptable if a failure consumes a number; duplicate identifiers are not.
-
-### 5.5 `teamMemberships`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  teamId: ObjectId, // ref: Team
-  userId: ObjectId, // ref: User
-  role: String,     // e.g. "member" | "lead"
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Team and user must belong to the same workspace through valid records.
-- Team membership must not grant access to a workspace unless the user also has an active workspace membership.
-- Decide whether issue assignment requires team membership. Enforce the policy consistently.
-
-**Indexes**
-
-- Unique compound index `{ teamId: 1, userId: 1 }`.
-- `{ workspaceId: 1, userId: 1 }`.
-
-### 5.6 `issues`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  teamId: ObjectId,
-  sequence: Number,
-  identifier: String, // e.g. "ENG-123"
-
-  title: String,
-  description: String, // plain text or sanitized editor document
-
-  status: String,
-  statusCategory: String,
-  priority: String,   // "urgent" | "high" | "medium" | "low" | "none"
-
-  creatorId: ObjectId,
-  assigneeId: ObjectId, // optional
-  projectId: ObjectId,  // optional
-  labelIds: [ObjectId],
-
-  dueDate: Date,        // optional
-  completedAt: Date,    // optional
-
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- `workspaceId` must match the referenced team.
-- `sequence` is a positive integer and is immutable after creation.
-- `identifier` is generated by the backend and is immutable.
-- Enforce allowed status and priority values.
-- `status` must refer to a configured status for the issue's team. If statuses are stored as embedded team objects, validate the status and category against the team.
-- `statusCategory` must match the configured category for the selected status.
-- The assignee must be eligible for assignment according to workspace/team policy.
-- If `projectId` is set, the project must belong to the same workspace and, in the initial model, the same team.
-- Each label must be in a scope usable by the issue.
-- Do not accept arbitrary `workspaceId`, `creatorId`, or `identifier` values from the client.
-- Consider optimistic concurrency or version checks if concurrent edits become a problem.
-
-**Indexes**
-
-- Unique compound index `{ teamId: 1, sequence: 1 }`.
-- Unique compound index `{ teamId: 1, identifier: 1 }`.
-- `{ workspaceId: 1, teamId: 1, statusCategory: 1, updatedAt: -1 }`.
-- `{ workspaceId: 1, assigneeId: 1, statusCategory: 1 }`.
-- `{ workspaceId: 1, projectId: 1, statusCategory: 1 }`.
-- `{ workspaceId: 1, priority: 1, updatedAt: -1 }`.
-- `{ workspaceId: 1, createdAt: -1 }`.
-
-Add or remove indexes based on measured query patterns. Review compound-index field order against actual queries.
-
-### 5.7 `projects`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  teamId: ObjectId,
-  name: String,
-  description: String,
-  status: String, // "planned" | "in_progress" | "completed" | "canceled"
-  ownerId: ObjectId, // optional ref: User
-  createdBy: ObjectId,
-  completedAt: Date, // optional
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Team must belong to the same workspace.
-- Owner must have appropriate access to the workspace and team.
-- Project status must be from the supported set.
-- In the initial version, a project belongs to one team.
-- Progress is derived from associated issues; do not store a separate percentage unless there is a clear reason and a reliable consistency strategy.
-
-**Indexes**
-
-- `{ workspaceId: 1, teamId: 1, status: 1, updatedAt: -1 }`.
-- `{ workspaceId: 1, ownerId: 1, status: 1 }`.
-
-### 5.8 `comments`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  issueId: ObjectId,
-  authorId: ObjectId,
-  body: String,
-  createdAt: Date,
-  updatedAt: Date,
-  deletedAt: Date // optional soft-delete timestamp
-}
-```
-
-**Rules**
-
-- Issue must exist in the same workspace.
-- Author must be authorized to access and comment on the issue.
-- Only the author or an authorized administrator may edit/delete a comment, according to product policy.
-- Enforce body length limits.
-- If rich text is supported, sanitize content before rendering.
-- Soft-deleted comments must not expose their original body through ordinary APIs.
-
-**Indexes**
-
-- `{ issueId: 1, createdAt: 1 }`.
-- `{ workspaceId: 1, authorId: 1, createdAt: -1 }` only if a supported query needs it.
-
-### 5.9 `labels`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  teamId: ObjectId, // optional; null means workspace-wide
-  name: String,
-  color: String,    // validated hex or approved token
-  createdBy: ObjectId,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Define whether a label is workspace-wide or team-specific.
-- A non-null `teamId` must reference a team in the same workspace.
-- Normalize names for duplicate detection.
-- Validate color values rather than accepting arbitrary CSS.
-- When a label is deleted, define whether associated issue references are removed, retained, or migrated.
-
-**Indexes**
-
-- `{ workspaceId: 1, name: 1 }`.
-- Consider separate partial unique indexes for workspace-wide labels and team-specific labels if enforcing scoped uniqueness at the database level.
-
-### 5.10 `activities`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  issueId: ObjectId,
-  actorId: ObjectId, // may be null for a system-generated event
-  action: String,
-  changes: Object,   // constrained, structured before/after values
-  createdAt: Date
-}
-```
-
-Example action names:
-
-- `issue.created`
-- `issue.updated`
-- `issue.status_changed`
-- `issue.priority_changed`
-- `issue.assignee_changed`
-- `issue.project_changed`
-- `comment.created`
-
-**Rules**
-
-- Generate activities from backend domain operations, never from a trusted client-supplied activity payload.
-- Record only the details needed for an understandable history.
-- Do not store passwords, session secrets, or other sensitive values.
-- Decide whether activities are immutable. The recommended default is append-only.
-- If an operation updates an issue and records activity, use a transaction when both writes must succeed together.
-
-**Indexes**
-
-- `{ issueId: 1, createdAt: -1 }`.
-- `{ workspaceId: 1, createdAt: -1 }` if workspace activity feeds are implemented.
-
-### 5.11 `notifications`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  recipientId: ObjectId,
-  actorId: ObjectId, // optional
-  type: String,
-  resourceType: String,
-  resourceId: ObjectId,
-  readAt: Date,      // null when unread
-  createdAt: Date
-}
-```
-
-**Rules**
-
-- Only create notifications for relevant recipients.
-- Recheck resource access when retrieving or opening a notification.
-- Avoid duplicate notifications for the same event and recipient where practical.
-- Do not include sensitive resource content in notification payloads.
-- Define retention and cleanup behavior as usage grows.
-
-**Indexes**
-
-- `{ recipientId: 1, readAt: 1, createdAt: -1 }`.
-- `{ workspaceId: 1, recipientId: 1, createdAt: -1 }`.
-
-### 5.12 `savedViews`
-
-```js
-{
-  _id: ObjectId,
-  workspaceId: ObjectId,
-  ownerId: ObjectId,
-  name: String,
-  scope: String, // "issues" | "projects"
-  filters: Object,
-  sort: Object,
-  visibleColumns: [String],
-  visibility: String, // "private" | "workspace"
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Rules**
-
-- Validate filter and sort fields against an allowlist.
-- Never pass client-provided filters directly to MongoDB.
-- Private views are visible only to their owner and authorized administrators where applicable.
-- Workspace views are readable only by authorized workspace members.
-- Keep view configuration bounded in size.
-
-**Indexes**
-
-- `{ workspaceId: 1, ownerId: 1, scope: 1 }`.
-- `{ workspaceId: 1, visibility: 1, scope: 1 }`.
-
-## 6. Status and Priority Rules
-
-### Status categories
-
-Supported categories:
-
-- `backlog`
-- `unstarted`
-- `started`
-- `completed`
-- `canceled`
-
-Teams may define labels such as "Todo" or "In Review", but each status must map to a supported category.
-
-When an issue transitions:
-
-- Set its status to a valid status configured for the team.
-- Derive `statusCategory` from that configuration.
-- Set `completedAt` when entering a completed state.
-- Clear or update `completedAt` according to a documented rule when leaving a completed state.
-
-### Priority values
-
-Supported values:
-
-- `urgent`
-- `high`
-- `medium`
-- `low`
-- `none`
-
-Use the same values in the database, API, and frontend. Display labels may be capitalized in the UI.
-
-## 7. Workspace Isolation and Authorization
-
-For every request:
-
-1. Authenticate the user.
-2. Confirm active workspace membership.
-3. Verify team or resource access.
-4. Validate all referenced records.
-5. Execute the operation with workspace-scoped queries.
-6. Return only permitted fields.
-
-Never rely on an ID being difficult to guess as an access-control mechanism.
-
-For example, an issue lookup should be constrained to the user's authorized workspace or team scope. Do not fetch an arbitrary issue by `_id` and return it without checking authorization.
-
-## 8. Deletion and Referential Integrity
-
-MongoDB does not automatically cascade deletes across collections. Implement deletion behavior explicitly.
-
-Before deleting a workspace, team, project, label, user, or issue, define:
-
-- Whether deletion is allowed.
-- Which records are retained, deleted, or reassigned.
-- Whether soft deletion is required.
-- How activity history is preserved.
-- Whether the operation requires a transaction.
-
-Recommended initial policy:
-
-- Protect the final workspace owner.
-- Prevent deleting a team that still contains active issues unless an explicit migration/deletion flow exists.
-- For project deletion, require a defined policy for associated issues; preferably unlink issues rather than delete them automatically.
-- On label deletion, remove the label reference from associated issues.
-- Use soft deletion for comments if retaining discussion history is important.
-- Do not hard-delete users if it would break required ownership or audit records; define account-deactivation behavior first.
-
-## 9. Mongoose Implementation Rules
-
-- Keep each model in its owning backend module.
-- Use explicit schemas and enums.
-- Enable timestamps where appropriate.
-- Avoid unrestricted `strict: false` schemas.
-- Never expose Mongoose documents directly without response shaping.
-- Use `.select()` to avoid retrieving sensitive or unnecessary fields.
-- Validate ObjectId inputs before querying.
-- Handle duplicate-key errors explicitly.
-- Avoid unbounded `.populate()` chains.
-- Use transactions only where multi-document consistency requires them.
-- Create indexes deliberately and review them before production.
-- Do not depend on automatic production index creation without an operational plan.
-
-## 10. Data Integrity Test Checklist
-
-- [ ] Email uniqueness is enforced.
-- [ ] Workspace membership uniqueness is enforced.
-- [ ] Team keys are unique within a workspace.
-- [ ] Team issue sequence and identifier are unique.
-- [ ] Clients cannot select arbitrary issue identifiers.
-- [ ] Issues cannot reference projects from another workspace or team.
-- [ ] Labels cannot be associated outside their permitted scope.
-- [ ] Unauthorized users cannot access another workspace's records.
-- [ ] Only eligible users can be assigned to issues.
-- [ ] Invalid status and priority values are rejected.
-- [ ] Project progress is calculated consistently.
-- [ ] Activities are generated by trusted backend logic.
-- [ ] Notification access is authorized.
-- [ ] Deletion behavior preserves required integrity.
-
-## 11. Schema Change Policy
-
-When changing the schema:
-
-1. Update this document.
-2. Update the Mongoose schema and validation.
-3. Identify existing records that need migration.
-4. Make migration scripts safe to rerun where practical.
-5. Add or update indexes.
-6. Add tests for new constraints and old-data compatibility.
-7. Document deployment ordering if the application and schema cannot change simultaneously.
-
-**Schema principle:** Prefer explicit, validated relationships and strong workspace boundaries over convenience shortcuts.
+---
+
+## 4. Tables Reference (All 23 Tables — RLS Enabled on Every Table)
+
+### 4.1 Identity, Sessions & API Keys
+
+| Table | Key Columns & Types | Unique / Indexes | Notes & FKs |
+| --- | --- | --- | --- |
+| `users` | `id UUID PK`, `email TEXT`, `name TEXT`, `avatar_url TEXT?`, `github_id TEXT?`, `github_username TEXT?`, `github_avatar TEXT?`, `preferences JSONB DEFAULT '{"theme":"dark"}'`, `created_at`, `updated_at` | UNIQUE `email`, `github_id`, `github_username` | Auth passwords/OAuth live in Supabase Auth, not `users`. |
+| `sessions` | `sid TEXT PK`, `data JSONB`, `expires_at TIMESTAMP(3)` | INDEX `expires_at` | `express-session` store (`PrismaSessionStore`). |
+| `api_keys` | `id UUID PK`, `user_id UUID`, `name TEXT`, `key_hash TEXT`, `key_prefix TEXT`, `last_used_at?`, `expires_at?`, `created_at`, `updated_at` | UNIQUE `key_hash`; INDEX `user_id` | FK `user_id → users(id) ON DELETE CASCADE`. |
+| `push_tokens` | `id UUID PK`, `user_id UUID`, `token TEXT`, `platform TEXT`, `created_at`, `updated_at` | UNIQUE `token`; INDEX `user_id` | FK `user_id → users(id) ON DELETE CASCADE`. Added in `push_tokens` migration. |
+
+### 4.2 Workspaces, Memberships & Invitations
+
+| Table | Key Columns & Types | Unique / Indexes | Notes & FKs |
+| --- | --- | --- | --- |
+| `workspaces` | `id UUID PK`, `name TEXT`, `slug TEXT`, `created_by_id UUID`, `created_at`, `updated_at` | UNIQUE `slug` | FK `created_by_id → users(id) ON DELETE CASCADE`. |
+| `workspace_memberships` | `id UUID PK`, `workspace_id UUID`, `user_id UUID`, `role WorkspaceRole DEFAULT 'member'`, `created_at`, `updated_at` | UNIQUE `(workspace_id, user_id)`; INDEX `user_id` | FKs cascade from `workspaces` & `users`. |
+| `workspace_invitations` | `id UUID PK`, `workspace_id UUID`, `email TEXT`, `role WorkspaceRole DEFAULT 'member'`, `token TEXT` (Prisma: `tokenHash`), `inviter_id UUID`, `status InvitationStatus DEFAULT 'pending'`, `expires_at`, `created_at`, `updated_at` | UNIQUE `token`; **SQL partial unique** `(workspace_id, lower(btrim(email))) WHERE status = 'pending'`; INDEX `(workspace_id, email)`, `email` | FKs cascade from `workspaces` & `users`. |
+| `invite_links` | `id UUID PK`, `workspace_id UUID`, `project_id UUID?`, `token TEXT`, `created_by_id UUID?`, `created_at` | UNIQUE `token`, `project_id`; **SQL partial unique** `(workspace_id) WHERE project_id IS NULL`; INDEX `workspace_id` | `project_id` cascades from `projects`; `created_by_id` `SetNull`. Added in `invite_links` migration. |
+
+### 4.3 Teams, Projects, Issues & Labels
+
+| Table | Key Columns & Types | Unique / Indexes | Notes & FKs |
+| --- | --- | --- | --- |
+| `teams` | `id UUID PK`, `workspace_id UUID`, `name TEXT`, `key TEXT`, `description TEXT DEFAULT ''`, `issue_counter INT DEFAULT 0`, `created_by_id UUID`, `created_at`, `updated_at` | UNIQUE `(workspace_id, key)` | FKs cascade from `workspaces` & `users`. |
+| `team_memberships` | `id UUID PK`, `team_id UUID`, `user_id UUID`, `role TeamRole DEFAULT 'member'`, `created_at`, `updated_at` | UNIQUE `(team_id, user_id)` | FKs cascade from `teams` & `users`. |
+| `team_statuses` | `id UUID PK`, `team_id UUID`, `name TEXT`, `category StatusCategory DEFAULT 'unstarted'`, `position INT DEFAULT 0`, `created_at`, `updated_at` | UNIQUE `(team_id, name)` | FK cascades from `teams`. |
+| `projects` | `id UUID PK`, `workspace_id UUID`, `team_id UUID?`, `name TEXT`, `description TEXT DEFAULT ''`, `status ProjectStatus DEFAULT 'planned'`, `target_date?`, `completed_at?`, `owner_id UUID?`, `created_by_id UUID`, `created_at`, `updated_at` | INDEX `(workspace_id, updated_at)` | `team_id` & `owner_id` `SetNull`; `workspace_id` & `created_by_id` `Cascade`. |
+| `issues` | `id UUID PK`, `identifier TEXT`, `sequence_number INT`, `title TEXT`, `description TEXT DEFAULT ''`, `status_name TEXT`, `status_category StatusCategory DEFAULT 'unstarted'`, `status_id UUID?`, `priority IssuePriority DEFAULT 'none'`, `team_id UUID`, `workspace_id UUID`, `project_id UUID?`, `creator_id UUID`, `assignee_id UUID?`, `due_date?`, `completed_at?`, `created_at`, `updated_at` | UNIQUE `(team_id, sequence_number)`, `(workspace_id, identifier)`; INDEX `(workspace_id, team_id)`, `(workspace_id, updated_at)`, `project_id`, `status_id`, `assignee_id` | `status_id`, `project_id`, `assignee_id` `SetNull`; `team_id`, `workspace_id`, `creator_id` `Cascade`. |
+| `labels` | `id UUID PK`, `workspace_id UUID`, `team_id UUID?`, `name TEXT`, `color TEXT DEFAULT '#6D5CE7'`, `created_at`, `updated_at` | UNIQUE `(workspace_id, team_id, name)`; **SQL partial unique** `(workspace_id, name) WHERE team_id IS NULL` | `team_id` intentionally has **no FK**; cleaned up manually on team delete. |
+| `_IssueLabels` | `A UUID`, `B UUID` | PK `_IssueLabels_AB_pkey (A, B)`; INDEX `_IssueLabels_B_index (B)` | Implicit Prisma M:N join table: `A → issues(id) CASCADE`, `B → labels(id) CASCADE`. |
+
+### 4.4 Collaboration, Views & Notifications
+
+| Table | Key Columns & Types | Unique / Indexes | Notes & FKs |
+| --- | --- | --- | --- |
+| `comments` | `id UUID PK`, `issue_id UUID`, `user_id UUID`, `body TEXT`, `deleted_at?`, `created_at`, `updated_at` | INDEX `issue_id` | Soft delete sets `deleted_at`. FKs cascade from `issues` & `users`. |
+| `activities` | `id UUID PK`, `issue_id UUID`, `user_id UUID`, `type TEXT`, `metadata JSONB DEFAULT '{}'`, `created_at` | INDEX `issue_id` | Append-only history. FKs cascade from `issues` & `users`. |
+| `notifications` | `id UUID PK`, `workspace_id UUID`, `user_id UUID`, `type TEXT`, `title TEXT`, `message TEXT`, `resource_id TEXT?`, `read BOOLEAN DEFAULT false`, `created_at`, `updated_at` | INDEX `(user_id, workspace_id, read)` | `resource_id` is `TEXT` (no FK); resolved against `Issue`/`Comment`. |
+| `saved_views` | `id UUID PK`, `workspace_id UUID`, `user_id UUID`, `name TEXT`, `scope TEXT DEFAULT 'issues'`, `filters JSONB DEFAULT '{}'`, `sort TEXT DEFAULT '-updatedAt'`, `visibility TEXT DEFAULT 'private'`, `created_at`, `updated_at` | INDEX `(workspace_id, user_id)` | FKs cascade from `workspaces` & `users`. |
+
+### 4.5 GitHub Integration
+
+| Table | Key Columns & Types | Unique / Indexes | Notes & FKs |
+| --- | --- | --- | --- |
+| `github_installations` | `id UUID PK`, `workspace_id UUID`, `connected_by_id UUID?`, `installation_id TEXT`, `account_login TEXT`, `owner_github_id TEXT?`, `owner_verified_at?`, `default_team_id UUID?`, `repo_mappings JSONB DEFAULT '{}'`, `settings JSONB`, `created_at`, `updated_at` | UNIQUE `(workspace_id, installation_id)`; INDEX `workspace_id`, `(workspace_id, connected_by_id)`, `installation_id` | `connected_by_id` & `default_team_id` intentionally have **no FKs**. |
+| `issue_links` | `id UUID PK`, `workspace_id UUID`, `issue_id UUID`, `provider TEXT`, `type TEXT`, `external_id TEXT`, `repo_full_name TEXT`, `issue_number INT?`, `title TEXT`, `url TEXT`, `state TEXT`, `content_hash TEXT?`, `sync_error TEXT?`, `last_synced_at?`, `metadata JSONB DEFAULT '{}'`, `created_at`, `updated_at` | UNIQUE `(workspace_id, provider, type, external_id)`; INDEX `(workspace_id, issue_id)` | FKs cascade from `workspaces` & `issues`. |
+| `github_comment_receipts` | `issue_link_id UUID`, `github_comment_id TEXT`, `comment_id UUID?` | PK `(issue_link_id, github_comment_id)`; INDEX `comment_id` | `issue_link_id` cascades; `comment_id` `SetNull`. |
+| `github_outbound_writes` | `issue_link_id UUID`, `fingerprint TEXT`, `created_at` | PK `(issue_link_id, fingerprint)` | FK cascades from `issue_links`. 24h echo-detection fingerprints. |
+
+---
+
+## 5. SQL-Only Indexes & Migrations History
+
+These constraints cannot be fully expressed in Prisma schema syntax and live directly in SQL migrations:
+
+| Index / Change | Migration | Definition |
+| --- | --- | --- |
+| `workspace_invitations_pending_email_key` | `20261227000000_review_fixes` | `UNIQUE (workspace_id, lower(btrim(email))) WHERE status = 'pending'` |
+| `labels_workspace_wide_name_key` | `20261227000000_review_fixes` | `UNIQUE (workspace_id, name) WHERE team_id IS NULL` (replaces dropped `labels_workspace_id_name_key`) |
+| `invite_links_workspace_key` | `20261228000000_invite_links` | `UNIQUE (workspace_id) WHERE project_id IS NULL` |
+| `IssuePriority` enum reorder | `20261227000000_review_fixes` | Recreated in least → most urgent order (`none`, `low`, `medium`, `high`, `urgent`) |
+| RLS enablement | `review_fixes`, `invite_links`, `push_tokens` | `ENABLE ROW LEVEL SECURITY` on all 23 tables (0 policies) |
+
+> **Note:** `schema.prisma` documents the SQL-only partial unique indexes on `labels` and `invite_links` in comments; `workspace_invitations_pending_email_key` is enforced in SQL migration only.
+
+| Migration | Summary |
+| --- | --- |
+| `20261226000000_baseline` | Initial PostgreSQL schema baseline |
+| `20261227000000_review_fixes` | Partial unique indexes (invitations, workspace-wide labels), SHA-256 invitation token hashing, `IssuePriority` reorder, `github_installations` owner verification columns & backfill, `github_comment_receipts.comment_id`, `github_outbound_writes`, `sessions`, RLS on 21 tables |
+| `20261228000000_invite_links` | `invite_links` table, `invite_links_workspace_key`, RLS |
+| `20261230113000_push_tokens` | `push_tokens` table, indexes, RLS |
+
+---
+
+## 6. JSON Column Shapes & Enum Conventions
+
+### 6.1 `User.preferences`
+Replaced wholesale on `PATCH /auth/me` (no deep merge). Default: `{"theme":"dark"}`.
+- `theme`: `'dark' | 'light' | 'system' | 'sky-light' | 'sky-dark' | 'ink-light' | 'ink-dark' | 'sketch-lime' | 'sketch-citrus' | 'lagoon-dark' | 'comic' | 'retro'`.
+
+### 6.2 `Activity.type` & `Activity.metadata`
+Skipped when `!actorId`. Non-transactional errors are caught/logged; transactional errors rethrow.
+
+| `type` | `metadata` shape |
+| --- | --- |
+| `'issue.created'` | `{ identifier, title, status, priority }` |
+| `'issue.title_changed'` | `{ before, after }` |
+| `'issue.description_changed'` | `{ before, after }` (truncated to 100 chars each) |
+| `'issue.priority_changed'` | `{ before, after }` |
+| `'issue.assignee_changed'` | `{ before, after }` (UUID or `null`) |
+| `'issue.status_changed'` | `{ before, after }` (status name) |
+| `'issue.labels_changed'` | `{ before, after }` (UUID arrays) |
+| `'issue.project_changed'` | `{ before, after }` (UUID or `null`) |
+| `'comment.created'` | `{ commentId, preview }` (`body.trim().slice(0, 80)`); soft-delete strips `preview` → `{ commentId }` |
+
+### 6.3 `Notification.type` & `resource_id`
+Unread duplicates are suppressed by `(workspaceId, userId, type, resourceId, read: false)`. Self-notifications are skipped.
+
+| `type` | `resource_id` | Push-eligible? |
+| --- | --- | --- |
+| `'issue.assigned'` | `issue.id` (UUID string) | Yes |
+| `'comment.created'` | `comment.id` (UUID string) | Yes |
+| `'github.disconnected'` | `null` | No |
+
+### 6.4 `SavedView` Fields
+- `scope`: `'issues'` (default) \| `'projects'`
+- `visibility`: `'private'` (default) \| `'workspace'`
+- `filters`: map of `string (trimmed, max 200) | number | boolean | null`
+  - `issues`: `status`, `statusCategory`, `priority`, `assigneeId`, `labelId`, `projectId`, `teamId`, `q`
+  - `projects`: `status`, `teamId`, `ownerId`, `q`
+- `sort` (default `'-updatedAt'`): `createdAt`, `-createdAt`, `updatedAt`, `-updatedAt`, `priority`, `-priority`, `title`, `-title`, `name`, `-name`
+
+### 6.5 `GithubInstallation.repo_mappings` & `settings`
+- `repo_mappings`: keyed by `repoFullName` (min 3 chars) → `{ teamId: UUID, syncMode: 'two_way' | 'inbound' | 'off', statusLabels: boolean }`.
+- `settings` (default `{"publishPermission":"admins","publishDefault":"opt_in","deleteBehavior":"unlink"}`):
+  - `publishPermission`: `'admins'` \| `'all_members'`
+  - `publishDefault`: `'opt_in'` \| `'opt_out'`
+  - `deleteBehavior`: `'unlink'` \| `'close_not_planned'`
+- Owner verification windows: `RECHECK_AFTER = 24h`, `PAUSE_AFTER = 7d`, `RETRY_AFTER = 10m`.
+
+### 6.6 `IssueLink` Fields
+- `provider`: `'github'` · `type`: `'issue'`
+- `state`: `'pending'` (pre-POST reservation, `externalId = "${repoFullName}#pending:${issue.id}"`, `PUSH_TIMEOUT = 2m`) → `'open'` \| `'closed'`
+- `metadata`: `{ pushedBy, githubUpdatedAt, unmappedCreator, unmappedAssignee, syncedCommentIds? }` (`syncedCommentIds` is legacy read-only; new receipts live in `github_comment_receipts`).
+
+---
+
+## 7. Application-Enforced Integrity & Lifecycle Rules
+
+- **Workspace owner protection (`workspace.service.js`):** Updating the role of or removing any `owner` membership is unconditionally forbidden (`403 FORBIDDEN`). Only an `owner` can transfer ownership, modify/remove `admin`s, or delete the workspace. Demoting to `member` or removing a member clears their `github_installations.connected_by_id` and unassigns their open issues/project ownership on lost teams (`releaseOpenWork`).
+- **Team delete (`team.service.js`, `Serializable` tx):** Rejects deleting the last team (`409 LAST_TEAM`) or any team with open issues (`statusCategory` not in `completed`/`canceled`) or projects (`409 TEAM_NOT_EMPTY`). Manually deletes team-scoped `labels` and removes team references from `github_installations` (no FKs). Remaining closed/canceled issues cascade.
+- **Team status edits (`team.service.js`):** Cannot delete a status still linked to issues (`409 STATUS_IN_USE`). Changing a status's category bulk-updates linked issues (`status_name`, `status_category`, `completed_at`) and triggers `syncStatusesToGithub`.
+- **Project delete (`project.service.js`):** No issue-count guard; linked issues are unlinked (`onDelete: SetNull`) and project `invite_links` cascade.
+- **Label delete (`label.service.js`):** Hard delete; `_IssueLabels` rows cascade.
+- **Comment soft-delete (`comment.service.js`):** Sets `deleted_at`; masks returned `body` as `'[This comment has been deleted]'` (`isDeleted: true`); editing a deleted comment returns `400 COMMENT_DELETED`. Strips `preview` from the `comment.created` activity in the same transaction and syncs deletion to GitHub.
+- **`Issue.completed_at` / `Project.completed_at`:** Set to `new Date()` when entering `completed` (preserved if already set), cleared to `null` when leaving `completed`. GitHub sync uses `closed_at` when available.
+- **Invitations & Links:** `workspace_invitations` expire in **7 days** (32 random bytes hex stored as SHA-256 hash in `token`). `invite_links` have **no expiry** (raw 32-byte hex token, revoked only by reset/delete).
+- **API keys (`apiKey.service.js`):** `orb_` + 24 random bytes (`base64url`, 32 chars), stored as SHA-256 hash in `key_hash`. `key_prefix` is `orb_<first4>...<last4>`. Optional `expiresInDays` (`1..3650`, `null` = never expires). Revocation hard-deletes the row.
+
+---
+
+## 8. Schema Change Policy
+
+1. Edit [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma).
+2. Add a migration under `apps/api/prisma/migrations/` (use raw SQL for partial unique indexes, enum reordering, or data backfills).
+3. Include `ALTER TABLE "<new_table>" ENABLE ROW LEVEL SECURITY;` (no policies) in the migration.
+4. Run `npm run build -w apps/api` (`prisma generate`) and update this document.
+5. Add API tests covering new constraints and cross-workspace isolation before deploying.
