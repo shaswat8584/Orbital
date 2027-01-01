@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
+import {
+  GoogleSignin,
+  isCancelledResponse,
+  isErrorWithCode,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import { attachAutoRefreshListener, supabase, supabaseConfigError } from '../lib/supabase.js';
 import { createApiClient } from '../lib/apiClient.js';
 import { createAuthSequence } from '../lib/authSequence.js';
@@ -9,6 +15,13 @@ const AuthContext = createContext(null);
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || '';
 const PASSWORD_RESET_URL = process.env.EXPO_PUBLIC_PASSWORD_RESET_URL || undefined;
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '';
+
+if (GOOGLE_WEB_CLIENT_ID) {
+  GoogleSignin.configure({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+  });
+}
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -435,6 +448,43 @@ export function AuthProvider({ children }) {
         return { error: 'Finish signing out before starting a new session.' };
       }
       setOauthError(null);
+
+      // Use native Android/iOS account picker for Google when configured.
+      if (provider === 'google' && GOOGLE_WEB_CLIENT_ID) {
+        try {
+          await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+          const response = await GoogleSignin.signIn();
+          if (isCancelledResponse && isCancelledResponse(response)) {
+            return { error: null };
+          }
+          const idToken = response?.data?.idToken ?? response?.idToken ?? null;
+          if (!idToken) {
+            return { error: 'Google sign in did not return an ID token. Try again.' };
+          }
+          const { error } = await supabase.auth.signInWithIdToken({
+            provider: 'google',
+            token: idToken,
+          });
+          if (error) {
+            return { error: error.message || 'Unable to sign in with Google.' };
+          }
+          return { error: null };
+        } catch (err) {
+          if (isErrorWithCode && isErrorWithCode(err)) {
+            if (err.code === statusCodes.SIGN_IN_CANCELLED) {
+              return { error: null };
+            }
+            if (err.code === statusCodes.IN_PROGRESS) {
+              return { error: null };
+            }
+            if (err.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+              return { error: 'Google Play Services is not available on this device.' };
+            }
+          }
+          return { error: err?.message || 'Unable to sign in with Google.' };
+        }
+      }
+
       const redirectTo = Linking.createURL('login');
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,

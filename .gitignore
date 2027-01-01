@@ -47,4 +47,5 @@ Thumbs.db
 *.keystore
 apps/mobile/android/
 mobile_memory.md
+google-services.json
 
