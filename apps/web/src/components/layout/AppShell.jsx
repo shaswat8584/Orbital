@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Plus,
   Search,
+  Home,
   Inbox,
   CheckCircle,
   FolderKanban,
@@ -107,6 +108,7 @@ export function AppShell({
   const wsSlug = currentWorkspace?.slug || 'workspace';
 
   const navItems = [
+    { id: 'overview', path: `/${wsSlug}`, label: 'Overview', icon: Home },
     { id: 'inbox', path: null, label: 'Inbox', icon: Inbox, count: unreadNotificationsCount },
     { id: 'my-issues', path: `/${wsSlug}/my-issues`, label: 'My Issues', icon: CheckCircle },
     { id: 'issues', path: `/${wsSlug}/issues`, label: 'All Issues', icon: ListTodo },

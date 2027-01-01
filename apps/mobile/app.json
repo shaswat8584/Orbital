@@ -7,20 +7,16 @@
     "scheme": "orbital",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#101113"
-    },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.orbital.app",
+      "bundleIdentifier": "com.orbital.skulk",
       "infoPlist": {
         "CADisableMinimumFrameDurationOnPhone": true
       }
     },
     "android": {
       "package": "com.orbital.skulk",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#101113"
@@ -29,16 +25,10 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/splash.png",
-          "backgroundColor": "#101113"
-        }
-      ],
       "expo-asset",
       "expo-notifications",
-      "expo-font"
+      "expo-font",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": false

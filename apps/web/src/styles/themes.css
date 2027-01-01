@@ -499,6 +499,7 @@
   [data-theme^='ink'] .app-shell { height: 100dvh; }
 
   [data-theme^='ink'] .app-sidebar {
+    height: calc(100dvh - 24px);
     margin: 12px;
     border-radius: 24px;
     overflow-y: auto;
@@ -864,6 +865,7 @@
   [data-theme^='sketch'] .app-shell { height: 100dvh; }
 
   [data-theme^='sketch'] .app-sidebar {
+    height: calc(100dvh - 24px);
     margin: 12px;
     border-radius: var(--wobble);
     box-shadow: 3px 5px 0 var(--pen);

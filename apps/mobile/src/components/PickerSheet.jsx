@@ -5,9 +5,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import { Check, X } from 'lucide-react-native';
+import { Check, Search, X } from 'lucide-react-native';
 import { minTouchTarget, radii, spacing, useTheme } from '../lib/theme.js';
 
 export function PickerSheet({
@@ -20,18 +21,34 @@ export function PickerSheet({
   onClose,
   allowClear = false,
   clearLabel = 'None',
+  searchable = false,
+  searchPlaceholder = 'Search',
 }) {
   const { colors, isSky, isRetro, fonts } = useTheme();
   const styles = useMemo(() => createStyles(colors, isSky, isRetro, fonts), [colors, isSky, isRetro, fonts]);
   const [draft, setDraft] = useState(() =>
     Array.isArray(value) ? [...value] : []
   );
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (visible && multiple) {
       setDraft(Array.isArray(value) ? [...value] : []);
     }
+    if (!visible) {
+      setQuery('');
+    }
   }, [visible, multiple, value]);
+
+  const filteredOptions = useMemo(() => {
+    if (!searchable || !query.trim()) return options;
+    const needle = query.trim().toLowerCase();
+    return options.filter((opt) => {
+      const label = String(opt?.label || '').toLowerCase();
+      const subtitle = String(opt?.subtitle || '').toLowerCase();
+      return label.includes(needle) || subtitle.includes(needle);
+    });
+  }, [options, query, searchable]);
 
   function handleDismiss() {
     if (typeof onClose === 'function') {
@@ -111,7 +128,34 @@ export function PickerSheet({
             </Pressable>
           </View>
 
-          <ScrollView style={styles.list} bounces={false}>
+          {searchable ? (
+            <View style={styles.searchWrap}>
+              <View style={styles.searchBox}>
+                <Search size={15} color={colors.textMuted} strokeWidth={1.75} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={searchPlaceholder}
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={styles.searchInput}
+                />
+                {query.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    onPress={() => setQuery('')}
+                    hitSlop={8}
+                  >
+                    <X size={15} color={colors.textMuted} strokeWidth={1.75} />
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          <ScrollView style={styles.list} bounces={false} keyboardShouldPersistTaps="handled">
             {allowClear ? (
               <Pressable
                 onPress={handleClear}
@@ -133,7 +177,11 @@ export function PickerSheet({
               </Pressable>
             ) : null}
 
-            {options.map((option) => {
+            {filteredOptions.length === 0 ? (
+              <View style={styles.emptyRow}>
+                <Text style={styles.rowSubtitle}>No matches</Text>
+              </View>
+            ) : filteredOptions.map((option) => {
               const selected = multiple
                 ? draft.includes(option.value)
                 : value === option.value;
@@ -263,6 +311,36 @@ const createStyles = (colors, isSky, isRetro, fonts) =>
     },
     list: {
       flexGrow: 0,
+    },
+    searchWrap: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderBottomWidth: isRetro ? 2 : 1,
+      borderBottomColor: isRetro ? colors.ink : colors.border,
+      backgroundColor: colors.surface,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 40,
+      paddingHorizontal: spacing.md,
+      borderRadius: isRetro ? 4 : isSky ? 9999 : radii.lg,
+      borderWidth: isRetro ? 2 : isSky ? 0 : 1,
+      borderColor: isRetro ? colors.ink : colors.border,
+      backgroundColor: isSky ? colors.tints?.inner || colors.background : colors.background,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.textPrimary,
+      fontFamily: fonts.body,
+      paddingVertical: spacing.xs,
+    },
+    emptyRow: {
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.lg,
+      alignItems: 'center',
     },
     row: {
       flexDirection: 'row',
